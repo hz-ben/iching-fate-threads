@@ -6,12 +6,19 @@
     "apps/*"
   ],
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "dev:web": "bun --filter @iching/web dev",
     "build:web": "bun --filter @iching/web build",
+    "typecheck": "bun run typecheck:core && bun run typecheck:web",
     "typecheck:web": "bun --filter @iching/web typecheck",
-    "test:web": "bun --filter @iching/web test",
     "typecheck:core": "bun --filter @iching/core typecheck",
+    "test": "bun run test:core && bun run test:web",
+    "test:web": "bun --filter @iching/web test",
     "test:core": "bun --filter @iching/core test",
+    "test:pg": "bun --filter @iching/web test:pg",
+    "check:basic": "node scripts/check-basic.mjs",
+    "pr-ci:local": "node scripts/pr-ci-local.mjs",
+    "ci": "bun run check:basic && bun run typecheck && bun run test && bun run build:web",
     "db:push": "bun --filter @iching/web db:push",
     "sync:geonames": "bun run scripts/sync-geonames.ts"
   }

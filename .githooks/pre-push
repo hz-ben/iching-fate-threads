@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# .githooks/pre-push
+# Validates feature branch names and runs local CI mirror gates before pushing.
+
+branch=$(git rev-parse --abbrev-ref HEAD)
+zero_sha="0000000000000000000000000000000000000000"
+remote_name="${1:-origin}"
+remote_before_sha=""
+remote_before_ref=""
+
+if [ ! -t 0 ]; then
+  while read -r _local_ref _local_sha remote_ref remote_sha; do
+    if [ "$remote_ref" = "refs/heads/$branch" ]; then
+      remote_before_sha="$remote_sha"
+      remote_before_ref="$remote_ref"
+      break
+    fi
+  done
+fi
+
+case "$branch" in
+  main | dev | HEAD)
+    ;;
+  *)
+    max_length=48
+    if [ "${#branch}" -gt "$max_length" ]; then
+      echo "❌ Branch name \"$branch\" exceeds $max_length characters (currently ${#branch})."
+      exit 1
+    fi
+    case "$branch" in
+      *[!A-Za-z0-9/_-]*)
+        echo "❌ Branch name \"$branch\" may only contain letters, numbers, '/', '-', and '_'."
+        exit 1
+        ;;
+    esac
+    ;;
+esac
+
+if ! git cat-file -e "${remote_name}/main^{commit}" >/dev/null 2>&1; then
+  git fetch --depth=1 "$remote_name" "main:refs/remotes/${remote_name}/main" >/dev/null 2>&1 || true
+fi
+
+if [ -n "${PRE_PUSH_BASE:-}" ]; then
+  BASE="$PRE_PUSH_BASE"
+elif [ -n "$remote_before_sha" ] && [ "$remote_before_sha" != "$zero_sha" ]; then
+  if ! git cat-file -e "${remote_before_sha}^{commit}" >/dev/null 2>&1 && [ -n "$remote_before_ref" ]; then
+    git fetch --depth=1 "$remote_name" "$remote_before_ref" >/dev/null 2>&1 || true
+  fi
+  BASE="$remote_before_sha"
+elif git cat-file -e "${remote_name}/main^{commit}" >/dev/null 2>&1; then
+  BASE="${remote_name}/main"
+else
+  BASE=""
+fi
+
+echo "▶ pre-push: running local CI gate${BASE:+ since $BASE}"
+if ! CI_BASE="$BASE" node scripts/pr-ci-local.mjs; then
+  echo ""
+  echo "✗ pre-push checks failed. Fix the issues above, or bypass once with: git push --no-verify"
+  exit 1
+fi
+
+echo "✓ pre-push checks passed."

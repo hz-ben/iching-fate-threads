@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# .githooks/pre-commit
+# Runs fast static hygiene checks and secret scanning on staged files.
+
+staged_files=()
+while IFS= read -r -d '' file; do
+  if [ -e "$file" ] && [ ! -L "$file" ]; then
+    staged_files+=("$file")
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "${#staged_files[@]}" -eq 0 ]; then
+  exit 0
+fi
+
+# Prevent committing files that also have unstaged modifications in the working tree.
+for f in "${staged_files[@]}"; do
+  if ! git diff --quiet -- "$f"; then
+    echo "❌ '$f' has both staged and unstaged changes. Stage or stash them cleanly before committing."
+    exit 1
+  fi
+done
+
+node scripts/check-basic.mjs "${staged_files[@]}"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact --verbose
+else
+  echo "⚠ gitleaks not installed locally; staged secret scan skipped (install via: brew install gitleaks)."
+fi

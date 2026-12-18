@@ -1,0 +1,13 @@
+title = "iching-fate-threads gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore lockfiles, template env files, and deterministic test fixtures"
+paths = [
+  '''bun\.lock$''',
+  '''\.env\.example$''',
+  '''apps/web/test/.*\.test\.ts$''',
+  '''packages/iching-core/test/.*\.test\.ts$''',
+]
