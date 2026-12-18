@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>易经与五行 · 首版（P0）技术方案（修订稿 2.1）</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px;font-variant-numeric:tabular-nums}
+body{margin:0;background:#f6f4ee;color:#213933;font:16px/1.78 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:#156357;text-underline-offset:4px}
+a:hover{color:#a43d27}
+header{background:#103d36;color:#fffaf0}
+header>div,main,footer,nav{width:min(1140px,92%);margin:auto}
+header>div{padding:40px 0;position:relative}
+header p{max-width:790px;color:#e0ede6}
+header small{color:#e7cb9c}
+h1,h2,h3{font-family:"Songti SC",STSong,serif;line-height:1.35;margin:12px 0}
+h1{font-size:clamp(30px,4vw,46px)}
+h2{font-size:27px}
+h3{font-size:19.5px;margin-top:22px}
+p{margin:8px 0}
+small,.tag,button,.badge{font:650 12px/1.6 system-ui;letter-spacing:.08em}
+.gua{position:absolute;right:3%;top:12%;color:#dcc18e;font:145px/1.2 serif;opacity:.85}
+nav{display:flex;flex-wrap:wrap;gap:10px 16px;padding:18px 0;align-items:center;font-size:13.8px}
+button{margin-left:auto;background:transparent;border:1px solid #9db5a9;color:#13554b;padding:6px 12px;border-radius:4px;cursor:pointer}
+section{padding:26px 0;border-top:1px solid #c8d2c9}
+h2 span{color:#aa572f;font:italic 23px Georgia;margin-right:12px}
+.verdict{background:#e4ede5;border-left:4px solid #156357;padding:15px 20px;margin:16px 0;color:#143e35}
+.verdict b{color:#934625}
+aside{border-left:4px solid #b86035;background:#f5e9d8;padding:14px 18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+article,.box{background:#fffefa;border:1px solid #dbe0d7;border-radius:8px;padding:18px 22px}
+article p,.box p{font-size:14.8px}
+article h3,.box h3{margin-top:4px}
+.tag{color:#196358;text-transform:uppercase}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;margin-right:6px}
+.b-pick{background:#d7ece2;color:#104d40}
+.b-ref{background:#efe5cf;color:#7a4d12}
+.b-self{background:#dce6f2;color:#1d4570}
+.b-warn{background:#f4dcd5;color:#8e2f1b}
+table{width:100%;border-collapse:collapse;background:#fffefa;font-size:14px;margin:14px 0}
+td,th{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #dce3db}
+th{background:#1b5147;color:#fff;font-weight:600}
+td:first-child{font-weight:650;width:19%}
+td{overflow-wrap:anywhere}
+code{font:12.6px ui-monospace,SFMono-Regular,Menlo,monospace;background:#e7efe7;color:#23483f;padding:2px 5px;border-radius:3px}
+pre{background:#1c2e2a;color:#e6f0ec;padding:14px 18px;border-radius:6px;overflow-x:auto;font:12.6px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:14px 0}
+strong{color:#934625}
+ul,ol{padding-left:22px}
+li{margin:7px 0}
+.ref{font-size:13.5px;color:#49675d}
+footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49675d}
+@media(max-width:970px){.gua{display:none}}
+@media(max-width:760px){
+  .grid{grid-template-columns:1fr}
+  button{margin:0}
+  table,tbody,tr,td{display:block}
+  thead{display:none}
+  td{padding:6px 12px;border:0}
+  td:first-child{width:100%;background:#dde9e1}
+  td[data-label]:before{content:attr(data-label);display:block;color:#657a71;font-size:12px}
+  tr{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #dce3db}
+  h2{font-size:23px}
+}
+@page{size:A4;margin:14mm}
+@media print{
+  body{font-size:11.5px;background:#fff}
+  nav,.gua{display:none}
+  main,header>div,footer{width:100%}
+  header{background:#fff;color:#153e35}
+  header small,header p{color:#15574a}
+  header>div,section{padding:8px 0}
+  article,tr,aside,.verdict,.box,pre{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  th{color:#143c34;background:#e0ebe4}
+  .grid{display:block}
+  article,.box{margin:7px 0;padding:8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <small>I CHING　/　P0 TECHNICAL SOLUTION　·　2026.12.17　/　DRAFT 2.1（二次 Review 修订 · 具备 M0–M4 完整开发指导力）</small>
+    <h1>易经与五行<br>首版（P0）技术方案</h1>
+    <p>响应二次 Review（3 项 P1、6 项 P2），补齐完整支付/退款/拒付/删除乱序状态转换表、永久失败退款与人工重跑互斥、<code>deleted_at</code> 后台任务硬阻断、经度与时间误差解耦、易经按爻位幂等揭晓、邮件发送认领锁、三层成本控制与 1.0 遗漏规则回填，并扩充验收清单至 AC-01 ~ AC-28。</p>
+    <div class="gua" aria-hidden="true">䷀</div>
+  </div>
+</header>
+
+<nav>
+  <a href="#s1">01 架构与收敛技术栈</a>
+  <a href="#s2">02 八字排盘与未知时辰</a>
+  <a href="#s3">03 AI 解读依据与质检</a>
+  <a href="#s4">04 易经起卦与恢复</a>
+  <a href="#s5">05 数据模型与隐私生命周期</a>
+  <a href="#s6">06 支付三态机与故障恢复</a>
+  <a href="#s7">07 商业埋点与成本护栏</a>
+  <a href="#s8">08 M0–M4 顺序与 28 项验收</a>
+  <button onclick="window.print()">打印 / 保存 PDF</button>
+</nav>
+
+<main>
+<section id="s1">
+  <h2><span>01</span>总体架构与收敛后的技术栈</h2>
+  <div class="verdict">
+    <b>保留并强化的四大核心原则：</b>① 确定性计算与 AI 解读彻底分离；② <code>packages/iching-core</code> 纯 TS 独立成包；③ 免费画像、付费样章、完整报告与找回严格同源；④ 游客免注册购买、浏览器安全直达与邮件找回双轨并行。<br>
+    <b>技术栈收敛（消除二选一）：</b>首版不引入 Redis、微服务或自建账号体系，统一收敛为 <strong>Next.js (App Router, Node.js 22/24 Runtime) + Vercel + Neon (PostgreSQL) + Drizzle ORM + Stripe Checkout + Resend + Vercel AI SDK + Vercel Workflow（配合数据库定时扫描兜底）</strong>。
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>技术层级</th>
+        <th>收敛选型</th>
+        <th>职责与边界说明</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Web 与部署</td>
+        <td data-label="收敛选型"><strong>Next.js (App Router) + Tailwind CSS + Vercel (Node.js Runtime)</strong></td>
+        <td data-label="职责">标准 Node.js 运行时确保完整 ICU/IANA 历史时区数据（1900–2100）与长耗时任务稳定，不锁定专有状态服务。</td>
+      </tr>
+      <tr>
+        <td>核心计算包</td>
+        <td data-label="收敛选型"><strong><code>packages/iching-core</code></strong>（<code>tyme4ts@1.5.6</code> + <code>astronomy-engine@2.1.19</code> + <code>iching-kit@0.1.0</code>）</td>
+        <td data-label="职责">纯 TS 零网络/DB 依赖，借鉴 <code>Brhiza/mingyu</code> 实现海外双轨排盘、夏令时校验与二分切段；Vitest 离线回归。</td>
+      </tr>
+      <tr>
+        <td>地点与时区</td>
+        <td data-label="收敛选型"><strong>离线 GeoNames <code>cities15000</code></strong>（导入 Neon Postgres 索引）</td>
+        <td data-label="职责">覆盖 ~3 万人口 1.5 万以上城市；支持同名城市消歧与城市半径估算。未覆盖城市支持上级行政区/手动选时区；<strong>多时区国家（美/加/澳等）在 <code>country_only</code> 下强制要求选择州/省或 IANA 时区，禁止静默猜默认时区</strong>。</td>
+      </tr>
+      <tr>
+        <td>数据库与 ORM</td>
+        <td data-label="收敛选型"><strong>Neon (PostgreSQL) + Drizzle ORM</strong></td>
+        <td data-label="职责">ACID 事务保障支付/权益一致与租约 Fencing Token；作为异步任务的唯一恢复真相源（Source of Truth）。</td>
+      </tr>
+      <tr>
+        <td>异步任务与兜底</td>
+        <td data-label="收敛选型"><strong>Vercel Workflow + Vercel Cron 数据库兜底扫描（每 2 分钟）</strong></td>
+        <td data-label="职责">主路径由 Workflow 立即执行；Cron 定时扫描孤儿 <code>pending</code> 任务、过期租约、到点重试任务与未发邮件，杜绝投递丢失（P1-3）。</td>
+      </tr>
+      <tr>
+        <td>支付 / 邮件 / AI</td>
+        <td data-label="收敛选型"><strong>Stripe Checkout</strong>（仅限即时确认方式）+ <strong>Resend</strong> + <strong>Vercel AI SDK</strong></td>
+        <td data-label="职责">首版 Stripe 仅启用信用卡/Apple Pay/Google Pay 等即时确认方式，避免延迟到账复杂度；AI SDK 统一模型切换与逐次调用成本记账。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s2">
+  <h2><span>02</span>八字双轨排盘、未知时辰与坐标精度（响应 P1-1、P2-1）</h2>
+
+  <aside>
+    <b>P1-1 实测复盘（2025 年 6 城市 × 365 天 = 2,190 样本实跑统计）：</b><br>
+    复现口径：基于 <code>tyme4ts@1.5.6</code> + <code>astronomy-engine@2.1.19</code>，采样纽约（-74.006°, <code>America/New_York</code>）、洛杉矶（-118.243°, <code>America/Los_Angeles</code>）、伦敦（-0.1276°, <code>Europe/London</code>）、上海（121.4737°, <code>Asia/Shanghai</code>）、悉尼（151.2093°, <code>Australia/Sydney</code>）、加德满都（85.324°, <code>Asia/Kathmandu</code>），半开区间 <code>[startUtc, endUtc)</code> 按 30 分钟步长 + <code>endUtc - 1s</code> 检验（未叠加坡度/坐标误差）。<br>
+    在“真太阳时联动日柱 + 23:00 换日”下，普通 24 小时民用日几乎必跨一次真太阳时 23:00，因此<strong>本次样本中全天未知时辰（00–24）的日主稳定率仅 0.3%（6/2,190）</strong>；而引入 <code>range</code> 大致时段后，本次样本三柱稳定率达 <strong>97.9%–99.5%</strong>。<br>
+    <em>边界反例警示：</em><code>range</code> 并不保证全球所有时区 100% 稳定——例如固定 UTC+8、东经 134.3° 在 2025-11-03 选择傍晚（18:00–22:00）时，真太阳时为 19:13:38–23:12:38，仍会跨越 23:00 日界（丙子/丁丑）。因此<strong>所有 <code>range</code> 输入必须经过实际候选区间计算后再决定是否可售</strong>，不得按预设名称直接放行。
+  </aside>
+
+  <h3>0. 双轨排盘完整计算步骤（自包含规范）</h3>
+  <ol>
+    <li><strong>历史时区解析</strong>：校验公历日期与 IANA 时区合法性；夏令时跳空返回 <code>DST_NONEXISTENT_TIME</code> 拒绝，回拨重复返回 <code>DST_AMBIGUOUS_TIME</code> 供用户选择 <code>earlier / later</code>，得到唯一 <code>utcTimestamp</code>。</li>
+    <li><strong>轨道一（年月柱 · 绝对交节）</strong>：将唯一 <code>utcTimestamp</code> 转为固定北京时间（UTC+8）绝对时刻，调用 <code>tyme4ts</code> 比对立春与十二节交节瞬时，算出<strong>年柱、月柱</strong>。<strong>春节生肖</strong>按农历正月初一单独计算，前端与报告中必须分别标注“Zodiac (Lunar New Year)”与“Year Pillar (LiChun)”。</li>
+    <li><strong>轨道二（日时柱 · 真太阳时与 23:00 换日）</strong>：有可靠城市经度时，调用 <code>astronomy-engine</code> 计算均时差 EoT 与经度修正（<code>longitude * 4 + EoT</code> 分钟），得真太阳时钟表 <code>trueSolarDateTime</code>；<strong>无可靠经度时退回当地民用时 <code>civilDateTime</code> 并在报告依据中明示精度限制</strong>。以该钟表日期算日柱，按已拍板的 <strong>23:00（子初）换日</strong>规则（<code>hour &gt;= 23</code> 日柱进次日、时干随次日日干推算）。原始民用日期与修正日期全部落库。</li>
+  </ol>
+
+  <table>
+    <thead>
+      <tr>
+        <th>出生时间输入范围（6 城市 × 365 天）</th>
+        <th>日主唯一稳定比例</th>
+        <th>年/月/日三柱全稳定比例</th>
+        <th>产品处理与可售策略</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>unknown</code> 全天（00:00–24:00）</td>
+        <td data-label="日主稳定"><strong>0.3%</strong> (6 / 2,190)</td>
+        <td data-label="三柱稳定"><strong>0.3%</strong> (6 / 2,190)</td>
+        <td data-label="策略">仅展示稳定项与两个候选日柱；若日主不唯一，引导补充“是否避开深夜 11 点前后”以切换至 <code>range</code>，暂不允许直接购买依赖日主的报告。</td>
+      </tr>
+      <tr>
+        <td><code>range</code> 上午（06:00–12:00）</td>
+        <td data-label="日主稳定"><strong>100.0%</strong> (2,190 / 2,190)</td>
+        <td data-label="三柱稳定"><strong>99.2%</strong> (2,172 / 2,190)</td>
+        <td data-label="策略">绝大部分日期三柱稳定 → 允许购买三柱报告（购前明示省略时柱相关章节）；仅 ~0.8% 节气当天限制购买。</td>
+      </tr>
+      <tr>
+        <td><code>range</code> 下午（12:00–18:00）</td>
+        <td data-label="日主稳定"><strong>100.0%</strong> (2,190 / 2,190)</td>
+        <td data-label="三柱稳定"><strong>99.1%</strong> (2,170 / 2,190)</td>
+        <td data-label="策略">同上，绝大部分日期可安全售卖三柱报告。</td>
+      </tr>
+      <tr>
+        <td><code>range</code> 傍晚（18:00–22:00）</td>
+        <td data-label="日主稳定"><strong>100.0%</strong> (2,190 / 2,190)</td>
+        <td data-label="三柱稳定"><strong>99.5%</strong> (2,178 / 2,190)</td>
+        <td data-label="策略">同上，避开了 23:00 真太阳时换日崖。</td>
+      </tr>
+      <tr>
+        <td><code>range</code> 白天（06:00–21:00）</td>
+        <td data-label="日主稳定"><strong>100.0%</strong> (2,190 / 2,190)</td>
+        <td data-label="三柱稳定"><strong>97.9%</strong> (2,143 / 2,190)</td>
+        <td data-label="策略">本次 6 城市样本中有 97.9% 满足三柱稳定条件；所有输入均须经实际切段校验后再决定是否可购，避免诱导用户乱填假时辰。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>1. 升级后的核心输入接口（新增 <code>range</code> 与坐标误差区间）</h3>
+<pre>export type BirthTimeInput =
+  | { kind: 'exact'; hour: number; minute: number; dstChoice?: 'earlier' | 'later' }
+  | { kind: 'range'; preset?: 'morning' | 'afternoon' | 'evening' | 'daytime' | 'late_night'; startHour: number; endHour: number }
+  | { kind: 'unknown' }; // 扫描当地真实民用日 [00:00, 次日 00:00)，兼容 23h/25h 夏令时日
+
+export interface BirthLocationInput {
+  cityId?: number;
+  displayName: string;
+  countryCode: string;
+  ianaTimeZone: string;       // 必填：多时区国家在 country_only 时须显式选州/时区
+  latitude?: number;
+  longitude?: number;
+  precision: 'city_center' | 'region_or_tz_only';
+  uncertaintyMinutes?: number; // 由城市半径估算，最小 ±1 分钟（对应 ±0.25° 经度）
+}</pre>
+
+  <h3>2. 误差维度解耦：坐标误差 vs 出生时间误差（回应 P2-1）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>误差来源</th>
+        <th>是否影响年柱、月柱（绝对交节）</th>
+        <th>是否影响日柱、时柱（真太阳时）</th>
+        <th>处理规则</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>城市经度误差（时区已确定）</td>
+        <td data-label="影响年月柱"><strong>不影响</strong>（绝对 UTC 瞬时不随经度改变）</td>
+        <td data-label="影响日时柱"><strong>可能影响</strong>（每差 0.25° 差 1 分钟）</td>
+        <td data-label="规则">仅在真太阳时 <code>[tst - Δ, tst + Δ]</code> 内重新评估日柱与时柱；年月柱严格保持不变。</td>
+      </tr>
+      <tr>
+        <td>出生时间记录不准 / 时区不确定</td>
+        <td data-label="影响年月柱"><strong>可能影响</strong>（UTC 瞬时可能跨交节）</td>
+        <td data-label="影响日时柱"><strong>可能影响</strong></td>
+        <td data-label="规则">按 <code>range</code> 时间窗口扫描全部四柱（含交节与 23:00 换日）。</td>
+      </tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><b>坐标误差带三档判定</b>（对 <code>exact</code> 输入，<code>Δ</code> 取城市半径估算且 &ge;1 分钟）：
+      <ol>
+        <li>误差带内日时柱完全一致 → 正常输出四柱（距边界 &lt;5 分钟附加温和提示）。</li>
+        <li>误差带仅跨越普通时辰分界（日主一致、时柱有 2 个候选）→ <strong>展示两个候选命盘</strong>，允许核对更细地点或按三柱模式购买。</li>
+        <li>误差带跨越 <strong>真太阳时 23:00 日界</strong>导致<strong>日主不唯一</strong> → 展示候选命盘并执行购买限制（<code>PREVIEW_ONLY_BLOCKED</code>）。</li>
+      </ol>
+    </li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span>03</span>AI 英文报告：结构化解读依据层与质量控制（响应 P1-5）</h2>
+  <p>为解决“排盘事实与 7 章英文结论之间缺少可追溯桥梁”的问题，在 <code>chart_snapshot</code> 与 LLM 之间增加一层确定性的 <strong><code>InterpretationEvidence</code>（结构化解读依据包）</strong>。LLM 只能基于依据包内允许的事实组织自然英文，严禁越界推断未经验证的旺衰、喜用神或大运。</p>
+
+  <pre>BirthInput → 确定性排盘 (chart_snapshot) → 规则抽取 (InterpretationEvidence) → AI 英文写作 → 事实与合规质检器 (Validator)</pre>
+
+  <table>
+    <thead>
+      <tr>
+        <th>付费报告章节</th>
+        <th>绑定的确定性命盘事实（<code>InterpretationEvidence</code>）</th>
+        <th>允许表达（文化意象与自我反思）</th>
+        <th>严禁越界推导（质检器硬拦截）</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Ch1. Core Nature &amp; Five Elements</td>
+        <td data-label="确定性事实">日主干支意象（如甲木）、明面五行计数（标明 8 字或 6 字）、地支藏干列表、出生季节月令。</td>
+        <td data-label="允许表达">日主自然意象、明面结构中突出与偏少的五行分布特征、可见与内在（藏干）层次的对照。</td>
+        <td data-label="严禁推导"><strong>不得由明面计数直接判定“身旺/身弱”或“喜用神”</strong>；不得输出“缺某行必补某物”。</td>
+      </tr>
+      <tr>
+        <td>Ch2. Strengths &amp; Blind Spots</td>
+        <td data-label="确定性事实">日主五行属性 + 四柱/三柱天干十神组合 + 地支主气十神。</td>
+        <td data-label="允许表达">十神角色映射的典型行为倾向与双向张力（优势过度使用时的盲点）。</td>
+        <td data-label="严禁推导">不得做绝对性格定论（如“你天生不适合当领导”）或心理疾病诊断。</td>
+      </tr>
+      <tr>
+        <td>Ch3. Career &amp; Work Style</td>
+        <td data-label="确定性事实">月柱干支与十神（事业环境象征）、日主与官杀/食伤/财星的明面配置。</td>
+        <td data-label="允许表达">工作节奏偏好、协作风格、自主权与结构化环境的适配度及面试/转岗自查问题。</td>
+        <td data-label="严禁推导">不得断言具体行业必发财或承诺升职/跳槽结果。</td>
+      </tr>
+      <tr>
+        <td>Ch4. Money &amp; Resource Habits</td>
+        <td data-label="确定性事实">正财/偏财/比劫/印星在四柱（或三柱）中的分布位置与可见结构。</td>
+        <td data-label="允许表达">风险偏好、储蓄与投入节奏、决策容易冲动或过度保守的反思点。</td>
+        <td data-label="严禁推导">不得提供股票/加密/房产投资建议或预测暴富/破财年份。</td>
+      </tr>
+      <tr>
+        <td>Ch5. Relationships &amp; Communication</td>
+        <td data-label="确定性事实">日支（配偶宫）五行与藏干十神、原局比劫/食伤/官杀/财星互动象征。</td>
+        <td data-label="允许表达">亲密与职场关系中的表达方式、边界感与冲突处理反思问题。</td>
+        <td data-label="严禁推导">不得预测婚姻成败、离婚、出轨或具体脱单时间。</td>
+      </tr>
+      <tr>
+        <td>Ch6. Life Rhythm &amp; Seasonal Themes</td>
+        <td data-label="确定性事实"><strong>首版口径收缩：</strong>依据出生月令季节（春夏秋冬）、年/月/日柱阶段象征与五行生克循环。<br><em>（注：传统大运与起运年龄未经独立验盘，首版不让 AI 自行推算，留待 P1。）</em></td>
+        <td data-label="允许表达">不同生活阶段（积累、扩张、收敛、调整）的节奏隐喻与年度自省框架。</td>
+        <td data-label="严禁推导"><strong>严禁凭空编造大运起运岁数、具体流年吉凶或灾祸年份</strong>。</td>
+      </tr>
+      <tr>
+        <td>Ch7. Grounded Reflection &amp; Method Appendix</td>
+        <td data-label="确定性事实">汇总前 6 章的 3–5 个核心反思问题 + 完整 <code>basis_snapshot</code>（民用时、真太阳时、23:00 换日、三柱省略说明）。</td>
+        <td data-label="允许表达">可落地的自我观察问题、计算规则透明度说明与文化体验免责声明。</td>
+        <td data-label="严禁推导">禁止在附录中隐藏缺失时辰限制或模糊化计算规则。</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="ref"><b>免费画像与样章规范（回填 1.0 核心要求）：</b>免费画像输出强约束 JSON 结构：① 生肖与五行核心自然意象（如 Jia Wood — tall growing tree）；② 1 项生活化优势；③ 1 项日常张力；④ 默认不含出生日期/时间/城市的分享卡文案；⑤ 1 段付费个人样章。<strong>若用户未主动提供具体生活背景（如换工作），个人样章必须明确标注为假设情境（hypothetical scenario）。</strong></p>
+  <p class="ref"><b>三柱模式硬约束：</b>当订单为 <code>THREE_PILLAR_REPORT_ELIGIBLE</code> 时，<code>InterpretationEvidence</code> 中 <code>hourPillar = null</code>，Prompt 明确禁止提及“Hour Pillar / 晚年 / 子女宫”推论，质检器扫描若发现涉及时柱推断即判不通过并重跑该章。</p>
+</section>
+
+<section id="s4">
+  <h2><span>04</span>易经“一事一问”起卦会话与恢复设计（响应 P2-4）</h2>
+  <p>修正 1.0 稿“集齐六爻后才落库”导致中途刷新丢失状态的问题，改为<strong>会话创建即持久化</strong>：</p>
+  <pre>用户提交问题 → POST /api/iching/sessions（带客户端 idempotencyKey 防重复创建；服务端用 crypto.getRandomValues 严格按 6:1/8, 7:3/8, 8:3/8, 9:1/8 生成 6 爻并立即写库，status='casting', revealed_count=0）
+      ↓
+前端每次点击投币 → PATCH /api/iching/sessions/:id/reveal，显式传 { "lineNumber": 1..6 }
+      ↓（服务端仅允许从 lineNumber-1 推进至 lineNumber；网络丢包重试提交同一 lineNumber 时幂等返回已揭晓结果，绝不多推一爻）
+      ↓（若第 3 次投币后刷新页面：前端凭会话 Cookie 读库直接恢复原 6 爻与 revealed_count=3）
+revealed_count === 6 → 固化 cast_snapshot（iching-kit）与朱熹取辞，status='casted' → 异步/流式生成 AI 解读 → 'ready'</pre>
+  <ul>
+    <li><b>三枚铜钱概率硬约束</b>：必须严格保持 <code>6 老阴 = 1/8</code>、<code>7 少阳 = 3/8</code>、<code>8 少阴 = 3/8</code>、<code>9 老阳 = 1/8</code>（禁止对 6/7/8/9 使用等概率随机）。AI 解读超时失败时标记 <code>status='failed'</code>，重试接口严格复用同一条 <code>raw_lines</code>，绝不重新起卦。</li>
+    <li><b>全量回归验收</b>：在 <code>packages/iching-core</code> 单测中正式纳入 <code>iching-kit@0.1.0</code> 全部 <strong>4,096 种六爻组合</strong>（0–6 动爻及乾用九/坤用六），并在 M4 上线前独立完成 64 卦经文版本与三动爻权重（0.7）的经典校勘（不阻塞 M1–M3 八字开发）。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span>05</span>数据模型重构与隐私生命周期（响应 P2-2、P2-5）</h2>
+  <p>拆分 1.0 稿中混杂的 <code>bazi_charts</code> 职责，实现“用户原始资料严格隔离 + 规范化特征安全复用缓存 + 购买时样章精确锁定”：</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>表名</th>
+        <th>核心字段与约束</th>
+        <th>职责与防串扰设计</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bazi_charts</code></td>
+        <td data-label="核心字段"><code>id (uuid PK)</code>, <code>visitor_token_hash</code>, <code>chart_fingerprint (sha256, INDEX 非唯一)</code>, <code>input_snapshot</code>, <code>basis_snapshot</code>, <code>chart_snapshot</code>, <code>evidence_snapshot</code>, <code>sellability</code>, <code>ruleset_version</code>, <code>lib_versions</code>, <code>expires_at</code></td>
+        <td data-label="职责"><b>单次排盘不可变记录</b>。两名同四柱、不同出生地的用户各占独立行，原始资料绝不混用；共享相同的 <code>chart_fingerprint</code>（由规范化四柱/切段 + <code>ruleset_version</code> 算出）供缓存查询。</td>
+      </tr>
+      <tr>
+        <td><code>free_profiles</code></td>
+        <td data-label="核心字段"><code>id (uuid PK)</code>, <code>chart_fingerprint</code>, <code>prompt_version</code>, <code>profile_content (jsonb)</code>, <code>sample_chapter (jsonb)</code>, <code>UNIQUE(chart_fingerprint, prompt_version)</code></td>
+        <td data-label="职责"><b>带版本的免费画像与样章缓存</b>。提示词升级时写入新 <code>prompt_version</code> 行，不覆盖旧版；支持跨用户安全复用且不含任何个人原始时间/城市。</td>
+      </tr>
+      <tr>
+        <td><code>orders</code></td>
+        <td data-label="核心字段"><code>id (uuid PK)</code>, <code>chart_id (FK)</code>, <code>free_profile_id (FK 锁定购前所见样章)</code>, <code>email</code>, <code>order_session_hash</code>, <code>stripe_session_id (UNIQUE)</code>, <code>stripe_payment_intent_id (UNIQUE)</code>, <code>amount_cents</code>, <code>refunded_cents</code>, <code>payment_status</code>, <code>entitlement_status</code>, <code>deleted_at</code>, <code>attribution (jsonb)</code></td>
+        <td data-label="职责">关联命盘与<strong>购买瞬间实际看到的 <code>free_profile_id</code></strong>；拆分支付状态、权益状态与用户主动删除标记 <code>deleted_at</code>（见第 6 节）。</td>
+      </tr>
+      <tr>
+        <td><code>report_jobs</code></td>
+        <td data-label="核心字段"><code>id (uuid PK)</code>, <code>order_id (FK UNIQUE)</code>, <code>status</code>, <code>lease_owner</code>, <code>lease_epoch (bigint)</code>, <code>lease_expires_at</code>, <code>next_retry_at</code>, <code>attempt_count</code>, <code>section_checkpoints (jsonb)</code>, <code>report_content (jsonb)</code></td>
+        <td data-label="职责">通过 <strong><code>lease_epoch</code>（Fencing Token）+ 心跳续期</strong> 彻底杜绝过期 Worker 覆盖新结果；<code>next_retry_at</code> 供定时扫描兜底。</td>
+      </tr>
+      <tr>
+        <td><code>llm_call_logs</code></td>
+        <td data-label="核心字段"><code>id</code>, <code>ref_type (free|paid|iching)</code>, <code>ref_id</code>, <code>section</code>, <code>model</code>, <code>prompt_tokens</code>, <code>completion_tokens</code>, <code>cost_micros</code>, <code>status (ok|error|val_failed)</code></td>
+        <td data-label="职责">独立记录每一次模型调用（含失败与质检打回的调用），精确核算真实毛利。</td>
+      </tr>
+      <tr>
+        <td><code>report_access_tokens</code> / <code>email_deliveries</code> / <code>iching_readings</code></td>
+        <td data-label="核心字段">Token 存 SHA-256 哈希 + <code>channel (browser|email)</code> + <code>expires_at</code> + <code>revoked_at</code>；<code>iching_readings</code> 含 <code>status (casting|casted|interpreting|ready|failed)</code> 与 <code>revealed_count</code>。</td>
+        <td data-label="职责">浏览器访问凭证与邮件找回凭证独立签发、独立吊销；易经中途刷新可完整恢复。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>隐私与数据生命周期策略（回应 P2-5）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>数据类型</th>
+        <th>默认保留期</th>
+        <th>删除机制与隐私边界</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>未购买的 <code>bazi_charts</code></td>
+        <td data-label="保留期"><strong>30 天</strong>自动过期清理</td>
+        <td data-label="隐私边界">定时任务物理清除 30 天未关联订单的原始出生资料；日志与第三方 LLM 请求仅传脱敏四柱/五行，不传姓名/邮箱/精确地址。</td>
+      </tr>
+      <tr>
+        <td>已购买订单与报告</td>
+        <td data-label="保留期"><strong>2 年</strong>（支持用户主动提前删除）</td>
+        <td data-label="隐私边界">用户可通过 <code>/privacy/delete</code> 输入购买邮箱 → 点击验证邮件中的一次性确认链接，<strong>单事务执行永久阻断</strong>：设置 <code>orders.deleted_at = NOW()</code>、<code>entitlement_status = 'revoked_deleted'</code>、中止 <code>report_jobs</code>（<code>cancelled_deleted</code>）、取消待发邮件、吊销全部访问 Token，并<strong>清空个人内容字段</strong>（<code>input_snapshot / basis_snapshot / report_content / section_checkpoints</code> 置 <code>NULL</code>，<code>email</code> 脱敏哈希），保留订单外键壳与脱敏财务流水 ID/金额供财税合规；不含个人资料的共享 <code>free_profiles</code> 缓存不受影响。Worker 每次写章、发邮件、阅读与 <code>/recover</code> 均强制检查 <code>deleted_at IS NULL</code>（回应 P1-3）。</td>
+      </tr>
+      <tr>
+        <td>易经 <code>question_text</code></td>
+        <td data-label="保留期"><strong>30 天</strong>自动清除原文</td>
+        <td data-label="隐私边界">用户可能输入感情/健康等高度隐私问题：30 天后清空 <code>question_text</code> 与解读，页面提供一键“立即删除本次记录”按钮（凭会话 Cookie 校验归属）；严禁写入埋点、日志或分享卡。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s6">
+  <h2><span>06</span>游客支付、三态机与全链路故障恢复（响应 P1-2、P1-3、P1-4、P2-3）</h2>
+
+  <h3>1. 修正后的同浏览器无缝访问流程（解决 P1-2）</h3>
+  <pre>用户点击“Buy Full Report ($19.99)”
+  ↓ POST /api/checkout（后端创建 orders(status='unpaid')，生成随机 order_session_token）
+  ↓ 在 HTTP 响应中向【用户浏览器】写入 HttpOnly + SameSite=Lax + Secure 临时 Cookie（有效期 2h，存哈希于 orders.order_session_hash）
+  ↓ 303 重定向至 Stripe Checkout（仅限即时确认支付方式；同时传入 client_reference_id=order_id 与 payment_intent_data: { metadata: { order_id } }；取消支付原路返回 /chart/[chartId] 原画像）
+  ├── [异步] Stripe Webhook (checkout.session.completed / charge.refunded / charge.dispute.*)
+  │     → 验签 + 写入 stripe_events 去重表；若事件暂未匹配本地订单则标记 unmatched_retry 延迟重试，不吞消息
+  │     → checkout.session.completed 校验 payment_status==='paid' &amp; 金额 &amp; 币种，按状态转换表幂等更新订单并创建/恢复 report_jobs
+  │     → 立即触发 Workflow（失败也不阻断，由 2 分钟 Cron 兜底）
+  └── [同步] 用户浏览器返回 /order/status?order_id=...
+        → 校验浏览器临时 Cookie 与 orders.order_session_hash 匹配（session_id 与 order_id 绝不单独作为访问凭证）
+        → 服务端查询真实订单支付与权益状态（若 Webhook 稍慢，服务端可主动调 Stripe API 核验一次并走同一幂等入账函数）
+        → 确认 deleted_at IS NULL 且 entitlement_status==='active' 后，向浏览器签发正式 report_access_token（channel='browser'）
+        → 展示生成进度并在 ready 后直接进入阅读页；邮件找回独立签发 channel='email' 的 Magic Link</pre>
+
+  <h3>2. 支付 / 履约 / 权益三态解耦与乱序一致状态表（解决 P1-1、P1-2、P1-3）</h3>
+  <p>无论 Stripe 事件以何种顺序到达，系统通过 <code>payment_intent_data.metadata.order_id</code> 关联订单，按以下规则收敛至<strong>唯一确定终态</strong>：</p>
+  <table>
+    <thead>
+      <tr>
+        <th>业务事件</th>
+        <th><code>payment_status</code> 与金额</th>
+        <th>最终 <code>entitlement_status</code></th>
+        <th><code>report_jobs</code> 动作</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>支付成功（<code>checkout.session.completed</code>）</td>
+        <td data-label="支付状态">若尚未全额退款/拒付败诉，记录 <code>paid</code>；若已有部分退款记录，合并为 <code>partially_refunded</code>。</td>
+        <td data-label="最终权益">仅当未处于 <code>revoked_refund / revoked_deleted / suspended_dispute</code> 时置为 <code>active</code>。</td>
+        <td data-label="任务动作">若权益 <code>active</code>，创建或唤醒任务；若已被全额退款/删除，绝不启动。</td>
+      </tr>
+      <tr>
+        <td>部分退款（<code>charge.refunded</code>, <code>refunded_cents &lt; amount_cents</code>）</td>
+        <td data-label="支付状态">累加 <code>refunded_cents</code>，置 <code>partially_refunded</code>（即使先于支付通知到达也先记账）。</td>
+        <td data-label="最终权益"><strong>按既定策略保留 <code>active</code></strong>（用户仍支付了净额，不误撤权益）。</td>
+        <td data-label="任务动作">继续生成或保持可读。</td>
+      </tr>
+      <tr>
+        <td>全额退款（<code>charge.refunded</code>, <code>refunded_cents &gt;= amount_cents</code>）</td>
+        <td data-label="支付状态">置 <code>fully_refunded</code>。</td>
+        <td data-label="最终权益">立即置 <code>revoked_refund</code>，吊销全部 Token。</td>
+        <td data-label="任务动作">中止任务（<code>cancelled_entitlement</code>），禁发邮件与 <code>/recover</code>。</td>
+      </tr>
+      <tr>
+        <td>拒付开启（<code>charge.dispute.created</code>）</td>
+        <td data-label="支付状态">置 <code>disputed_open</code>。</td>
+        <td data-label="最终权益">置 <code>suspended_dispute</code>（暂停访问）。</td>
+        <td data-label="任务动作"><strong>暂停任务（<code>paused_dispute</code>）并保留已完成章节断点</strong>。</td>
+      </tr>
+      <tr>
+        <td>拒付胜诉（<code>charge.dispute.closed</code> = won）</td>
+        <td data-label="支付状态">置 <code>disputed_won</code>。</td>
+        <td data-label="最终权益">若净实付 &gt; 0 且未删除，恢复 <code>active</code>。</td>
+        <td data-label="任务动作"><strong>由 <code>paused_dispute</code> 恢复为 <code>pending</code>，从断点续跑剩余章节</strong>。</td>
+      </tr>
+      <tr>
+        <td>拒付败诉（<code>charge.dispute.closed</code> = lost）</td>
+        <td data-label="支付状态">置 <code>disputed_lost</code>。</td>
+        <td data-label="最终权益">置 <code>revoked_refund</code>，吊销全部 Token。</td>
+        <td data-label="任务动作">中止任务（<code>cancelled_entitlement</code>）。</td>
+      </tr>
+      <tr>
+        <td>用户确认删除资料（<code>/privacy/delete</code>）</td>
+        <td data-label="支付状态">保留脱敏财务流水，设置 <code>deleted_at</code>。</td>
+        <td data-label="最终权益">永久置 <code>revoked_deleted</code>。</td>
+        <td data-label="任务动作">永久中止（<code>cancelled_deleted</code>）并清空内容与断点。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>3. 永久失败恢复、退款互斥、Cron 兜底与邮件认领锁（解决 P1-2、P2-3、P2-4）</h3>
+  <ul>
+    <li><b>单章自动重试与 <code>failed_terminal</code> 闭环（恢复 1.0 要求并强化互斥）</b>：
+      <ul>
+        <li>单章超时、限流或质检打回时，按指数退避（30s → 120s → 300s）自动重试最多 <strong>3 次</strong>；耗尽后置 <code>failed_terminal</code> 并触发运维告警。</li>
+        <li>状态页向用户诚实展示失败提示与<strong>自助申请退款入口</strong>（调用 Stripe Refund API，带幂等键 <code>refund:${order_id}</code>）；后台同时提供<strong>人工重新生成入口</strong>。</li>
+        <li><b>人工重跑与退款互斥</b>：两者均须先对 <code>orders</code> 行加锁（<code>SELECT ... FOR UPDATE</code>）：若退款先获锁，权益立即置 <code>revoked_refund</code> 并拒绝人工重跑；若人工重跑先获锁，后续退款仍具最高优先级，立即撤销权益并使重跑在下一章节写前安全中止。</li>
+      </ul>
+    </li>
+    <li><b>邮件退信与填错邮箱处理</b>：Resend 失败自动重试 3 次；用户填错邮箱时，同浏览器凭正式访问凭证仍可立即在线阅读，或凭 Stripe 收据号联系客服核验后人工补发 Magic Link。</li>
+    <li><b>数据库 2 分钟兜底扫描（与邮件发送认领锁）</b>：Vercel Cron 每 2 分钟扫表（结合 60 秒宽限期，正常调度下<strong>约 3 分钟内</strong>完成故障恢复）：
+      <ol>
+        <li>拉起创建超 60 秒仍为 <code>pending</code> 的孤儿任务，以及因拒付胜诉恢复 <code>active</code> 的 <code>paused_dispute</code> 任务；</li>
+        <li>接管 <code>status IN ('generating','validating') AND lease_expires_at &lt; NOW()</code> 的僵尸任务；</li>
+        <li>拉起 <code>status = 'failed_retryable' AND next_retry_at &lt;= NOW()</code> 的待重试任务；</li>
+        <li>补发 <code>ready</code> 且 <code>entitlement_status='active'</code> 且 <code>deleted_at IS NULL</code> 但尚未发送确认邮件的订单——<strong>发信前必须原子认领</strong>（<code>UPDATE email_deliveries SET status='sending', claim_expires_at=NOW()+60s WHERE status='pending'</code>），防止正常 Worker 与 Cron 并发发出两封重复邮件。</li>
+      </ol>
+    </li>
+    <li><b>Fencing Token 互斥</b>：接管任务时原子递增 <code>lease_epoch</code> 并设 120 秒租约（每 45 秒续期）；写章前强制带条件 <code>WHERE id=$jobId AND lease_epoch=$myEpoch AND NOT (section_checkpoints ? $sec)</code>，且确认 <code>entitlement_status='active' AND deleted_at IS NULL</code>。</li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span>07</span>商业验证埋点与免费体验成本护栏（响应 P2-6）</h2>
+  <div class="grid">
+    <article>
+      <div class="tag">核心漏斗事件（<code>analytics_events</code>，严禁含 PII/提问原文）</div>
+      <h3>全链路可归因事件清单</h3>
+      <ul>
+        <li><b>路径 A（画像与报告）</b>：<code>bazi_form_started</code> → <code>bazi_profile_generated</code>（带 <code>time_mode: exact|range|unknown</code>）→ <code>bazi_sample_viewed</code> → <code>checkout_blocked_insufficient_data</code>（<strong>直接监测 P1-1 拦截占比</strong>）→ <code>checkout_started</code> → <code>order_paid</code> → <code>report_ready</code> → <code>report_first_read</code> → <code>order_refunded</code>。</li>
+        <li><b>路径 B（易经问答）</b>：<code>iching_question_started</code> → <code>iching_cast_started</code> → <code>iching_cast_completed</code> → <code>iching_reading_viewed</code> / <code>iching_reading_failed_retry</code> → <code>iching_return_7d</code>。</li>
+      </ul>
+    </article>
+
+    <article>
+      <div class="tag">免费体验三层成本控制（回应 P2-5）</div>
+      <h3>单次控价 + 频次限流 + 每日总预算熔断</h3>
+      <ul>
+        <li><b>① 单次生成成本控制</b>：免费画像强制轻量模型（如 Gemini Flash / GPT-4o-mini 级）+ <code>max_output_tokens &le; 600</code> + <code>(chart_fingerprint, prompt_version)</code> 缓存优先；所有输入/输出 Token、重试与易经调用均记入 <code>llm_call_logs</code>。</li>
+        <li><b>② 单 IP / 访客限流</b>：滑动窗口限流（如每 IP 每小时 10 次、每日 30 次）降低脚本滥用风险（不宣称仅靠限流即可封顶 $0.05/访客）。</li>
+        <li><b>③ 每日免费总预算与异常告警</b>：设置全站每日免费 LLM 总预算硬阈值（如初期 $20/日），达 80% 触发告警、达 100% 自动降级为纯缓存/暂停免费新生成，从根本上控住运营风险；是否进一步收紧每访客额度依据 M0 实测数据决定。</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<section id="s8">
+  <h2><span>08</span>调整后的 M0–M4 开发顺序与 28 项必过验收用例</h2>
+  <p>响应评审建议：新增轻量 <strong>M0 关键假设验证</strong>，并将英语读者内容理解度验证前移至 M2、支付与故障注入演练前移至 M3（演练通过后才开放小范围试卖）：</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>里程碑</th>
+        <th>核心工作内容</th>
+        <th>硬性完成标准（Gate）</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>M0 关键假设验证</strong><br><small>轻量脚本 + 样章</small></td>
+        <td data-label="工作内容">① 扩充多城市/多年代未知时辰与 <code>range</code> 可售比例脚本（已完成 2025 首轮 2,190 样本，补跑跨年代验证）；② 定稿 7 章 <code>InterpretationEvidence</code> 规范；③ 手工生成 3 份真实英文样章原型请英语读者试读。</td>
+        <td data-label="完成标准">确认 <code>range</code> 产品形态、7 章事实边界与英文样章可理解度。</td>
+      </tr>
+      <tr>
+        <td><strong>M1 核心计算引擎</strong><br><small><code>iching-core</code></small></td>
+        <td data-label="工作内容">实现双轨排盘、<code>exact/range/unknown</code>、坐标误差带候选、GeoNames 城市库与黄金样盘测试；并行完成 NOAA 均时差跨年代抽检。</td>
+        <td data-label="完成标准">AC-01 ~ AC-04、AC-09 ~ AC-12 全部自动化单测通过。</td>
+      </tr>
+      <tr>
+        <td><strong>M2 免费体验与埋点</strong><br><small>路径 A 漏斗前半段</small></td>
+        <td data-label="工作内容">英文出生表单（含时段预设与夏令时二选一）、免费画像缓存与成本护栏、分享卡、样章页与全量漏斗埋点。</td>
+        <td data-label="完成标准">英语读者能准确复述画像与样章；埋点可观测 <code>checkout_blocked_insufficient_data</code>。</td>
+      </tr>
+      <tr>
+        <td><strong>M3 商业交付与故障演练</strong><br><small>演练后开放试卖</small></td>
+        <td data-label="工作内容">Stripe 游客支付、临时 Cookie 换正式 Token、三态机、Workflow + 2 分钟 Cron 兜底、Fencing Token 断点续跑、质检器、Resend 找回与退款 Webhook。</td>
+        <td data-label="完成标准"><strong>AC-05、AC-07、AC-08、AC-13 ~ AC-18、AC-20 ~ AC-24、AC-28 全部故障注入演练通过后</strong>，才开放小范围真实试卖。</td>
+      </tr>
+      <tr>
+        <td><strong>M4 易经问答上线</strong><br><small>独立复访验证</small></td>
+        <td data-label="工作内容">易经经文与三动爻权重独立校勘、公版英文锚点、<code>casting</code> 持久化会话、AI 情境解读、一键删除与 7 天复访统计。</td>
+        <td data-label="完成标准">4,096 组合回归 + AC-06 + AC-19 通过，隐私与内容审核通过。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>首版 28 项必过验收用例（含修正的 AC-01/AC-13 与新增 AC-21 ~ AC-28）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>编号与场景</th>
+        <th>固定输入 / 故障注入</th>
+        <th>确定性预期结果</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>AC-01 跨洲同瞬交节（明确精度参数）</td>
+        <td data-label="输入">上海 <code>2025-02-03 22:11</code> vs 纽约 <code>2025-02-03 09:11</code>（先测民用时；再测纽约西经 74° 真太阳时 <code>09:01:11</code> 分别配 <code>±1m</code> 与 <code>±2m</code> 误差带）</td>
+        <td data-label="预期">民用时下两者年月同为 <code>乙巳 戊寅</code>、时柱分别为 <code>癸亥 / 丁巳</code>；纽约真太阳时 <code>±1m</code> 唯一确定 <code>丁巳</code>，<code>±2m</code> 检出 <code>丙辰 / 丁巳</code> 双候选且年月柱不变。</td>
+      </tr>
+      <tr>
+        <td>AC-02 真太阳时 + 23:00 换日</td>
+        <td data-label="输入">纽约 (-74°) <code>2025-02-04 00:05</code> 与 <code>2025-02-03 23:05</code></td>
+        <td data-label="预期">前者真太阳时 <code>23:55:07</code> → <code>甲辰日 甲子时</code>；后者 <code>22:55:07</code> → <code>癸卯日 癸亥时</code>；双日期均落库。</td>
+      </tr>
+      <tr>
+        <td>AC-03 夏令时与历史时区</td>
+        <td data-label="输入">纽约 <code>2025-03-09 02:30</code> / <code>2025-11-02 01:30</code>；加德满都 <code>2025-01-15 12:00</code>；上海 <code>1986-07-15 12:00</code></td>
+        <td data-label="预期">跳空拒绝；重复返回 <code>[UTC-4, UTC-5]</code> 二选一；加德满都 UTC+5:45、上海 1986 UTC+9 准确解析。</td>
+      </tr>
+      <tr>
+        <td>AC-04 未知时辰固定样例（修正）</td>
+        <td data-label="输入">上海 <code>2025-02-03</code>（<code>unknown</code>）；纽约 <code>2025-03-09</code>（<code>unknown</code>，23h 日）</td>
+        <td data-label="预期">上海立春日年(甲辰/乙巳)、月(丁丑/戊寅)、日(癸卯/甲辰)均不稳定 → <code>PREVIEW_ONLY_BLOCKED</code>；纽约 <code>2025-03-09</code> 23h 日实测三柱稳定（<code>乙巳 己卯 丁丑</code>）→ <code>THREE_PILLAR_REPORT_ELIGIBLE</code>，五行仅计 6 字。</td>
+      </tr>
+      <tr>
+        <td>AC-05 同源一致与防越界质检</td>
+        <td data-label="输入">同一用户走完全流程；测试中向 Ch1 故意注入“身旺/喜火”越界断言</td>
+        <td data-label="预期">全流程 <code>chart_id</code> 与事实 100% 一致；质检器拦截越界断言并触发 Ch1 单章重跑。</td>
+      </tr>
+      <tr>
+        <td>AC-06 易经 4,096 回归与隐私</td>
+        <td data-label="输入">枚举全 4,096 组；无动爻 <code>[7×6]</code>、乾六动 <code>[9×6]</code>；模拟 LLM 失败重试</td>
+        <td data-label="预期">4,096 组非空通过；无动只解本卦；乾六动取用九；失败重试不重抽；提问原文不进埋点与分享卡。</td>
+      </tr>
+      <tr>
+        <td>AC-07 支付重复通知幂等（修正）</td>
+        <td data-label="输入">同一 <code>checkout.session.completed</code> 重放 3 次（模型调用正常完成场景）</td>
+        <td data-label="预期">仅创建 1 条 <code>report_jobs</code>、仅执行 1 次正常生成流水线，不重复履约；全部调用（含异常重试）精确记入 <code>llm_call_logs</code>。</td>
+      </tr>
+      <tr>
+        <td>AC-08 断点续跑与找回</td>
+        <td data-label="输入">Ch4 生成时强杀进程；付款后立刻关浏览器并走 <code>/recover</code></td>
+        <td data-label="预期">租约过期后从 Ch4 续跑（Ch1–3 不重调）；关浏览器后仍邮件送达；<code>/recover</code> 限流且防邮箱枚举。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-09 非节气日未知时辰跨 23:00</strong></td>
+        <td data-label="输入">纽约 <code>2025-06-15</code>（普通非节气 24h 日，<code>unknown</code>）</td>
+        <td data-label="预期">准确检出跨真太阳时 23:00 产生的两个日柱候选 → <code>PREVIEW_ONLY_BLOCKED</code> 并引导选择大致时段。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-10 纽约 25 小时夏令时日</strong></td>
+        <td data-label="输入">纽约 <code>2025-11-02</code>（25h 日，<code>unknown</code>）</td>
+        <td data-label="预期">按真实 25h 窗口扫描，准确识别日柱在 <code>乙亥 / 丙子</code> 间变化，严禁误判为三柱稳定。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-11 大致时段（上午）出生</strong></td>
+        <td data-label="输入">纽约 <code>2025-06-15</code>，<code>range: morning (06:00–12:00)</code></td>
+        <td data-label="预期">区间内年/月/日三柱唯一稳定 → <code>THREE_PILLAR_REPORT_ELIGIBLE</code>，允许购前确认后购买三柱报告。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-12 城市坐标误差跨 23:00</strong></td>
+        <td data-label="输入">城市中心真太阳时 <code>22:59:40</code>，坐标误差带 <code>±1 分钟</code>（覆盖 <code>22:58:40–23:00:40</code>）</td>
+        <td data-label="预期">展示两个候选命盘（日主不同）并触发 <code>PREVIEW_ONLY_BLOCKED</code> 购买限制。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-13 事务提交后投递前崩溃（修正时限）</strong></td>
+        <td data-label="输入">Webhook 事务提交 <code>paid + pending</code> 后强制中断，阻止调用 Workflow</td>
+        <td data-label="预期">正常调度下 <strong>3 分钟内</strong>（60s 宽限 + 2m Cron 周期）自动捞起孤儿任务，完整生成报告并原子认领发出一封确认邮件。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-14 Webhook 与浏览器返回乱序</strong></td>
+        <td data-label="输入">分别模拟 Webhook 早于浏览器返回、以及晚于浏览器返回 10 秒</td>
+        <td data-label="预期">两种顺序下用户均凭临时 Cookie 校验通过后获得正式浏览器访问 Token，<code>session_id</code> 单独访问被拒。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-15 退款先于支付通知到达</strong></td>
+        <td data-label="输入">先投递 <code>charge.refunded</code>，5 秒后再投递 <code>checkout.session.completed</code></td>
+        <td data-label="预期">最终保持 <code>revoked_refund</code> 状态，不创建或中止履约任务，不发放任何访问凭证。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-16 生成中途触发退款</strong></td>
+        <td data-label="输入">Ch5 完成、Ch6 进行中时收到全额退款 Webhook</td>
+        <td data-label="预期">Ch6 写入前或下一状态跃迁立即中止（<code>cancelled_entitlement</code>），不发邮件，吊销已有 Token，<code>/recover</code> 拒绝补发。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-17 过期旧 Worker 恢复写入</strong></td>
+        <td data-label="输入">Worker A 租约过期（<code>epoch=1</code>），Worker B 接管（<code>epoch=2</code>），随后 Worker A 迟到写回 Ch3</td>
+        <td data-label="预期">数据库 <code>WHERE lease_epoch=1</code> 更新 0 行，旧 Worker 结果被安全丢弃，不覆盖 Worker B。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-18 样章查看后提示词升级再付款</strong></td>
+        <td data-label="输入">用户查看 <code>prompt_v1</code> 样章，系统发布 <code>prompt_v2</code> 后用户完成结账</td>
+        <td data-label="预期">订单锁定 <code>free_profile_id (v1)</code>，付费报告生成与质检均对照该历史样章保持一致。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-19 易经起卦第 3 次刷新页面</strong></td>
+        <td data-label="输入">投完第 3 次铜钱后强制刷新浏览器页面</td>
+        <td data-label="预期">从服务端会话恢复原有 6 爻与 <code>revealed_count=3</code>，继续第 4 次投币，结果与原生成 6 爻完全一致。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-20 同四柱不同出生资料用户隔离</strong></td>
+        <td data-label="输入">用户 A 与用户 B 出生资料不同但算出相同四柱</td>
+        <td data-label="预期">命中同一条 <code>free_profiles</code> 解读缓存节省模型费，但各自 <code>bazi_charts</code> 原始资料与删除操作严格隔离。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-21 部分退款通知先于支付通知到达</strong></td>
+        <td data-label="输入">订单 $19.99；先投递 $5.00 部分退款 <code>charge.refunded</code>，再投递 <code>checkout.session.completed</code></td>
+        <td data-label="预期">订单准确记录 <code>partially_refunded ($5.00)</code>，净实付 $14.99，<strong>保留 <code>active</code> 权益</strong>并正常交付报告。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-22 生成中途拒付，随后商家胜诉</strong></td>
+        <td data-label="输入">Ch4 生成期间收到 <code>charge.dispute.created</code>，随后收到 <code>charge.dispute.closed (won)</code></td>
+        <td data-label="预期">拒付时暂停任务并保留 Ch1–3 断点；胜诉后自动恢复 <code>active</code>，Cron 捞起从 Ch4 续跑直至交付。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-23 单章连续失败耗尽自动重试</strong></td>
+        <td data-label="输入">模拟 Ch6 连续 3 次质检失败</td>
+        <td data-label="预期">进入 <code>failed_terminal</code> 并触发告警；状态页展示失败说明与自助退款入口，后台人工重跑与退款严格互斥。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-24 生成期间用户主动删除资料</strong></td>
+        <td data-label="输入">Ch7 生成中用户通过邮箱确认 <code>/privacy/delete</code></td>
+        <td data-label="预期"><code>deleted_at</code> 生效并置 <code>revoked_deleted</code>；Ch7 返回后因条件不满足无法写入，不发邮件、<code>/recover</code> 拒绝，个人字段清空。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-25 第 4 次投币响应丢失后客户端重试</strong></td>
+        <td data-label="输入">服务端处理 <code>{ "lineNumber": 4 }</code> 成功但断开响应，客户端重发相同请求</td>
+        <td data-label="预期">服务端幂等返回第 4 爻结果，<code>revealed_count</code> 严格保持为 4，不会推进到第 5 爻。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-26 经度误差跨时辰，绝对时间不变</strong></td>
+        <td data-label="输入">已知 IANA 时区与绝对时刻，经度误差带跨越时辰分界（如 AC-01 ±2m 场景）</td>
+        <td data-label="预期">年柱与月柱严格保持不变，仅重新评估日柱与时柱候选。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-27 傍晚时段跨真太阳时 23:00</strong></td>
+        <td data-label="输入">固定 UTC+8、东经 134.3°，<code>2025-11-03</code>，<code>range: evening (18:00–22:00)</code></td>
+        <td data-label="预期">实测真太阳时 <code>19:13:38–23:12:38</code>，准确检出 <code>丙子 / 丁丑</code> 两个日柱并置 <code>PREVIEW_ONLY_BLOCKED</code>。</td>
+      </tr>
+      <tr>
+        <td><strong>AC-28 仅持他人订单编号无访问凭证</strong></td>
+        <td data-label="输入">用有效 <code>order_id</code>（或 <code>session_id</code>）但不携带有效 <code>report_access_token</code> 请求报告 API</td>
+        <td data-label="预期">一律返回 <code>403 / 404</code>，不返回报告内容、不泄露订单或用户邮箱信息。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+</main>
+
+<footer>
+  易经与五行　/　首版（P0）技术方案（修订稿 2.1）　·　2026.12.17　·　<a href="../../decisions/working/iching-open-source-selection-decision.html">开源选型决策（2.1）</a>　·　<a href="../../requirements/working/iching-requirements-research.html">需求调研报告</a>
+</footer>
+</body>
+</html>

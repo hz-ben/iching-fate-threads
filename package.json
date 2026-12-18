@@ -1,0 +1,18 @@
+{
+  "name": "iching-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "bun --filter @iching/web dev",
+    "build:web": "bun --filter @iching/web build",
+    "typecheck:web": "bun --filter @iching/web typecheck",
+    "test:web": "bun --filter @iching/web test",
+    "typecheck:core": "bun --filter @iching/core typecheck",
+    "test:core": "bun --filter @iching/core test",
+    "db:push": "bun --filter @iching/web db:push",
+    "sync:geonames": "bun run scripts/sync-geonames.ts"
+  }
+}

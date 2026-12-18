@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --bg-paper: #f6f4ee;
+  --ink-primary: #213933;
+  --brand-forest: #103d36;
+  --accent-terracotta: #a43d27;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 24px;
+}
+
+body {
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+h1, h2, h3, .font-serif-editorial {
+  font-family: Georgia, "Songti SC", "STSong", "Times New Roman", serif;
+}
+
+@page {
+  size: A4;
+  margin: 14mm 15mm;
+}
+
+@media print {
+  html {
+    scroll-behavior: auto;
+  }
+
+  body {
+    display: block !important;
+    min-height: 0 !important;
+    background-color: #ffffff !important;
+    color: #162621 !important;
+    font-size: 10.5pt;
+    line-height: 1.55;
+  }
+
+  main {
+    display: block !important;
+    flex: none !important;
+  }
+
+  .report-print-color {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .report-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .report-break-before {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  h1, h2, h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

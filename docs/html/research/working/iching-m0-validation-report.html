@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>易经与五行 · M0 关键假设量化验证报告</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px;font-variant-numeric:tabular-nums}
+body{margin:0;background:#f6f4ee;color:#213933;font:16px/1.78 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:#156357;text-underline-offset:4px}
+a:hover{color:#a43d27}
+header{background:#103d36;color:#fffaf0}
+header>div,main,footer,nav{width:min(1140px,90%);margin:auto}
+header>div{padding:40px 0;position:relative}
+header p{max-width:790px;color:#e0ede6}
+header small{color:#e7cb9c}
+h1,h2,h3{font-family:"Songti SC",STSong,serif;line-height:1.35;margin:12px 0}
+h1{font-size:clamp(30px,4vw,46px)}
+h2{font-size:27px}
+h3{font-size:19.5px;margin-top:22px}
+p{margin:8px 0}
+small,.tag,button,.badge{font:650 12px/1.6 system-ui;letter-spacing:.08em}
+.gua{position:absolute;right:3%;top:12%;color:#dcc18e;font:145px/1.2 serif;opacity:.85}
+nav{display:flex;flex-wrap:wrap;gap:10px 16px;padding:18px 0;align-items:center;font-size:13.8px}
+button{margin-left:auto;background:transparent;border:1px solid #9db5a9;color:#13554b;padding:6px 12px;border-radius:4px;cursor:pointer}
+section{padding:26px 0;border-top:1px solid #c8d2c9}
+h2 span{color:#aa572f;font:italic 23px Georgia;margin-right:12px}
+.verdict{background:#e4ede5;border-left:4px solid #156357;padding:15px 20px;margin:16px 0;color:#143e35}
+.verdict b{color:#934625}
+aside{border-left:4px solid #b86035;background:#f5e9d8;padding:14px 18px;margin:16px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0}
+.box{background:#fffefa;border:1px solid #dbe0d7;border-radius:8px;padding:18px 22px}
+.box h3{margin-top:4px}
+.box b.big{display:block;font:600 28px/1.3 Georgia;color:#156357;margin:6px 0}
+.tag{color:#196358;text-transform:uppercase}
+table{width:100%;border-collapse:collapse;background:#fffefa;font-size:13.8px;margin:14px 0}
+td,th{padding:9px 11px;text-align:left;vertical-align:top;border-bottom:1px solid #dce3db}
+th{background:#1b5147;color:#fff;font-weight:600}
+td:first-child{font-weight:650}
+td{overflow-wrap:anywhere}
+code{font:12.6px ui-monospace,SFMono-Regular,Menlo,monospace;background:#e7efe7;color:#23483f;padding:2px 5px;border-radius:3px}
+pre{background:#1c2e2a;color:#e6f0ec;padding:14px 18px;border-radius:6px;overflow-x:auto;font:12.6px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:14px 0}
+strong{color:#934625}
+ul,ol{padding-left:22px}
+li{margin:7px 0}
+.ref{font-size:13.5px;color:#49675d}
+footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49675d}
+@media(max-width:970px){.gua{display:none}}
+@media(max-width:760px){
+  .grid3{grid-template-columns:1fr}
+  button{margin:0}
+  table,tbody,tr,td{display:block}
+  thead{display:none}
+  td{padding:6px 12px;border:0}
+  td:first-child{width:100%;background:#dde9e1}
+  td[data-label]:before{content:attr(data-label);display:block;color:#657a71;font-size:12px}
+  tr{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #dce3db}
+  h2{font-size:23px}
+}
+@page{size:A4;margin:14mm}
+@media print{
+  body{font-size:11.5px;background:#fff}
+  nav,.gua{display:none}
+  main,header>div,footer{width:100%}
+  header{background:#fff;color:#153e35}
+  header small,header p{color:#15574a}
+  header>div,section{padding:8px 0}
+  tr,aside,.verdict,.box,pre{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  th{color:#143c34;background:#e0ebe4}
+  .grid3{display:block}
+  .box{margin:7px 0;padding:8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <small>I CHING　/　M0 VALIDATION REPORT　·　2026.12.17　/　REPRODUCIBLE EMPIRICAL CHECK</small>
+    <h1>易经与五行<br>M0 关键假设量化验证报告</h1>
+    <p>依据<a style="color:#f5deb3" href="../../solutions/working/iching-p0-technical-solution.html">首版技术方案（2.1）</a>第 8 节 M0 门禁要求，在仓库 <code>scripts/m0/</code> 下建立独立可复现脚本，完成 <strong>10 城市 × 7 年代（25,550 天样本）未知时辰与时段可售比例实测</strong>、<strong>1950–2030 年 972 时刻 NOAA 均时差独立精度复核</strong>，以及 <strong>3 份英文样章的确定性 <code>InterpretationEvidence</code> 抽取验证</strong>。</p>
+    <div class="gua" aria-hidden="true">䷍</div>
+  </div>
+</header>
+
+<nav>
+  <a href="#s1">01 M0 核心结论</a>
+  <a href="#s2">02 25,550 样本可售比例实测</a>
+  <a href="#s3">03 NOAA 均时差 972 点复核</a>
+  <a href="#s4">04 3 位 Persona 确定性依据</a>
+  <a href="#s5">05 复现命令与下步建议</a>
+  <button onclick="window.print()">打印 / 保存 PDF</button>
+</nav>
+
+<main>
+<section id="s1">
+  <h2><span>01</span>M0 核心结论（用实测数据定边界）</h2>
+  <div class="grid3">
+    <div class="box">
+      <div class="tag">M0-1 · 全天未知时辰可售率</div>
+      <b class="big">0.18%</b>
+      <p>25,550 天样本中仅 <strong>45 天</strong>三柱全天稳定。全天未知用户几乎必然横跨一次真太阳时 23:00 换日崖，必须引导选择 <code>range</code> 时段。</p>
+    </div>
+    <div class="box">
+      <div class="tag">M0-1 · 白天/上下午时段三柱稳定率</div>
+      <b class="big">97.9%–99.5%</b>
+      <p>Morning / Afternoon / Evening / Daytime 在全量 25,550 样本中日主 <strong>100% 稳定</strong>，唯一不稳源于节气交界（~0.5%–2.1%）；但深夜档 <code>22-24</code> 依城市经度剧烈分化（0%–99.7%）。</p>
+    </div>
+    <div class="box">
+      <div class="tag">M0-2 · 均时差 vs NOAA 最大误差</div>
+      <b class="big">3.50 秒</b>
+      <p>1950–2030 年 972 个月度采样点上，<code>astronomy-engine@2.1.19</code> 与 NOAA 官方太阳轨道方程平均绝对偏差仅 <strong>1.003 秒</strong>，最大仅 3.50 秒。</p>
+    </div>
+  </div>
+
+  <div class="verdict">
+    <b>对 M1–M3 产品与工程设计的直接影响：</b><br>
+    1. <b>“深夜档（22:00–24:00）”呈现极端地理分化</b>：乌鲁木齐（东经 87.62° 在 UTC+8 下滞后 ~2 小时 10 分）22–24 点三柱稳定率高达 <strong>99.7%</strong>，马德里（UTC+1/+2 在西经 3.7°）高达 <strong>92.3%</strong>，而佳木斯/孟买/加德满都为 <strong>0.0%</strong>。这印证了二次 Review 的判断——<strong>绝对不能写死预设规则，所有 <code>range</code> 必须经过实时 <code>scanWindowPillars</code> 切段校验</strong>。<br>
+    2. <b>全天 <code>unknown</code> 引导话术升级</b>：对于仅选“不知道出生时间”的用户，前端先跑 <code>scanWindowPillars</code>；若发现仅跨越 23:00 附近两个日柱（约 98%+ 普通日期），直接问一句“Can you confirm whether the birth was during daytime (6am–9pm) or not late around 10pm–midnight?”即可把 <strong>0.18% 可售率拉升至 ~98%</strong>。<br>
+    3. <b>天文算法无需自研或更换</b>：<code>astronomy-engine@2.1.19</code> 在 81 年跨度内与 NOAA 官方公式最大偏差仅 3.50 秒，远小于城市中心经度 0.25° 带来的 60 秒固有不确定度，完全满足生产级精度要求。
+  </div>
+</section>
+
+<section id="s2">
+  <h2><span>02</span>10 城市 × 7 年代（25,550 样本）未知与时段可售比例实测</h2>
+  <p><b>复现口径：</b>脚本路径 <code>scripts/m0/sim-sellability.ts</code>（依赖 <code>tyme4ts@1.5.6</code> + <code>astronomy-engine@2.1.19</code>），选取 7 个跨年代年份 <code>[1955, 1975, 1986, 1995, 2005, 2015, 2025]</code>（含 1986 中国夏令时、闰年 1976 不在内共 365×7=2,555 天/城），10 个城市涵盖高偏经度、半小时/45 分钟时区、南北半球与夏令时，合计 <strong>25,550 天样本 × 6 个窗口 = 153,300 次窗口切段检验</strong>。本轮统计未叠加城市坐标误差带，聚焦标准城市中心经度下的真实日界与节气行为。</p>
+
+  <h3>总体 6 窗口稳定性统计（N = 25,550）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>输入时间窗口（当地民用钟表）</th>
+        <th>样本总量</th>
+        <th>日主唯一稳定比例（样本数）</th>
+        <th>年/月/日三柱全稳定比例（样本数）</th>
+        <th>产品启示</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>unknown</code> 全天（00:00–24:00）</td>
+        <td data-label="样本总量">25,550</td>
+        <td data-label="日主稳定"><strong>0.18%</strong> (45)</td>
+        <td data-label="三柱稳定"><strong>0.18%</strong> (45)</td>
+        <td data-label="启示">仅极少数夏令时 23h 日或极端日边界偏移日可稳定；其余 99.8% 必须降级或引导选时段。</td>
+      </tr>
+      <tr>
+        <td><code>morning</code> 上午（06:00–12:00）</td>
+        <td data-label="样本总量">25,550</td>
+        <td data-label="日主稳定"><strong>100.00%</strong> (25,550)</td>
+        <td data-label="三柱稳定"><strong>99.12%</strong> (25,324)</td>
+        <td data-label="启示">极高可售率；仅 0.88%（约 3 天/年）因上午交节阻断。</td>
+      </tr>
+      <tr>
+        <td><code>afternoon</code> 下午（12:00–18:00）</td>
+        <td data-label="样本总量">25,550</td>
+        <td data-label="日主稳定"><strong>100.00%</strong> (25,550)</td>
+        <td data-label="三柱稳定"><strong>99.22%</strong> (25,350)</td>
+        <td data-label="启示">同上，仅 0.78% 因下午交节阻断。</td>
+      </tr>
+      <tr>
+        <td><code>evening</code> 傍晚（18:00–22:00）</td>
+        <td data-label="样本总量">25,550</td>
+        <td data-label="日主稳定"><strong>100.00%</strong> (25,550)</td>
+        <td data-label="三柱稳定"><strong>99.48%</strong> (25,417)</td>
+        <td data-label="启示">本次 10 城样本全数稳定（但高东偏经度如 134.3°E 在 UTC+8 下 22:00 前真太阳时过 23:00 仍会触发切段拦截）。</td>
+      </tr>
+      <tr>
+        <td><code>daytime</code> 白天（06:00–21:00）</td>
+        <td data-label="样本总量">25,550</td>
+        <td data-label="日主稳定"><strong>100.00%</strong> (25,550)</td>
+        <td data-label="三柱稳定"><strong>97.91%</strong> (25,015)</td>
+        <td data-label="启示">对“只记得白天出生”用户最友好的兜底预设，97.9% 样本可购三柱报告。</td>
+      </tr>
+      <tr>
+        <td><code>late_night</code> 深夜（22:00–24:00）</td>
+        <td data-label="样本总量">25,550</td>
+        <td data-label="日主稳定"><strong>25.71%</strong> (6,568)</td>
+        <td data-label="三柱稳定"><strong>25.63%</strong> (6,548)</td>
+        <td data-label="启示">依经度与时区剧烈分化（0%–99.7%），必须精确切段判定。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>分城市三柱全稳定率明细（%，每城 N = 2,555）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>城市（时区 / 经度 / 特征）</th>
+        <th><code>unknown</code><br>(00–24)</th>
+        <th><code>morning</code><br>(06–12)</th>
+        <th><code>afternoon</code><br>(12–18)</th>
+        <th><code>evening</code><br>(18–22)</th>
+        <th><code>daytime</code><br>(06–21)</th>
+        <th><code>late_night</code><br>(22–24)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>New York <small>(-74.01°, DST)</small></td>
+        <td>0.4%</td><td>99.3%</td><td>99.3%</td><td>99.3%</td><td>98.0%</td><td>16.0%</td>
+      </tr>
+      <tr>
+        <td>Los Angeles <small>(-118.24°, DST)</small></td>
+        <td>0.1%</td><td>99.3%</td><td>99.0%</td><td>99.5%</td><td>97.9%</td><td>2.0%</td>
+      </tr>
+      <tr>
+        <td>London <small>(-0.13°, BST)</small></td>
+        <td>0.5%</td><td>99.1%</td><td>99.3%</td><td>99.5%</td><td>98.1%</td><td>28.3%</td>
+      </tr>
+      <tr>
+        <td>Madrid <small>(-3.70°, UTC+1/+2 滞后)</small></td>
+        <td>0.4%</td><td>99.1%</td><td>99.3%</td><td>99.6%</td><td>98.2%</td><td><strong>92.3%</strong></td>
+      </tr>
+      <tr>
+        <td>Shanghai <small>(121.47°, 含 86 夏令)</small></td>
+        <td>0.0%</td><td>99.0%</td><td>99.3%</td><td>99.5%</td><td>97.8%</td><td>0.9%</td>
+      </tr>
+      <tr>
+        <td>Urumqi <small>(87.62°, UTC+8 极西 -2h10m)</small></td>
+        <td>0.0%</td><td>99.0%</td><td>99.3%</td><td>99.5%</td><td>97.8%</td><td><strong>99.7%</strong></td>
+      </tr>
+      <tr>
+        <td>Jiamusi <small>(130.36°, UTC+8 极东 +41m)</small></td>
+        <td>0.0%</td><td>99.0%</td><td>99.3%</td><td>99.5%</td><td>97.8%</td><td><strong>0.0%</strong></td>
+      </tr>
+      <tr>
+        <td>Mumbai <small>(72.88°, UTC+5:30 -38m)</small></td>
+        <td>0.0%</td><td>99.1%</td><td>99.2%</td><td>99.5%</td><td>97.8%</td><td><strong>0.0%</strong></td>
+      </tr>
+      <tr>
+        <td>Kathmandu <small>(85.32°, UTC+5:45)</small></td>
+        <td>0.0%</td><td>99.1%</td><td>99.2%</td><td>99.6%</td><td>97.8%</td><td><strong>0.0%</strong></td>
+      </tr>
+      <tr>
+        <td>Sydney <small>(151.21°, 南半球 DST)</small></td>
+        <td>0.3%</td><td>99.1%</td><td>99.1%</td><td>99.4%</td><td>97.8%</td><td>17.1%</td>
+      </tr>
+    </tbody>
+  </table>
+  <aside>
+    <b>为什么马德里（92.3%）和乌鲁木齐（99.7%）深夜档反而几乎全稳定？</b><br>
+    因为乌鲁木齐使用北京时间（东经 120°）而实际位于东经 87.6°，当地民用时 22:00–23:59 的真太阳时其实只有 <code>19:50–21:49</code>（远未到 23:00 换日线）；相反，佳木斯（130.36°）、孟买、加德满都在 22:00–23:59 期间真太阳时几乎天天跨过 23:00，因此 <code>late_night</code> 稳定率为 0.0%。
+  </aside>
+</section>
+
+<section id="s3">
+  <h2><span>03</span>NOAA 太阳轨道公式 1950–2030（972 点）均时差独立复核</h2>
+  <p><b>复现口径：</b>脚本路径 <code>scripts/m0/verify-eot-noaa.ts</code>。独立实现 <a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html">NOAA Solar Calculator</a>（Meeus 太阳轨道几何平近点角/偏心率/黄赤交角方程），对比 <code>astronomy-engine@2.1.19</code> 在 1950–2030 年共 81 年每月 15 日 12:00 UTC（合计 <strong>972 个时刻</strong>）的均时差结果。</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>年代区间</th>
+        <th>检验点数</th>
+        <th>平均绝对偏差（秒）</th>
+        <th>最大绝对偏差（秒）</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>1950s (1950–1959)</td><td>120</td><td>0.953s</td><td>2.712s</td></tr>
+      <tr><td>1960s (1960–1969)</td><td>120</td><td>1.006s</td><td>2.861s</td></tr>
+      <tr><td>1970s (1970–1979)</td><td>120</td><td>1.001s</td><td>2.640s</td></tr>
+      <tr><td>1980s (1980–1989)</td><td>120</td><td>1.024s</td><td>3.223s</td></tr>
+      <tr><td>1990s (1990–1999)</td><td>120</td><td>0.974s</td><td>3.177s</td></tr>
+      <tr><td>2000s (2000–2009)</td><td>120</td><td>0.991s</td><td>2.813s</td></tr>
+      <tr><td>2010s (2010–2019)</td><td>120</td><td>1.044s</td><td>2.876s</td></tr>
+      <tr><td>2020s (2020–2029)</td><td>120</td><td>1.043s</td><td><strong>3.500s</strong> <small>(2023-02-15)</small></td></tr>
+      <tr><td>2030 (2030-01~12)</td><td>12</td><td>0.849s</td><td>2.361s</td></tr>
+      <tr><td><strong>全量合计 (1950–2030)</strong></td><td><strong>972</strong></td><td><strong>1.003s</strong></td><td><strong>3.500s</strong></td></tr>
+    </tbody>
+  </table>
+
+  <h3>文档核心参考时刻逐点对比</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>UTC 时刻（对应场景）</th>
+        <th><code>astronomy-engine</code> EoT</th>
+        <th>NOAA 官方方程 EoT</th>
+        <th>绝对差值（秒）</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>2000-01-15T16:05:00Z</code>（纽约 11:05 EST）</td><td>−9.2802m</td><td>−9.2816m</td><td><strong>0.09s</strong></td></tr>
+      <tr><td><code>2000-01-15T17:00:00Z</code>（纽约 12:00 EST）</td><td>−9.2938m</td><td>−9.2953m</td><td><strong>0.09s</strong></td></tr>
+      <tr><td><code>2025-01-15T06:15:00Z</code>（加德满都 12:00）</td><td>−9.4002m</td><td>−9.4101m</td><td><strong>0.60s</strong></td></tr>
+      <tr><td><code>2025-02-04T05:05:00Z</code>（纽约 00:05 EST）</td><td>−13.8822m</td><td>−13.9136m</td><td><strong>1.89s</strong></td></tr>
+      <tr><td><code>1986-07-15T03:00:00Z</code>（上海夏令时 12:00）</td><td>−5.8608m</td><td>−5.8530m</td><td><strong>0.47s</strong></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span>04</span>3 位英文样章用户 + 1 位阻断对照的确定性依据实跑结果</h2>
+  <p>通过 <code>scripts/m0/build-evidence.ts</code> 为 3 位代表性海外用户抽取完整的 <code>InterpretationEvidence</code> JSON，确保随后生成的<a href="iching-m0-english-samples.html">英文样章试读包</a>中的每一个干支、十神、生肖、真太阳时和五行计数均有 100% 程序出处：</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>样本 Persona</th>
+        <th>输入与时区 / 真太阳时</th>
+        <th>确定性排盘输出</th>
+        <th>可售状态与依据约束</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Persona 1: Maya</strong><br><small>纽约 · 精确四柱</small></td>
+        <td data-label="输入"><code>1992-05-14 09:30</code> EDT (UTC-4)<br>EoT +3.693m → 真太阳时 <code>08:37:40</code></td>
+        <td data-label="排盘">四柱：<code>壬申 乙巳 庚寅 庚辰</code><br>日主：庚金 (Geng Yang Metal)<br>生肖：猴（与立春年柱地支申一致）<br>明面五行（8 字）：金3 木2 火1 土1 水1</td>
+        <td data-label="约束"><code>FULL_REPORT_ELIGIBLE</code>。严禁仅凭“金3”直判身旺或喜用，严格标明假设情境。</td>
+      </tr>
+      <tr>
+        <td><strong>Persona 2: Oliver</strong><br><small>伦敦 · 下午时段三柱</small></td>
+        <td data-label="输入"><code>1988-11-15</code> 下午 (<code>12:00–18:00</code> GMT)<br><code>Europe/London</code> (-0.1276°)</td>
+        <td data-label="排盘">三柱：<code>戊辰 癸亥 甲戌</code>（4 个候选时柱省略）<br>日主：甲木 (Jia Yang Wood)<br>生肖：龙<br>明面五行（<strong>6 字</strong>）：土3 水2 木1 火0 金0</td>
+        <td data-label="约束"><code>THREE_PILLAR_REPORT_ELIGIBLE</code>。<strong>严禁补齐 8 字</strong>，购前及样章显式省略时柱/晚年/子女相关推论。</td>
+      </tr>
+      <tr>
+        <td><strong>Persona 3: Claire</strong><br><small>悉尼 · 立春前/春节前四柱</small></td>
+        <td data-label="输入"><code>1996-01-20 21:40</code> AEDT (UTC+11)<br>EoT −10.855m → 真太阳时 <code>20:33:58</code></td>
+        <td data-label="排盘">四柱：<code>乙亥 己丑 丙辰 戊戌</code><br>日主：丙火 (Bing Yang Fire)<br>生肖：<strong>猪</strong>（1996 年 1 月仍在 1995 乙亥年）<br>明面五行（8 字）：土5 木1 火1 水1 金0</td>
+        <td data-label="约束"><code>FULL_REPORT_ELIGIBLE</code>。向西方读者澄清“为何 1996 年 1 月生人属猪而非鼠”，不把“土5/金0”解读为身弱或缺失宿命。</td>
+      </tr>
+      <tr>
+        <td><strong>对照样本: Control</strong><br><small>上海立春日 · 未知时辰</small></td>
+        <td data-label="输入"><code>2025-02-03</code> <code>unknown</code><br><code>Asia/Shanghai</code> (121.4737°)</td>
+        <td data-label="排盘">切出 3 段精确边界：<br>① 至 <code>14:10:28Z</code> (甲辰 丁丑 癸卯)<br>② 至 <code>15:07:56Z</code> (乙巳 戊寅 癸卯)<br>③ 至 <code>16:00:00Z</code> (乙巳 戊寅 甲辰)</td>
+        <td data-label="约束"><code>PREVIEW_ONLY_BLOCKED</code>。年/月/日柱均不唯一，禁止直接购买并引导缩小出生时段。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s5">
+  <h2><span>05</span>可复现命令与进入 M1 前的收尾动作</h2>
+  <pre>cd /Users/huazhang/dev/ai/tao/iching/scripts/m0
+bun install
+bun run sim:sellability   # 重跑 10 城 × 7 年代 = 25,550 天可售比例统计
+bun run verify:eot        # 重跑 1950–2030 (972 点) NOAA 均时差验证
+bun run build:evidence    # 重跑 3 位 Persona + 1 位阻断对照的确定性 JSON 依据</pre>
+  <p><b>M0 剩余唯一人工环节：</b>将配套产出的<a href="iching-m0-english-samples.html">《3 份英文样章试读包》</a>发给 2–3 位熟悉与不熟悉中国文化的英语读者试读，使用文末的 Checklist 收集复述准确度与对 $19.99 价格的真实反馈；与此同时，工程侧已具备全部门禁条件，可同步启动 <strong>M1（<code>packages/iching-core</code> 核心计算包与自动化黄金样盘单测）</strong>。</p>
+</section>
+</main>
+
+<footer>
+  易经与五行　/　M0 关键假设量化验证报告　·　2026.12.17　·　<a href="iching-m0-english-samples.html">配套产出：3 份英文样章试读包 →</a>　·　<a href="../../solutions/working/iching-p0-technical-solution.html">技术方案（2.1）</a>
+</footer>
+</body>
+</html>

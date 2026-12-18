@@ -1,0 +1,14 @@
+{
+  "name": "iching-m0-validation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim:sellability": "bun run sim-sellability.ts",
+    "verify:eot": "bun run verify-eot-noaa.ts",
+    "build:evidence": "bun run build-evidence.ts"
+  },
+  "dependencies": {
+    "astronomy-engine": "2.1.19",
+    "tyme4ts": "1.5.6"
+  }
+}

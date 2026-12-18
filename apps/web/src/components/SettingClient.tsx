@@ -1,0 +1,838 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { LanguageToggle } from '@/components/LanguageToggle';
+import { useLocale } from '@/components/LocaleProvider';
+import type { MeOverviewPayload } from '@/lib/me-overview';
+import { REPORT_PRODUCTS } from '@/lib/products';
+
+export function SettingClient({ initialOverview }: { initialOverview: MeOverviewPayload }) {
+  const { locale } = useLocale();
+  const isZh = locale === 'zh';
+
+  const [data, setData] = useState<MeOverviewPayload>(initialOverview);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // OTP Auth state
+  const [email, setEmail] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  // Create profile form
+  const [label, setLabel] = useState('');
+  const [relationType, setRelationType] = useState<'self' | 'partner' | 'family' | 'friend'>('self');
+  const [gender, setGender] = useState<'unspecified' | 'female' | 'male'>('unspecified');
+  const [isPrimary, setIsPrimary] = useState(false);
+  const [selectedChartId, setSelectedChartId] = useState('');
+  const [profileBusy, setProfileBusy] = useState(false);
+
+  // Pending anonymous selection (P2-6)
+  const [selectedPendingChartIds, setSelectedPendingChartIds] = useState<string[]>(() =>
+    initialOverview.pendingAnonymous.charts.map((c) => c.id),
+  );
+  const [selectedPendingReadingIds, setSelectedPendingReadingIds] = useState<string[]>(() =>
+    initialOverview.pendingAnonymous.readings.map((r) => r.id),
+  );
+  const [claimBusy, setClaimBusy] = useState(false);
+
+  // Account delete confirmation
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  const refreshOverview = useCallback(async () => {
+    const res = await fetch('/api/me/overview', { cache: 'no-store' });
+    if (res.ok) {
+      const next = (await res.json()) as MeOverviewPayload;
+      setData(next);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedChartId && data.charts.length > 0) {
+      setSelectedChartId(data.charts[0].id);
+    }
+  }, [data.charts, selectedChartId]);
+
+  useEffect(() => {
+    setSelectedPendingChartIds(data.pendingAnonymous.charts.map((c) => c.id));
+    setSelectedPendingReadingIds(data.pendingAnonymous.readings.map((r) => r.id));
+  }, [data.pendingAnonymous]);
+
+  function togglePendingChart(chartId: string) {
+    setSelectedPendingChartIds((prev) =>
+      prev.includes(chartId) ? prev.filter((id) => id !== chartId) : [...prev, chartId],
+    );
+  }
+
+  function togglePendingReading(readingId: string) {
+    setSelectedPendingReadingIds((prev) =>
+      prev.includes(readingId) ? prev.filter((id) => id !== readingId) : [...prev, readingId],
+    );
+  }
+
+  async function handleRequestOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setAuthBusy(true);
+    try {
+      const res = await fetch('/api/auth/otp/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, locale }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '发送验证码失败。' : 'Failed to send code.'));
+        return;
+      }
+      setOtpSent(true);
+      setNotice(
+        isZh
+          ? '6 位验证码已发送至你的邮箱（本地开发可在 Dev Sandbox 拦截箱查看）。'
+          : 'A 6-digit verification code has been sent to your email.',
+      );
+    } catch {
+      setError(isZh ? '网络异常，请稍后重试。' : 'Network error. Please try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setAuthBusy(true);
+    try {
+      const res = await fetch('/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code: otpCode, locale }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '验证码无效或已过期。' : 'Invalid or expired code.'));
+        return;
+      }
+      setOtpSent(false);
+      setOtpCode('');
+      await refreshOverview();
+      setNotice(isZh ? '登录成功。' : 'Signed in successfully.');
+    } catch {
+      setError(isZh ? '网络异常，请稍后重试。' : 'Network error. Please try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!res.ok) {
+        setError(isZh ? '退出登录失败，请稍后重试。' : 'Sign out failed. Please try again.');
+        return;
+      }
+      await refreshOverview();
+      setNotice(isZh ? '已退出登录并清理本设备访问凭证。' : 'Signed out and cleared browser tokens.');
+    } catch {
+      setError(isZh ? '网络异常，退出登录失败。' : 'Network error while signing out.');
+    }
+  }
+
+  async function handleClaimAction(action: 'claim' | 'clear') {
+    setError(null);
+    setNotice(null);
+    setClaimBusy(true);
+    try {
+      const payload =
+        action === 'claim'
+          ? {
+              action,
+              chartIds: selectedPendingChartIds,
+              readingIds: selectedPendingReadingIds,
+            }
+          : { action };
+      const res = await fetch('/api/auth/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '操作失败，请稍后重试。' : 'Action failed. Please try again.'));
+        return;
+      }
+      await refreshOverview();
+      setNotice(
+        action === 'claim'
+          ? isZh
+            ? '已将所选匿名记录保存至你的账号。'
+            : 'Saved selected device records to your account.'
+          : isZh
+            ? '已清除当前设备上的未保存匿名记录。'
+            : 'Cleared unsaved anonymous records from this device.',
+      );
+    } catch {
+      setError(isZh ? '网络异常，操作未完成。' : 'Network error while updating device records.');
+    } finally {
+      setClaimBusy(false);
+    }
+  }
+
+  async function handleCreateProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setProfileBusy(true);
+    try {
+      const res = await fetch('/api/profiles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label,
+          relationType,
+          gender,
+          isPrimary,
+          latestChartId: selectedChartId || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '创建档案失败。' : 'Failed to create profile.'));
+        return;
+      }
+      setLabel('');
+      setIsPrimary(false);
+      await refreshOverview();
+      setNotice(isZh ? '档案已保存。' : 'Profile saved.');
+    } catch {
+      setError(isZh ? '网络异常，保存档案失败。' : 'Network error while saving profile.');
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function handleSetPrimary(profileId: string) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/profiles/${encodeURIComponent(profileId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isPrimary: true }),
+      });
+      if (res.ok) {
+        await refreshOverview();
+      } else {
+        const json = await res.json().catch(() => ({}));
+        setError(json.error ?? (isZh ? '设置主档案失败。' : 'Failed to update primary profile.'));
+      }
+    } catch {
+      setError(isZh ? '网络异常，设置主档案失败。' : 'Network error while updating primary profile.');
+    }
+  }
+
+  async function handleDeleteProfile(profileId: string) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/profiles/${encodeURIComponent(profileId)}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '删除档案失败。' : 'Failed to delete profile.'));
+        return;
+      }
+      await refreshOverview();
+    } catch {
+      setError(isZh ? '网络异常，删除档案失败。' : 'Network error while deleting profile.');
+    }
+  }
+
+  async function handleSelfRefund(orderId: string) {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'refund' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '退款处理失败。' : 'Refund request failed.'));
+        return;
+      }
+      await refreshOverview();
+      setNotice(
+        json.mode === 'manual_requested'
+          ? isZh
+            ? '已提交退款申请，等待支付渠道处理确认。'
+            : 'Refund request submitted for processing.'
+          : isZh
+            ? '退款已发起处理。'
+            : 'Refund processed.',
+      );
+    } catch {
+      setError(isZh ? '网络异常，退款请求失败。' : 'Network error while requesting refund.');
+    }
+  }
+
+  async function handleDeleteAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setDeleteBusy(true);
+    try {
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: deleteConfirmText.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '注销账号失败。' : 'Account deletion failed.'));
+        return;
+      }
+      setDeleteConfirmText('');
+      await refreshOverview();
+      setNotice(
+        isZh
+          ? '账号及全部个人资料已永久注销清除。'
+          : 'Your account and personal records have been permanently deleted.',
+      );
+    } catch {
+      setError(isZh ? '网络异常，注销操作失败。' : 'Network error during account deletion.');
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
+  const pendingTotal =
+    data.pendingAnonymous.chartCount + data.pendingAnonymous.readingCount;
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+      <div className="space-y-2">
+        <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#156357]">
+          {isZh ? '账号与权益中心' : 'Account & Settings'}
+        </div>
+        <h1 className="font-serif-editorial text-3xl font-bold text-[#103d36]">
+          {isZh ? '个人中心、档案与订单管理' : 'Account, Profiles & Orders'}
+        </h1>
+        <p className="text-sm text-[#536962]">
+          {isZh
+            ? '无需登录也可先免费排盘与起卦；邮箱登录后可跨设备查看全部历史报告与管理亲友档案。'
+            : 'Explore charts and I Ching anonymously anytime; sign in with email to sync reports and manage profiles across devices.'}
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-[#b86035]/40 bg-[#f9ece4] px-4 py-3 text-sm text-[#8e2f1b]">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="rounded-lg border border-[#156357]/30 bg-[#e4ede5] px-4 py-3 text-sm text-[#103d36]">
+          {notice}
+        </div>
+      )}
+
+      {/* 01 Account & Sign-In */}
+      <section className="rounded-xl border border-[#d6ddd6] bg-[#fffefa] p-6 space-y-4">
+        <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
+          01 · {isZh ? '账户与登录' : 'Account & Sign-In'}
+        </div>
+
+        {!data.authenticated || !data.user ? (
+          <div className="space-y-4">
+            <p className="text-sm text-[#435b54]">
+              {isZh
+                ? '使用邮箱验证码免密登录。若你此前用同一邮箱购买过报告，登录后将自动同步历史订单。'
+                : 'Sign in passwordlessly with an email code. Previous orders matching your verified email will sync automatically.'}
+            </p>
+            {!otpSent ? (
+              <form onSubmit={handleRequestOtp} className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={isZh ? '输入你的邮箱地址' : 'you@example.com'}
+                  className="flex-1 rounded-lg border border-[#c6d1c8] bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-[#156357]"
+                />
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="rounded-lg bg-[#103d36] text-[#fffaf0] px-5 py-2 text-sm font-semibold hover:bg-[#17554b] disabled:opacity-50"
+                >
+                  {authBusy
+                    ? isZh
+                      ? '发送中...'
+                      : 'Sending...'
+                    : isZh
+                      ? '发送验证码'
+                      : 'Send Sign-In Code'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyOtp} className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder={isZh ? '输入 6 位验证码' : 'Enter 6-digit code'}
+                  className="flex-1 rounded-lg border border-[#c6d1c8] bg-white px-3.5 py-2 text-sm tracking-widest focus:outline-none focus:border-[#156357]"
+                />
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="rounded-lg bg-[#156357] text-[#fffaf0] px-5 py-2 text-sm font-semibold hover:bg-[#103d36] disabled:opacity-50"
+                >
+                  {authBusy
+                    ? isZh
+                      ? '验证中...'
+                      : 'Verifying...'
+                    : isZh
+                      ? '验证并登录'
+                      : 'Verify & Sign In'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOtpSent(false)}
+                  className="rounded-lg border border-[#c6d1c8] px-4 py-2 text-sm text-[#435b54] hover:bg-[#f6f4ee]"
+                >
+                  {isZh ? '换个邮箱' : 'Change Email'}
+                </button>
+              </form>
+            )}
+
+            {pendingTotal > 0 && (
+              <div className="rounded-lg border border-[#d6ddd6] bg-[#f9faf7] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-[#435b54] space-y-1">
+                  <div className="font-semibold text-[#103d36]">
+                    {isZh
+                      ? `本设备暂存 ${data.pendingAnonymous.chartCount} 份匿名排盘、${data.pendingAnonymous.readingCount} 条起卦记录`
+                      : `This device has ${data.pendingAnonymous.chartCount} anonymous chart(s) and ${data.pendingAnonymous.readingCount} reading(s)`}
+                  </div>
+                  <div>
+                    {isZh
+                      ? '登录前你也可以随时清除当前设备上的未保存匿名记录。'
+                      : 'You can clear unsaved anonymous records on this device at any time.'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={claimBusy}
+                  onClick={() => handleClaimAction('clear')}
+                  className="self-start sm:self-auto rounded-lg border border-[#c6d1c8] bg-white px-3 py-1.5 text-xs font-semibold text-[#536962] hover:bg-[#f6f4ee] disabled:opacity-50"
+                >
+                  {isZh ? '清除本设备匿名记录' : 'Clear Device Records'}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold text-[#103d36]">{data.user.email}</div>
+                <div className="text-xs text-[#536962]">
+                  {isZh ? '已登录 · 支持跨设备访问名下排盘、起卦与报告' : 'Signed in · Cross-device access active'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="self-start rounded-lg border border-[#c6d1c8] px-4 py-1.5 text-xs font-semibold text-[#213933] hover:bg-[#f6f4ee]"
+              >
+                {isZh ? '退出登录' : 'Sign Out'}
+              </button>
+            </div>
+
+            {pendingTotal > 0 && (
+              <div className="rounded-lg border border-[#dcc18e] bg-[#fbf5e8] p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-[#614518] space-y-1">
+                    <div className="font-semibold">
+                      {isZh
+                        ? `检测到本设备有 ${data.pendingAnonymous.chartCount} 份未保存排盘、${data.pendingAnonymous.readingCount} 条起卦记录`
+                        : `Found ${data.pendingAnonymous.chartCount} unsaved chart(s) and ${data.pendingAnonymous.readingCount} reading(s) on this device`}
+                    </div>
+                    <div>
+                      {isZh
+                        ? '请勾选需要保存至当前账号的条目（仅展示脱敏标识与时间），或直接从本设备清除。'
+                        : 'Select which records to save to your account (masked metadata only), or clear them from this device.'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={
+                        claimBusy ||
+                        selectedPendingChartIds.length + selectedPendingReadingIds.length === 0
+                      }
+                      onClick={() => handleClaimAction('claim')}
+                      className="rounded-lg bg-[#156357] text-[#fffaf0] px-3 py-1.5 text-xs font-semibold hover:bg-[#103d36] disabled:opacity-50"
+                    >
+                      {isZh ? '保存所选至账号' : 'Save Selected'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={claimBusy}
+                      onClick={() => handleClaimAction('clear')}
+                      className="rounded-lg border border-[#c6d1c8] bg-white px-3 py-1.5 text-xs font-semibold text-[#536962] hover:bg-[#f6f4ee] disabled:opacity-50"
+                    >
+                      {isZh ? '清除设备记录' : 'Clear Device'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {data.pendingAnonymous.charts.map((c) => (
+                    <label
+                      key={c.id}
+                      className="flex items-center gap-2 rounded border border-[#e3d2ab] bg-white/80 px-2.5 py-1.5 text-xs text-[#4a3614] cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedPendingChartIds.includes(c.id)}
+                        onChange={() => togglePendingChart(c.id)}
+                        className="rounded border-[#c6d1c8]"
+                      />
+                      <span className="font-mono text-[11px]">
+                        {isZh ? '排盘' : 'Chart'} #{c.id.slice(0, 8)}
+                      </span>
+                      <span className="text-[11px] text-[#7c6233]">
+                        · {c.sellability} · {new Date(c.createdAt).toLocaleDateString()}
+                      </span>
+                    </label>
+                  ))}
+                  {data.pendingAnonymous.readings.map((r) => (
+                    <label
+                      key={r.id}
+                      className="flex items-center gap-2 rounded border border-[#e3d2ab] bg-white/80 px-2.5 py-1.5 text-xs text-[#4a3614] cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedPendingReadingIds.includes(r.id)}
+                        onChange={() => togglePendingReading(r.id)}
+                        className="rounded border-[#c6d1c8]"
+                      />
+                      <span className="font-mono text-[11px]">
+                        {isZh ? '起卦' : 'Reading'} #{r.id.slice(0, 8)}
+                      </span>
+                      <span className="text-[11px] text-[#7c6233]">
+                        · {r.status} · {new Date(r.createdAt).toLocaleDateString()}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 02 My Profiles & Library */}
+      {data.authenticated && (
+        <section className="rounded-xl border border-[#d6ddd6] bg-[#fffefa] p-6 space-y-6">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
+            02 · {isZh ? '我的档案与历史记录' : 'My Profiles & Library'}
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="text-base font-bold text-[#103d36]">
+              {isZh ? '个人与亲友档案' : 'Saved Profiles'}
+            </h2>
+            {data.profiles.length === 0 ? (
+              <p className="text-sm text-[#536962]">
+                {isZh
+                  ? '还没有创建档案。你可以先排盘，或在下方新增本人/亲友档案。'
+                  : 'No profiles yet. Create one below or start from a BaZi chart.'}
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {data.profiles.map((p) => (
+                  <div
+                    key={p.id}
+                    className="rounded-lg border border-[#dce3db] bg-[#f9faf7] p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-sm text-[#103d36]">{p.label}</span>
+                        {p.isPrimary && (
+                          <span className="rounded bg-[#d7ece2] px-2 py-0.5 text-[11px] font-semibold text-[#104d40]">
+                            {isZh ? '本人主档案' : 'Primary'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#536962]">
+                        {p.relationType}
+                        {p.chartSummary
+                          ? ` · ${isZh ? p.chartSummary.dayMasterStemZh : p.chartSummary.dayMasterStemEn} · ${p.chartSummary.pillarCount}${isZh ? '柱' : 'P'}`
+                          : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs">
+                      {p.latestChartId && (
+                        <Link
+                          href={`/chart/${encodeURIComponent(p.latestChartId)}`}
+                          className="font-semibold text-[#156357] hover:underline"
+                        >
+                          {isZh ? '查看命盘 →' : 'View Chart →'}
+                        </Link>
+                      )}
+                      {!p.isPrimary && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleSetPrimary(p.id)}
+                            className="text-[#435b54] hover:text-[#103d36] underline"
+                          >
+                            {isZh ? '设为主档案' : 'Set Primary'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProfile(p.id)}
+                            className="text-[#a43d27] hover:underline ml-auto"
+                          >
+                            {isZh ? '删除' : 'Delete'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleCreateProfile}
+              className="rounded-lg border border-dashed border-[#c6d1c8] p-4 grid gap-3 sm:grid-cols-2"
+            >
+              <input
+                type="text"
+                required
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder={isZh ? '档案昵称（如：本人 / 伴侣）' : 'Profile label (e.g. Me / Partner)'}
+                className="rounded-lg border border-[#c6d1c8] bg-white px-3 py-2 text-sm"
+              />
+              <div className="flex gap-2">
+                <select
+                  value={relationType}
+                  onChange={(e) => setRelationType(e.target.value as typeof relationType)}
+                  className="flex-1 rounded-lg border border-[#c6d1c8] bg-white px-3 py-2 text-sm"
+                >
+                  <option value="self">{isZh ? '本人' : 'Self'}</option>
+                  <option value="partner">{isZh ? '伴侣' : 'Partner'}</option>
+                  <option value="family">{isZh ? '家人' : 'Family'}</option>
+                  <option value="friend">{isZh ? '朋友' : 'Friend'}</option>
+                </select>
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value as typeof gender)}
+                  className="flex-1 rounded-lg border border-[#c6d1c8] bg-white px-3 py-2 text-sm"
+                >
+                  <option value="unspecified">{isZh ? '性别不限' : 'Unspecified'}</option>
+                  <option value="female">{isZh ? '女（阴）' : 'Female'}</option>
+                  <option value="male">{isZh ? '男（阳）' : 'Male'}</option>
+                </select>
+              </div>
+              {data.charts.length > 0 && (
+                <select
+                  value={selectedChartId}
+                  onChange={(e) => setSelectedChartId(e.target.value)}
+                  className="sm:col-span-2 rounded-lg border border-[#c6d1c8] bg-white px-3 py-2 text-xs"
+                >
+                  <option value="">{isZh ? '暂不绑定命盘' : 'Do not link a chart yet'}</option>
+                  {data.charts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {`${isZh ? c.dayMasterStemZh : c.dayMasterStemEn} (${c.pillarCount}P) · ${c.id.slice(0, 8)}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="sm:col-span-2 flex items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-xs text-[#435b54]">
+                  <input
+                    type="checkbox"
+                    checked={isPrimary}
+                    onChange={(e) => setIsPrimary(e.target.checked)}
+                  />
+                  {isZh ? '设为本人主档案（主档案不可删除）' : 'Set as primary profile (protected from deletion)'}
+                </label>
+                <button
+                  type="submit"
+                  disabled={profileBusy}
+                  className="rounded-lg bg-[#103d36] text-[#fffaf0] px-4 py-1.5 text-xs font-semibold hover:bg-[#17554b]"
+                >
+                  {isZh ? '新增档案' : 'Add Profile'}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 border-t border-[#e5ebe4] pt-4">
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-[#103d36]">
+                {isZh ? '名下排盘记录' : 'My BaZi Charts'} ({data.charts.length})
+              </h3>
+              <ul className="space-y-1.5 text-xs">
+                {data.charts.slice(0, 5).map((c) => (
+                  <li key={c.id} className="flex items-center justify-between gap-2">
+                    <span className="text-[#435b54]">
+                      {isZh ? `${c.dayMasterStemZh}日主 · ${c.pillarCount}柱` : `${c.dayMasterStemEn} · ${c.pillarCount}P`}
+                    </span>
+                    <Link href={`/chart/${encodeURIComponent(c.id)}`} className="text-[#156357] font-semibold hover:underline">
+                      {isZh ? '打开 →' : 'Open →'}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-[#103d36]">
+                {isZh ? '易经起卦记录' : 'I Ching Readings'} ({data.readings.length})
+              </h3>
+              <ul className="space-y-1.5 text-xs">
+                {data.readings.slice(0, 5).map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-2">
+                    <span className="text-[#435b54] truncate max-w-[220px]">
+                      {r.questionText ?? r.id.slice(0, 8)}
+                    </span>
+                    <span className="text-[#6b7f78]">{r.status}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 03 Orders & Refunds */}
+      {data.authenticated && (
+        <section className="rounded-xl border border-[#d6ddd6] bg-[#fffefa] p-6 space-y-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
+            03 · {isZh ? '订单与报告' : 'Orders & Reports'}
+          </div>
+          {data.orders.length === 0 ? (
+            <p className="text-sm text-[#536962]">
+              {isZh ? '暂无订单记录。' : 'No orders yet.'}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {data.orders.map((o) => {
+                const productMeta = REPORT_PRODUCTS[o.productType];
+                return (
+                  <div
+                    key={o.id}
+                    className="rounded-lg border border-[#dce3db] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="font-bold text-sm text-[#103d36]">
+                        {isZh ? productMeta.shortNameZh : productMeta.shortNameEn} · US$
+                        {(o.amountCents / 100).toFixed(2)}
+                      </div>
+                      <div className="text-[#536962]">
+                        {o.paymentProvider ?? o.orderSource} · {o.paymentStatus} · {o.entitlementStatus}
+                        {o.jobStatus ? ` · job: ${o.jobStatus}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {o.canReadReport && (
+                        <Link
+                          href={`/report/${encodeURIComponent(o.id)}`}
+                          className="rounded-lg bg-[#156357] text-[#fffaf0] px-3 py-1.5 font-semibold hover:bg-[#103d36]"
+                        >
+                          {isZh ? '阅读报告' : 'Read Report'}
+                        </Link>
+                      )}
+                      {o.canSelfRefund && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelfRefund(o.id)}
+                          className="rounded-lg border border-[#b86035] px-3 py-1.5 font-semibold text-[#8e2f1b] hover:bg-[#f9ece4]"
+                        >
+                          {isZh ? '申请退款' : 'Request Refund'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 04 Preferences & Danger Zone */}
+      <section className="rounded-xl border border-[#d6ddd6] bg-[#fffefa] p-6 space-y-5">
+        <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
+          04 · {isZh ? '偏好与账号注销' : 'Preferences & Danger Zone'}
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <div className="text-sm text-[#213933]">
+            {isZh ? '界面语言偏好' : 'Interface Language'}
+          </div>
+          <LanguageToggle />
+        </div>
+
+        {data.authenticated ? (
+          <details className="rounded-lg border border-[#b86035]/30 bg-[#fdf7f3] p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-[#8e2f1b]">
+              {isZh ? '注销账号与永久删除个人资料' : 'Delete Account & Purge Personal Data'}
+            </summary>
+            <form onSubmit={handleDeleteAccount} className="mt-4 space-y-3">
+              <p className="text-xs text-[#6e3424]">
+                {isZh
+                  ? '此操作不可逆：将立即注销全部登录会话、删除个人与亲友档案、清除出生输入与易经提问内容，并吊销已购报告访问权限（保留脱敏支付审计记录）。无订单账号也可正常注销。请输入 DELETE 确认：'
+                  : 'Irreversible: revokes all sessions, removes profiles, purges birth inputs and I Ching questions, and revokes report links (anonymized billing audit records retained). Zero-order accounts are supported. Type DELETE to confirm:'}
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  required
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  className="flex-1 rounded-lg border border-[#d8b1a3] bg-white px-3 py-1.5 text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={deleteBusy || deleteConfirmText.trim() !== 'DELETE'}
+                  className="rounded-lg bg-[#8e2f1b] text-white px-4 py-1.5 text-xs font-semibold hover:bg-[#702313] disabled:opacity-50"
+                >
+                  {deleteBusy
+                    ? isZh
+                      ? '注销中...'
+                      : 'Deleting...'
+                    : isZh
+                      ? '确认永久注销'
+                      : 'Confirm Delete Account'}
+                </button>
+              </div>
+            </form>
+          </details>
+        ) : (
+          <div className="text-xs text-[#536962]">
+            {isZh ? '未登录用户可通过 ' : 'Anonymous checkout users can purge order data via '}
+            <Link href="/privacy/delete" className="underline text-[#156357]">
+              {isZh ? '隐私数据删除页' : 'Privacy Data Deletion'}
+            </Link>
+            {isZh ? ' 提交邮箱删除请求。' : '.'}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,63 @@
+export type ReportProductType = 'natal_blueprint' | 'timing_almanac';
+
+export interface ReportProductMeta {
+  productType: ReportProductType;
+  amountCents: number;
+  currency: 'usd';
+  totalChapters: number;
+  nameZh: string;
+  nameEn: string;
+  shortNameZh: string;
+  shortNameEn: string;
+  priceLabel: string;
+  stripeNameEn: string;
+  stripeDescEn: string;
+  creemProductIdEnv: 'CREEM_PRODUCT_ID_NATAL_BLUEPRINT' | 'CREEM_PRODUCT_ID_TIMING_ALMANAC';
+}
+
+export const REPORT_PRODUCTS: Record<ReportProductType, ReportProductMeta> = {
+  natal_blueprint: {
+    productType: 'natal_blueprint',
+    amountCents: 1999,
+    currency: 'usd',
+    totalChapters: 7,
+    nameZh: '本命典 · 七章八字五行深度档案',
+    nameEn: 'The Natal Blueprint — 7-Chapter BaZi Dossier',
+    shortNameZh: '本命典',
+    shortNameEn: 'The Natal Blueprint',
+    priceLabel: '$19.99',
+    stripeNameEn: 'The Natal Blueprint — 7-Chapter Five Elements & BaZi Dossier',
+    stripeDescEn: 'Deterministic True Solar Time chart analysis & personalized 7-chapter self-reflection dossier',
+    creemProductIdEnv: 'CREEM_PRODUCT_ID_NATAL_BLUEPRINT',
+  },
+  timing_almanac: {
+    productType: 'timing_almanac',
+    amountCents: 1299,
+    currency: 'usd',
+    totalChapters: 5,
+    nameZh: '岁时历 · 流年与滚动 12 月节律指南',
+    nameEn: 'The Timing Almanac — Annual & 12-Month Solar-Term Guide',
+    shortNameZh: '岁时历',
+    shortNameEn: 'The Timing Almanac',
+    priceLabel: '$12.99',
+    stripeNameEn: 'The Timing Almanac — Annual & Rolling 12-Month Solar-Term Guide',
+    stripeDescEn: 'Distilled natal essence paired with deterministic annual cycle & rolling 12-month solar-term rhythm and precautions',
+    creemProductIdEnv: 'CREEM_PRODUCT_ID_TIMING_ALMANAC',
+  },
+};
+
+export function getCreemProductId(productType: ReportProductType): string | null {
+  const envName = REPORT_PRODUCTS[productType].creemProductIdEnv;
+  const val = process.env[envName]?.trim();
+  return val || null;
+}
+
+export function normalizeProductType(value: unknown): ReportProductType {
+  return value === 'timing_almanac' ? 'timing_almanac' : 'natal_blueprint';
+}
+
+export function getOrderProductType(
+  order: { productType?: string | null; attribution?: Record<string, unknown> | null } | null | undefined,
+): ReportProductType {
+  return normalizeProductType(order?.productType ?? order?.attribution?.productType);
+}

@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>易经与五行 · 开源选型决策方案（修订稿 2.0）</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px;font-variant-numeric:tabular-nums}
+body{margin:0;background:#f6f4ee;color:#213933;font:16px/1.78 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:#156357;text-underline-offset:4px}
+a:hover{color:#a43d27}
+header{background:#103d36;color:#fffaf0}
+header>div,main,footer,nav{width:min(1100px,90%);margin:auto}
+header>div{padding:42px 0;position:relative}
+header p{max-width:760px;color:#e0ede6}
+header small{color:#e7cb9c}
+h1,h2,h3{font-family:"Songti SC",STSong,serif;line-height:1.35;margin:12px 0}
+h1{font-size:clamp(30px,4vw,46px)}
+h2{font-size:28px}
+h3{font-size:21px;margin-top:22px}
+p{margin:8px 0}
+small,.tag,button,.badge{font:650 12px/1.6 system-ui;letter-spacing:.08em}
+.gua{position:absolute;right:3%;top:12%;color:#dcc18e;font:150px/1.2 serif;opacity:.85}
+nav{display:flex;flex-wrap:wrap;gap:12px 20px;padding:19px 0;align-items:center;font-size:14px}
+button{margin-left:auto;background:transparent;border:1px solid #9db5a9;color:#13554b;padding:6px 12px;border-radius:4px;cursor:pointer}
+section{padding:26px 0;border-top:1px solid #c8d2c9}
+h2 span{color:#aa572f;font:italic 24px Georgia;margin-right:14px}
+.verdict{background:#e4ede5;border-left:4px solid #156357;padding:16px 20px;margin:16px 0;color:#143e35}
+.verdict b{color:#934625}
+aside{border-left:4px solid #b86035;background:#f5e9d8;padding:14px 18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0}
+article,.box{background:#fffefa;border:1px solid #dbe0d7;border-radius:8px;padding:18px 22px}
+article p,.box p{font-size:15px}
+article h3,.box h3{margin-top:4px}
+.tag{color:#196358;text-transform:uppercase}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;margin-right:6px}
+.b-out{background:#f4dcd5;color:#8e2f1b}
+.b-pick{background:#d7ece2;color:#104d40}
+.b-ref{background:#efe5cf;color:#7a4d12}
+.b-later{background:#e3e7e5;color:#4a5d57}
+.b-open{background:#e6e0f3;color:#4a2b7c}
+table{width:100%;border-collapse:collapse;background:#fffefa;font-size:14.2px;margin:15px 0}
+td,th{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #dce3db}
+th{background:#1b5147;color:#fff;font-weight:600}
+td:first-child{font-weight:650;width:19%}
+td{overflow-wrap:anywhere}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:#e7efe7;color:#23483f;padding:2px 5px;border-radius:3px}
+pre{background:#1c2e2a;color:#e6f0ec;padding:14px 18px;border-radius:6px;overflow-x:auto;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:14px 0}
+strong{color:#934625}
+ul,ol{padding-left:22px}
+li{margin:7px 0}
+.ref{font-size:13.5px;color:#49675d}
+footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49675d}
+@media(max-width:970px){.gua{display:none}}
+@media(max-width:760px){
+  .grid,.grid3{grid-template-columns:1fr}
+  button{margin:0}
+  table,tbody,tr,td{display:block}
+  thead{display:none}
+  td{padding:6px 12px;border:0}
+  td:first-child{width:100%;background:#dde9e1}
+  td[data-label]:before{content:attr(data-label);display:block;color:#657a71;font-size:12px}
+  tr{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #dce3db}
+  h2{font-size:24px}
+}
+@page{size:A4;margin:14mm}
+@media print{
+  body{font-size:11.5px;background:#fff}
+  nav,.gua{display:none}
+  main,header>div,footer{width:100%}
+  header{background:#fff;color:#153e35}
+  header small,header p{color:#15574a}
+  header>div,section{padding:8px 0}
+  article,tr,aside,.verdict,.box,pre{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  th{color:#143c34;background:#e0ebe4}
+  .grid,.grid3{display:block}
+  article,.box{margin:7px 0;padding:8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <small>I CHING　/　OPEN-SOURCE SELECTION DECISION　·　2026.12.15　/　DRAFT 2.1（核心口径已拍板）</small>
+    <h1>易经与五行<br>开源选型决策方案</h1>
+    <p>响应评审意见（3 项 P1、4 项 P2），完成对 <code>Brhiza/mingyu</code> 核心排盘源码的深度拆解，并运行 <code>lunar-typescript</code> vs <code>tyme4ts</code> 九大海外场景最小原型实测。明确“独立建设应用 + <code>mingyu</code> 作为主要工程参考 + 专业库精准组合”的收敛方案，并已拍板真太阳时跨日与 23:00 换日两项核心排盘口径。</p>
+    <div class="gua" aria-hidden="true">䷱</div>
+  </div>
+</header>
+
+<nav>
+  <a href="#s1">01 选型收敛结论</a>
+  <a href="#s2">02 mingyu 源码拆解</a>
+  <a href="#s3">03 九大场景原型实测</a>
+  <a href="#s4">04 候选项目处置清单</a>
+  <a href="#s5">05 客观维度对比</a>
+  <a href="#s6">06 已拍板口径与验收前提</a>
+  <button onclick="window.print()">打印 / 保存 PDF</button>
+</nav>
+
+<main>
+<section id="s1">
+  <h2><span>01</span>选型收敛结论（修订后）</h2>
+  <div class="verdict">
+    <b>核心架构方向确定：</b>放弃任何整站开源项目二次开发，<strong>独立建设英文自助应用</strong>，将“确定性计算”与“AI 英文解读”彻底解耦。<br>
+    <b>主要工程参考确定：</b>确立 <b><code>Brhiza/mingyu</code></b>（MIT）为<strong>头号工程参考项目</strong>，重点复用其海外时间解析、四柱分离架构与未知时辰分段设计（不引入其 48 项术数整站）。<br>
+    <b>底层历法库结论更新（经九大场景原型实测）：</b>由 1.0 稿的“优先 <code>lunar-typescript</code>”修正为<strong>优先推荐 <code>tyme4ts@1.5.6</code></strong>（MIT），搭配 <code>astronomy-engine@2.1.19</code>（MIT）与 <code>iching-kit@0.1.0</code>（MIT）。核心原因：海外排盘必须将“交节年月柱”与“当地日时柱”分离后再组合，<code>tyme4ts</code> 原生支持由四个独立 <code>SixtyCycle</code> 构造一等 <code>EightChar</code> 对象并继续推导十神/藏干，既无需触碰全局静态 <code>provider</code>，又与 <code>mingyu</code> 架构直接对齐。
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>系统模块</th>
+        <th>建议项目 / 方案</th>
+        <th>当前状态</th>
+        <th>说明与限制</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>整体应用与商业交付</td>
+        <td data-label="建议项目">独立建设（支付 / 权限 / 邮件找回）</td>
+        <td data-label="当前状态"><span class="badge b-pick">已确定</span></td>
+        <td data-label="说明">所有开源候选均不包含海外 Stripe 幂等履约、英文付费样章与游客找回，必须自建。</td>
+      </tr>
+      <tr>
+        <td>主要工程参考蓝本</td>
+        <td data-label="建议项目"><a href="https://github.com/Brhiza/mingyu"><code>Brhiza/mingyu</code></a>（MIT）</td>
+        <td data-label="当前状态"><span class="badge b-pick">已确定</span></td>
+        <td data-label="说明">仅拆解其排盘与时间边界算法，不整站引入；具体复用边界见第 2 节。</td>
+      </tr>
+      <tr>
+        <td>历法与四柱组合底层</td>
+        <td data-label="建议项目"><code>tyme4ts@1.5.6</code>（优先） / <code>lunar-typescript@1.8.8</code>（备选）</td>
+        <td data-label="当前状态"><span class="badge b-pick">原型支持 tyme4ts</span></td>
+        <td data-label="说明">九大场景实测中，<code>tyme4ts</code> 在自定义四柱组合后的十神/藏干 API 显著优于 <code>lunar</code>，且与 <code>mingyu</code> 同源。</td>
+      </tr>
+      <tr>
+        <td>精密天文 / 均时差</td>
+        <td data-label="建议项目"><code>astronomy-engine@2.1.19</code>（MIT）</td>
+        <td data-label="当前状态"><span class="badge b-pick">采纳（待扩充验收）</span></td>
+        <td data-label="说明">当前样例验证通过，改善近似公式误差；仍需跨年代/跨地区独立天文数据复核。</td>
+      </tr>
+      <tr>
+        <td>易经三钱起卦与取辞</td>
+        <td data-label="建议项目"><code>iching-kit@0.1.0</code>（MIT）</td>
+        <td data-label="当前状态"><span class="badge b-pick">采纳（需独立校勘）</span></td>
+        <td data-label="说明">4,096 组合均正常返回经文；需单独校勘经文版本与三动爻权重（0.7）的经典依据，并自备公版/原创英文译释。</td>
+      </tr>
+      <tr>
+        <td>历史时区与夏令时</td>
+        <td data-label="建议项目">IANA 时区数据 + 自研解析层（参考 <code>mingyu</code> / <code>wenbu</code>）</td>
+        <td data-label="当前状态"><span class="badge b-open">需验证运行环境</span></td>
+        <td data-label="说明">须校验目标部署环境（Node 24 / Edge）的 IANA tzdata 覆盖年份与历史改制精度。</td>
+      </tr>
+      <tr>
+        <td>英文报告流水线</td>
+        <td data-label="建议项目">自研 TS 流水线（借鉴 <code>ziwei-ai-html-report</code>）</td>
+        <td data-label="当前状态"><span class="badge b-pick">已确定</span></td>
+        <td data-label="说明">借鉴“固化命盘 JSON → 分章 Prompt → 规则校验”顺序，不引入 Python 运行时。</td>
+      </tr>
+      <tr>
+        <td>紫微斗数（P2）</td>
+        <td data-label="建议项目"><code>SylarLong/iztro</code>（MIT）</td>
+        <td data-label="当前状态"><span class="badge b-later">首版暂缓</span></td>
+        <td data-label="说明">留待 P0 商业验证后再独立验盘。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s2">
+  <h2><span>02</span>重点研究：<code>Brhiza/mingyu</code> 核心源码拆解</h2>
+  <p>本轮直接检视了 <code>Brhiza/mingyu</code> 的核心排盘与时间模块（<code>pillars.ts</code>、<code>day-hour.ts</code>、<code>unknown-time.ts</code>、<code>calendar.ts</code>、<code>birth-time.ts</code>、<code>astronomy/true-solar.ts</code>、<code>shared/day-cycle.ts</code>、<code>shared/time-segments.ts</code>），逐项回答十个关键工程问题：</p>
+
+  <pre>出生日期 + 当地钟表 + 出生地点/IANA时区
+        │
+        ▼  [birth-time.ts / shared/civil-time.ts] 校验夏令时跳空(nonexistent)与回拨(ambiguous)
+   唯一 UTC 瞬时 (utcTimestamp)
+        │
+        ├──────────────────────────────┐
+        ▼                              ▼
+[calendar.ts + tyme4ts]        [true-solar.ts + astronomy-engine]
+按绝对 UTC 瞬时比对北京 JD 节气   按经度 + 均时差修正为真太阳时钟表（自动处理跨日）
+        │                              │
+        ▼                              ▼
+   年柱、月柱                    [day-hour.ts / day-cycle.ts]
+   （全球同一瞬间一致）            按 23:00/00:00 与晚子时干规则算日柱、时柱
+        │                              │
+        └──────────────┬───────────────┘
+                       ▼
+              统一四柱结果 (PillarNames)
+                       │
+                       ▼  [pillars.ts: buildPillarFacts]
+          十神、藏干、五行、纳音、空亡、十二长生（全部基于组合后四柱推导）</pre>
+
+  <table>
+    <thead>
+      <tr>
+        <th>拆解模块</th>
+        <th>源码实查发现</th>
+        <th>我们的复用边界</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. 整体架构与解耦度</td>
+        <td data-label="源码实查发现">核心算法在 <code>src/systems/</code> 下按领域拆分，但部分模块引用了项目内部 <code>domain-error-base</code>、<code>static-data-loader</code>（调候规则 JSON）和紫微辅助偏移，不能直接作为独立 npm 包导入。</td>
+        <td data-label="复用边界"><strong>拆解思路与纯算法，不直接依赖整仓</strong>。抽取纯函数设计与数据结构，放入自有 <code>packages/bazi-core</code>。</td>
+      </tr>
+      <tr>
+        <td>2. 历法依赖（为何选 <code>tyme4ts</code>）</td>
+        <td data-label="源码实查发现"><code>mingyu</code> 仅用 <code>tyme4ts</code> 的 <code>SolarDay</code>、<code>SolarTerm</code>、<code>SolarTime</code> 与 <code>JulianDay</code>（获取北京时间标定的节气 JD 并转 UTC 瞬时），<strong>并未直接依赖其 <code>EightChar</code> 做海外排盘</strong>。</td>
+        <td data-label="复用边界">直接采用 <code>tyme4ts@1.5.6</code> 作为底层历法与 <code>SixtyCycle</code> / <code>EightChar</code> 数据载体，保持与参考源码高度一致。</td>
+      </tr>
+      <tr>
+        <td>3. 出生资料与历史夏令时</td>
+        <td data-label="源码实查发现"><code>birth-time.ts</code> 同时支持 IANA <code>timeZoneId</code> 与中国 1986–1991 历史夏令时表（区分 <code>inDst</code>、<code>ambiguous</code>、<code>nonexistent</code>），并内建香港天文台 2057/2089/2097 朔日差异预警。</td>
+        <td data-label="复用边界">复用其错误分类模型（不存在/重复/历史偏移），结合 Node/Edge 原生 IANA <code>Intl</code> 实现海外优先校验。</td>
+      </tr>
+      <tr>
+        <td>4. 真太阳时与跨日</td>
+        <td data-label="源码实查发现"><code>true-solar.ts</code>（23 行核心）调用 <code>astronomy-engine</code> 算太阳地心赤经与恒星时求均时差，修正后得到新时间戳；<code>pillars.ts</code> 用修正后的钟表日期算日柱与时柱，即<strong>真太阳时跨日会联动日柱</strong>。</td>
+        <td data-label="复用边界">采纳其 <code>astronomy-engine</code> 均时差算式；但“真太阳时跨日是否改变日柱”需作为产品流派规则显式评审（见第 6 节）。</td>
+      </tr>
+      <tr>
+        <td>5. 四柱分离计算</td>
+        <td data-label="源码实查发现"><code>pillars.ts#L275-L284</code> 明确分离 <code>termTimestamp</code>（交节年月柱）与 <code>calculationClock</code>（当地/真太阳日时柱），再合并为 <code>PillarNames</code>。</td>
+        <td data-label="复用边界"><strong>直接采纳该核心架构</strong>。彻底解决 P1-1 中“同一时刻海外年月柱出错或时柱出错”的结构性矛盾。</td>
+      </tr>
+      <tr>
+        <td>6. 未知时辰分段</td>
+        <td data-label="源码实查发现"><code>unknown-time.ts</code> + <code>time-segments.ts</code> 先由 <code>resolveBirthCivilDay</code> 取当地真实民用日起止窗口（自然兼容 23h/25h 夏令时切换日），再按偏移变化、民用整点与<strong>二分查找精确到秒</strong>切出全部四柱候选段。</td>
+        <td data-label="复用边界"><strong>直接借鉴 <code>birthTimeSegments</code> 二分切段算法</strong>（仅 43 行），远胜固定步长轮询，可准确标出立春日/夏令时日的稳定项与不确定项。</td>
+      </tr>
+      <tr>
+        <td>7. 规则体系与流派</td>
+        <td data-label="源码实查发现"><code>day-cycle.ts</code> 将换日界（<code>23:00</code> / <code>00:00</code>）与晚子时干（<code>current-day</code> / <code>next-day</code>）完全正交解耦；<code>pillars.ts</code> 支持年界、司权、土行规则等多项配置。</td>
+        <td data-label="复用边界">保留换日界与晚子时干正交参数结构，首版先按待定口径收敛默认值，保留规则版本字段便于扩展。</td>
+      </tr>
+      <tr>
+        <td>8. 数据快照与可追溯</td>
+        <td data-label="源码实查发现"><code>basis</code> 记录原始 <code>localDateTime</code>、<code>utcTimestamp</code>、<code>timezone</code>、<code>timeZoneId</code>、<code>timeStandard</code>、<code>calculationClock</code> 与 <code>trueSolar</code>，配合 <code>snapshot-verify.ts</code> 做一致性校验。</td>
+        <td data-label="复用边界">直接借鉴其 <code>basis</code> 输入与中间态快照字段，作为订单落库与“免费/付费/找回一致”的契约。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s3">
+  <h2><span>03</span>方案 A vs 方案 B：九大场景最小原型实测</h2>
+  <p>为回应 P1-1 与 P1-3，我们在本地（Bun 1.4.4 / Node 24）搭建了最小原型，使用完全一致的 IANA 夏令时解析层与 <code>astronomy-engine@2.1.19</code> 真太阳时模块，在 9 类海外与边界场景下直接对比 <strong>方案 A（<code>lunar-typescript@1.8.8</code>）</strong> 与 <strong>方案 B（<code>tyme4ts@1.5.6</code>）</strong>。</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>测试场景</th>
+        <th>输入条件</th>
+        <th>实测结果（方案 A / 方案 B）</th>
+        <th>关键观察</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. 上海立春前后</td>
+        <td data-label="输入">2025-02-03 22:09 &amp; 22:11<br><code>Asia/Shanghai</code></td>
+        <td data-label="实测结果">22:09 → <code>甲辰 丁丑 癸卯 癸亥</code><br>22:11 → <code>乙巳 戊寅 癸卯 癸亥</code>（A/B 一致）</td>
+        <td data-label="观察">交节前后准确换年换月。</td>
+      </tr>
+      <tr>
+        <td>2. 纽约与上海同一绝对时刻</td>
+        <td data-label="输入">2025-02-03 09:11<br><code>America/New_York</code> (= 上海 22:11)</td>
+        <td data-label="实测结果"><code>乙巳 戊寅 癸卯 丁巳</code><br>十神：食神、正官、日主、偏财（A/B 一致）</td>
+        <td data-label="观察"><strong>P1-1 验证通过</strong>：分离交节与日时柱后，纽约与上海同为立春后 <code>乙巳 戊寅</code>，且纽约保留当地 <code>丁巳</code> 时柱。</td>
+      </tr>
+      <tr>
+        <td>3. 纽约夏令时跳空与重复</td>
+        <td data-label="输入">2025-03-09 02:30（跳空）<br>2025-11-02 01:30（重复）</td>
+        <td data-label="实测结果">跳空 → 明确拒绝 <code>nonexistent</code><br>重复 → 返回 <code>ambiguous [UTC-4, UTC-5]</code></td>
+        <td data-label="观察">杜绝静默错排；重复时刻可由前端提示用户选择夏令时或标准时。</td>
+      </tr>
+      <tr>
+        <td>4. 真太阳时跨日</td>
+        <td data-label="输入">纽约 2025-02-04 00:05 EST<br>西经 74°（EoT −13.882m）</td>
+        <td data-label="实测结果">民用时 → <code>乙巳 戊寅 甲辰 甲子</code>（日主甲）<br>真太阳时 23:55:07 → <code>乙巳 戊寅 癸卯 甲子</code>（日主癸）</td>
+        <td data-label="观察"><strong>P1-2 复现确认</strong>：跨日会导致日主与全部十神反转（劫财/偏财/比肩 → 食神/正官/伤官），必须作为流派规则明确定义。</td>
+      </tr>
+      <tr>
+        <td>5. 晚子时换日</td>
+        <td data-label="输入">上海 2025-02-03 23:30</td>
+        <td data-label="实测结果">00:00 换日 → <code>乙巳 戊寅 癸卯 甲子</code><br>23:00 换日 → <code>乙巳 戊寅 甲辰 甲子</code></td>
+        <td data-label="观察">两套方案均能显式控制，且方案 B 绕开全局 <code>provider</code>，无并发串扰。</td>
+      </tr>
+      <tr>
+        <td>6. 未知时辰（含 23h/25h 日）</td>
+        <td data-label="输入">上海 2025-02-03（24h 立春日）<br>纽约 2025-03-09（23h）<br>纽约 2025-11-02（25h）</td>
+        <td data-label="实测结果">按最终拍板的<strong>真太阳时 + 23:00 换日</strong>复算：上海立春日年(甲辰/乙巳)、月(丁丑/戊寅)、日(癸卯/甲辰)均不稳定；纽约 2025-11-02 (25h) 日柱亦跨 23:00（乙亥/丙子）；仅纽约 2025-03-09 (23h) 三柱稳定（乙巳 己卯 丁丑）。<em>（注：早期 00:00 民用时原型未计真太阳时 23:00 换日，已按拍板口径修正。）</em></td>
+        <td data-label="观察">按出生地真实民用日起止时刻扫描，且在 23:00 换日下普通 24h 日几乎必跨日柱，故技术方案 2.0 新增 <code>range</code> 大致时段输入。</td>
+      </tr>
+      <tr>
+        <td>7. 非整数时区</td>
+        <td data-label="输入">加德满都 2025-01-15 12:00<br><code>Asia/Kathmandu</code> (+85.32°)</td>
+        <td data-label="实测结果">UTC+5:45 (345m)，EoT −9.400m，真太阳时 <code>11:46:52</code> → <code>甲辰 丁丑 甲申 庚午</code></td>
+        <td data-label="观察">45 分钟非整数偏移与真太阳时计算一致。</td>
+      </tr>
+      <tr>
+        <td>8. 历史时区变化</td>
+        <td data-label="输入">上海 1986-07-15 12:00<br><code>Asia/Shanghai</code> (+121.47°)</td>
+        <td data-label="实测结果">IANA 解析为 UTC+9 (540m)，EoT −5.861m，真太阳时 <code>11:00:01</code> → <code>丙寅 乙未 庚申 壬午</code></td>
+        <td data-label="观察">正确扣除了 1986 年中国夏令时偏移，避免把 12:00 误算成 12:00 午时中段。</td>
+      </tr>
+      <tr>
+        <td>9. 组合四柱后的十神与藏干</td>
+        <td data-label="输入">基于场景 2/4 组合出的独立四柱推导十神与藏干</td>
+        <td data-label="实测结果"><strong>A/B 计算结果 100% 一致，但工程 API 差距悬殊</strong>（见下表）。</td>
+        <td data-label="观察"><strong>决定性分水岭</strong>：直接扭转了 1.0 稿倾向 <code>lunar-typescript</code> 的结论。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>关键分水岭：<code>lunar-typescript</code> vs <code>tyme4ts</code> 最终对比</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>核心评估维度（按重要程度排序）</th>
+        <th>方案 A：<code>lunar-typescript@1.8.8</code></th>
+        <th>方案 B：<code>tyme4ts@1.5.6</code>（推荐）</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>独立组合海外四柱能力（极高）</td>
+        <td data-label="lunar"><strong>短板明显</strong>：<code>EightChar</code> 构造器强绑定单个 <code>Lunar</code> 对象，无法从外部拼装的 4 个干支构造 <code>EightChar</code>。</td>
+        <td data-label="tyme4ts"><strong>原生支持</strong>：<code>new EightChar(year, month, day, hour)</code> 直接接收四个独立 <code>SixtyCycle</code>，天然契合海外分离排盘。</td>
+      </tr>
+      <tr>
+        <td>组合后十神 / 藏干 / 纳音 / 空亡（极高）</td>
+        <td data-label="lunar">无法再用 <code>EightChar</code> 方法，只能绕开封装直接查未类型化的内部静态表 <code>LunarUtil.SHI_SHEN / ZHI_HIDE_GAN</code>。</td>
+        <td data-label="tyme4ts">组合后的 <code>EightChar</code> 仍是一等对象，<code>dayStem.getTenStar()</code>、<code>branch.getHideHeavenStems()</code>、纳音、空亡全部类型安全直出。</td>
+      </tr>
+      <tr>
+        <td>与 <code>Brhiza/mingyu</code> 兼容度（极高）</td>
+        <td data-label="lunar">需要额外做 <code>tyme4ts → lunar</code> 的 API 与节气 JD 语义转换。</td>
+        <td data-label="tyme4ts"><strong>同源对齐</strong>，可直接对照 <code>mingyu</code> 的 <code>calendar.ts</code> 与 <code>pillars.ts</code> 做实现与回归比对。</td>
+      </tr>
+      <tr>
+        <td>并发安全性（中）</td>
+        <td data-label="lunar"><code>setSect()</code> 实例级安全。</td>
+        <td data-label="tyme4ts">采用分离排盘后<strong>不再修改全局静态 <code>LunarHour.provider</code></strong>，并发串扰隐患已彻底消除。</td>
+      </tr>
+      <tr>
+        <td>上游演进方向（高）</td>
+        <td data-label="lunar">维护期稳定版（6tail 明确将 <code>tyme</code> 作为下一代升级架构）。</td>
+        <td data-label="tyme4ts">6tail 主力演进版本，面向对象边界更清晰。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span>04</span>其余候选项目的客观处置清单</h2>
+  <p>根据审核意见（P2-4），修正 1.0 稿中过于绝对的淘汰措辞，明确每个项目的精确适用边界与保留价值（不以 GitHub Star 数作为准确性依据）：</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>候选项目</th>
+        <th>处置结论</th>
+        <th>客观原因与保留价值</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>Dclef/bazi</code>（MIT）</td>
+        <td data-label="处置结论"><span class="badge b-out">不作排盘底座</span><br><span class="badge b-ref">保留规则参考</span></td>
+        <td data-label="原因与价值">经度校正以东经 120° 为基准，不可直接用于海外时间换算；npm 同名包指向他人仓库须防误装。但<strong>仍可参考其十神、藏干权重与分析字段定义</strong>。</td>
+      </tr>
+      <tr>
+        <td><code>David88666/bazi-engine</code>（MIT）</td>
+        <td data-label="处置结论"><span class="badge b-out">不作主引擎</span><br><span class="badge b-ref">保留算法对照</span></td>
+        <td data-label="原因与价值">未拦截纽约夏令时跳空与重复时刻，未知时辰暂按 UTC 正午算交节；自带独立天文实现增加核验成本。<strong>可保留作为独立算法交叉比对样本</strong>。</td>
+      </tr>
+      <tr>
+        <td><code>wenbu-app/wenbu</code>（MIT）</td>
+        <td data-label="处置结论"><span class="badge b-out">放弃整站</span><br><span class="badge b-ref">保留交互与校验参考</span></td>
+        <td data-label="原因与价值">整站强绑定 Astro + Cloudflare Workers/D1/R2/DO，且近似均时差在纽约临界点偏差 40 秒、缺时辰暂取正午。<strong>继续参考其 <code>Temporal</code> 歧义时刻拒绝校验、海外表单体验与易经实现</strong>。</td>
+      </tr>
+      <tr>
+        <td><code>ChesterRa/mingpan</code>（Apache-2.0）</td>
+        <td data-label="处置结论"><span class="badge b-out">不作首版底座</span></td>
+        <td data-label="原因与价值">定位为繁中 Agent MCP 服务，无英文消费级交付层；其 <code>convertToBeijingWallClock</code> 将海外时间统一折算为北京壁钟（转换本身用于交节是合理的，但须区分是否混用于当地时柱，且 3 轮 <code>Intl</code> 迭代未拒绝夏令时歧义时刻）。</td>
+      </tr>
+      <tr>
+        <td><code>cantian-ai/bazi-mcp</code>（ISC）</td>
+        <td data-label="处置结论"><span class="badge b-out">不采用 MCP 服务</span><br><span class="badge b-ref">保留依赖研究</span></td>
+        <td data-label="原因与价值">外层为 MCP Server 封装且依赖 npm 未声明许可证的 <code>cantian-tymext</code>，不宜直接作为商用底座；其基于 <code>tyme4ts</code> 的封装方式仍有参考意义。</td>
+      </tr>
+      <tr>
+        <td><code>chatgpt-tarot-divination</code>（MIT）</td>
+        <td data-label="处置结论"><span class="badge b-out">排除</span></td>
+        <td data-label="原因与价值">通用 LLM 提示词占卜应用，不具备可复核的确定性八字/易经排盘引擎，违背核心技术原则。</td>
+      </tr>
+      <tr>
+        <td><code>archlizheng/ziwei-ai-html-report</code>（MIT）</td>
+        <td data-label="处置结论"><span class="badge b-ref">仅借鉴报告流程</span></td>
+        <td data-label="原因与价值">Python 离线紫微脚本，不引入代码或运行时；<strong>继续借鉴“固化命盘数据 → 分章提示词 → 校验”的报告生成与质检流程</strong>。</td>
+      </tr>
+      <tr>
+        <td><code>SylarLong/iztro</code>（MIT）</td>
+        <td data-label="处置结论"><span class="badge b-later">首版暂缓（P2）</span></td>
+        <td data-label="原因与价值">紫微斗数不在 P0 范围，留待首版商业验证后再独立验盘评估。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s5">
+  <h2><span>05</span>客观维度对比（拆分已有能力、新增与改造成本）</h2>
+  <p>回应 P2-3：取消 1.0 稿带有主观倾向的 5 分制打分，也移除未经实测的“2–3 天 / 150 行”工时拍脑袋估算，改为按 5 个客观工程维度逐项对照：</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>客观对比维度</th>
+        <th>独立应用 + <code>tyme4ts</code> + <code>astronomy-engine</code> + <code>iching-kit</code>（参考 <code>mingyu</code>）</th>
+        <th>基于 <code>Wenbu</code> 整站二次开发</th>
+        <th>基于 <code>Brhiza/mingyu</code> 整站裁剪</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>已有功能覆盖程度</td>
+        <td data-label="独立应用">仅覆盖底层历法、精密均时差、易经起卦取辞；前端页面、英文内容与商业交付均为 0。</td>
+        <td data-label="Wenbu">已有双语页面、八字/易经基础交互、账号与历史记录；但缺少支付、英文深度报告与找回。</td>
+        <td data-label="mingyu">已有完整八字/易经/未知时辰切段与 48 项术数引擎；但界面与提示词以中文工作台/MCP 为主，无支付交付。</td>
+      </tr>
+      <tr>
+        <td>满足 P0 所需新增工作量</td>
+        <td data-label="独立应用">需新建海外时间与未知时辰封装层、英文报告流水线、落地页、Stripe 支付与邮件找回（全部按 P0 需求正向设计）。</td>
+        <td data-label="Wenbu">仍需全量新增 Stripe 支付、幂等履约、邮件找回、英文深度报告流水线与渠道统计。</td>
+        <td data-label="mingyu">仍需全量新增海外英文消费级 UI、英文深度报告流水线、Stripe 支付与邮件找回。</td>
+      </tr>
+      <tr>
+        <td>需删除或改造的工作量</td>
+        <td data-label="独立应用"><strong>几乎为零</strong>。无冗余术数、账号或平台基础设施包袱。</td>
+        <td data-label="Wenbu"><strong>较高</strong>：需移除塔罗/紫微/冗余工具、改造免注册漏斗、替换近似真太阳时公式、重写未知时辰分段。</td>
+        <td data-label="mingyu"><strong>极高</strong>：需剥离 46 项非 P0 术数、大量静态典籍分片、MCP/CLI 入口及中文交互架构。</td>
+      </tr>
+      <tr>
+        <td>长期维护与部署成本</td>
+        <td data-label="独立应用">纯 TS 零原生依赖，可自由部署于 Vercel / Cloudflare / 任意 Node 环境；依赖边界清晰，升级可独立回放测试。</td>
+        <td data-label="Wenbu">强绑定 Cloudflare Workers + D1 + R2 + Durable Objects，后续合并上游与跨平台迁移成本高。</td>
+        <td data-label="mingyu">仓库体量大、内部模块交叉引用多，长期跟踪上游同步或裁剪维护负担重。</td>
+      </tr>
+      <tr>
+        <td>已验证的技术风险</td>
+        <td data-label="独立应用">九大海外场景原型已跑通；剩余风险集中在运行环境 IANA 数据年份覆盖、大运跨时区核对与英文内容质量。</td>
+        <td data-label="Wenbu">已验证存在真太阳时 40 秒误差跨时辰、立春日未知时辰误判与云厂商锁定风险。</td>
+        <td data-label="mingyu">排盘边界风险最低，主要风险在于整站过重导致首版交付周期被非核心代码拖慢。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s6">
+  <h2><span>06</span>已拍板排盘口径与进入开发前的验收前提</h2>
+  <div class="verdict">
+    <b>核心排盘口径已拍板（随每份订单以 <code>ruleset_version</code> 留痕）：</b><br>
+    1. <b>真太阳时跨日联动日柱（采纳选项 1 / <code>mingyu</code> 口径）：</b>有可靠出生城市经纬度时，真太阳时同时作用于日柱与时柱；原始民用日期与修正后真太阳时日期全部保存，并在报告依据中明示。<br>
+    2. <b>晚子时按 23:00 换日（子初换日）：</b>23:00 起日柱即进次日，时干自然随次日日干推算（例如 2025-02-03 23:30 为 <code>甲辰日 甲子时</code>），避免“日柱当日、时干次日”的分裂歧义。
+  </div>
+
+  <aside>
+    <b>两条口径叠加后的边界推演（开发与测试须注意）：</b>采用“真太阳时同时作用于日/时柱 + 23:00 换日”后，真正的日柱分界线是<strong>真太阳时 23:00</strong>，而非真太阳时 00:00。<br>
+    · 纽约 <code>2025-02-04 00:05 EST (-74°)</code> → 真太阳时 <code>2025-02-03 23:55:07</code>：虽跨回前一日，但仍处于 <code>&ge;23:00</code> 子初之后，因此日柱仍为次日 <code>甲辰日 甲子时</code>。<br>
+    · 纽约 <code>2025-02-03 23:05 EST (-74°)</code> → 真太阳时 <code>2025-02-03 22:55:07</code>：跌回 <code>&lt;23:00</code> 亥时，日柱由民用时的 <code>甲辰日 甲子时</code> 变为 <code>癸卯日 癸亥时</code>。
+  </aside>
+
+  <h3>仍须在上线前完成的两项边界规范与独立验收</h3>
+  <ol>
+    <li><strong>未知时辰与资料精度不足的售卖边界（P1-2 规范）：</strong>
+      <ul>
+        <li>按出生地<strong>实际民用日起止时刻</strong>（兼容 23h/25h 夏令时日），综合交节、真太阳时 23:00 换日、时辰与历史时区变化切分候选段。</li>
+        <li>城市坐标精度不足（经度差 0.25° 即差 1 分钟）导致跨越时辰或 23:00 日界时，向用户展示候选结果并提示核对。</li>
+        <li><strong>售卖门槛：</strong>当因立春交节、真太阳时跨 23:00 或未知时辰导致<strong>日主无法唯一确定</strong>时，限制依赖日主的付费章节（或暂停该输入直接购入完整报告，引导补充大致时段）。</li>
+      </ul>
+    </li>
+    <li><strong>两项独立校验前置项（P2-1 / P2-2）：</strong>
+      <ul>
+        <li><b>天文精度独立复核：</b>使用 <code>astronomy-engine</code> 针对跨年代（1950–2030）、南北半球、日期变更线与 NOAA/天文台独立数据做批量偏差统计，确认最大误差区间。</li>
+        <li><b>易经经典与译本独立校勘：</b><code>iching-kit@0.1.0</code> 已完成 4,096 组非空返回验证与另一实现对照，但上线前仍须独立校勘其 64 卦经文版本、三动爻 0.7 权重的经典依据，并采用公版译本（如 James Legge 1882）或原创现代英文释义，严禁复制受版权保护的现代商业译本。</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+</main>
+
+<footer>
+  易经与五行　/　开源选型决策方案（修订稿 2.1 · 核心口径已拍板）　·　2026.12.15　·　<a href="../../architecture/working/iching-open-source-architecture.html">前序：8 候选评估报告</a>　·　<a href="../../requirements/working/iching-requirements-research.html">需求调研报告</a>
+</footer>
+</body>
+</html>

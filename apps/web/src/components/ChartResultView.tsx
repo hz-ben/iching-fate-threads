@@ -1,0 +1,591 @@
+'use client';
+
+import type { BaziChartResult } from '@iching/core';
+import { AlertTriangle, Check, ChevronDown, Download, Lock } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import type { StoredFreeProfile } from '@/lib/store';
+import { formatZodiac, STEM_ELEMENT_ZH } from '@/lib/i18n';
+import type { ReportProductType } from '@/lib/products';
+import { BaziPillarGrid, FiveElementsBars } from './BaziChartMatrix';
+import { useLocale } from './LocaleProvider';
+
+export function ChartResultView({
+  chartId,
+  chart,
+  freeProfile,
+}: {
+  chartId: string;
+  chart: BaziChartResult;
+  freeProfile: StoredFreeProfile | null;
+}) {
+  const router = useRouter();
+  const { locale, dict } = useLocale();
+  const [showAppendix, setShowAppendix] = useState(false);
+  const [retryingWindow, setRetryingWindow] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<ReportProductType>('natal_blueprint');
+  const [checkoutEmail, setCheckoutEmail] = useState('');
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [threePillarConfirmed, setThreePillarConfirmed] = useState(chart.pillarCount === 4);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('product') === 'timing_almanac') {
+        setSelectedProduct('timing_almanac');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (chart.sellability !== 'PREVIEW_ONLY_BLOCKED') {
+      fetch('/api/analytics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventName: 'bazi_sample_viewed',
+          chartId,
+          properties: { sellability: chart.sellability, locale },
+        }),
+      }).catch(() => {});
+    }
+  }, [chartId, chart.sellability, locale]);
+
+  async function retryWithWindow(preset: 'daytime' | 'morning' | 'afternoon', startHour: number, endHour: number) {
+    if (!chart.basis.ianaTimeZone) return;
+    setRetryingWindow(true);
+    try {
+      const d = new Date(chart.basis.windowUtc?.[0] ?? Date.now());
+      const next = new Date(d.getTime() + 12 * 3_600_000);
+      const y = next.getUTCFullYear();
+      const m = next.getUTCMonth() + 1;
+      const day = next.getUTCDate();
+      const res = await fetch('/api/bazi/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          birthInput: {
+            date: { year: y, month: m, day },
+            time: { kind: 'range', preset, startHour, endHour },
+            location: {
+              displayName: chart.basis.ianaTimeZone,
+              countryCode: 'US',
+              ianaTimeZone: chart.basis.ianaTimeZone,
+              ...(chart.basis.longitude !== undefined ? { longitude: chart.basis.longitude } : {}),
+              precision: chart.basis.longitude !== undefined ? 'city_center' : 'region_or_tz_only',
+            },
+          },
+          locale,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        router.push(`/chart/${data.chartId}`);
+      }
+    } finally {
+      setRetryingWindow(false);
+    }
+  }
+
+  // === Blocked state UI ===
+  if (chart.sellability === 'PREVIEW_ONLY_BLOCKED') {
+    const cs = chart.candidateSummary;
+    return (
+      <div className="max-w-3xl mx-auto px-5 py-10 space-y-6">
+        <div className="bg-[#f5e9d8] border-l-4 border-[#b86035] rounded-r-xl p-6 space-y-3">
+          <div className="flex items-center gap-2 text-[#8e2f1b] font-semibold">
+            <AlertTriangle className="w-5 h-5" />
+            {dict.chart.sellableBlocked}
+          </div>
+          <p className="text-sm text-[#4e3422]">
+            {cs?.blockedReason ?? dict.chart.blockedPurchaseDesc}
+          </p>
+          {cs && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
+              <div className="bg-white/80 rounded-lg p-3 border border-[#e2ceb5]">
+                <div className="text-[#6a513e] font-semibold">{dict.chart.yearStemBranch}</div>
+                <div className="text-base font-bold text-[#103d36] mt-1">{cs.candidateYears.join(' / ')}</div>
+              </div>
+              <div className="bg-white/80 rounded-lg p-3 border border-[#e2ceb5]">
+                <div className="text-[#6a513e] font-semibold">{dict.chart.monthStemBranch}</div>
+                <div className="text-base font-bold text-[#103d36] mt-1">{cs.candidateMonths.join(' / ')}</div>
+              </div>
+              <div className="bg-white/80 rounded-lg p-3 border border-[#e2ceb5]">
+                <div className="text-[#6a513e] font-semibold">{dict.chart.candidateDayMasters}</div>
+                <div className="text-base font-bold text-[#a43d27] mt-1">{cs.candidateDays.join(' / ')}</div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-4">
+          <h2 className="text-xl font-bold text-[#103d36]">
+            {locale === 'zh' ? '能否缩小大致出生时段？' : 'Can You Narrow Down the Birth Time?'}
+          </h2>
+          <p className="text-sm text-[#49675d]">
+            {locale === 'zh'
+              ? '无需盲目猜正午 12:00。只要大致知道白天、上午或下午，即可点击下方快速重算：'
+              : 'Rather than guessing noon, pick a rough daytime window if known—or return to refine your exact birth place and clock time:'}
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              disabled={retryingWindow}
+              onClick={() => retryWithWindow('daytime', 6, 21)}
+              className="rounded-lg bg-[#103d36] text-[#fffaf0] px-4 py-2 text-sm font-semibold hover:bg-[#17554b] cursor-pointer"
+            >
+              {locale === 'zh' ? '尝试白天 (06:00–21:00)' : 'Try Daytime (06:00–21:00)'}
+            </button>
+            <button
+              type="button"
+              disabled={retryingWindow}
+              onClick={() => retryWithWindow('morning', 6, 12)}
+              className="rounded-lg border border-[#156357] text-[#156357] px-4 py-2 text-sm font-semibold hover:bg-[#e4ede5] cursor-pointer"
+            >
+              {dict.form.rangeOptions.morning}
+            </button>
+            <button
+              type="button"
+              disabled={retryingWindow}
+              onClick={() => retryWithWindow('afternoon', 12, 18)}
+              className="rounded-lg border border-[#156357] text-[#156357] px-4 py-2 text-sm font-semibold hover:bg-[#e4ede5] cursor-pointer"
+            >
+              {dict.form.rangeOptions.afternoon}
+            </button>
+            <Link
+              href="/"
+              className="rounded-lg border border-[#c6d1c8] text-[#49675d] px-4 py-2 text-sm font-medium hover:bg-[#efece3]"
+            >
+              {dict.chart.backHome}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isThreePillar = chart.sellability === 'THREE_PILLAR_REPORT_ELIGIBLE';
+
+  return (
+    <div className="max-w-4xl mx-auto px-5 py-10 space-y-8">
+      {/* Header & Zodiac clarification */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-xs uppercase tracking-[0.16em] font-semibold text-[#156357]">
+            {isThreePillar ? dict.chart.sellableThreePillar : dict.chart.sellableReady}
+          </span>
+          <Link href="/" className="text-xs text-[#49675d] underline underline-offset-4 hover:text-[#103d36]">
+            {dict.chart.backHome}
+          </Link>
+        </div>
+        <h1 className="text-3xl font-bold text-[#103d36]">{freeProfile?.profileContent.headline}</h1>
+        <p className="text-sm text-[#4e665f]">
+          {locale === 'zh' ? '春节农历生肖' : 'Lunar New Year Zodiac'}:{' '}
+          <b>{formatZodiac(chart.zodiac.lunarNewYearZodiac, locale)}</b> ·{' '}
+          {locale === 'zh' ? '立春太阳年支' : 'Solar LiChun Year Branch'}:{' '}
+          <b>{formatZodiac(chart.zodiac.liChunYearBranchAnimal, locale)}</b>
+          {!chart.zodiac.matches && (
+            <span className="ml-2 inline-block rounded bg-[#f5e9d8] px-2 py-0.5 text-xs text-[#8e2f1b]">
+              {dict.chart.zodiacDiff}
+            </span>
+          )}
+        </p>
+      </div>
+
+      {/* Three-Pillar Notice */}
+      {isThreePillar && (
+        <div className="bg-[#f5e9d8] border-l-4 border-[#b86035] rounded-r-xl p-4 text-sm text-[#4e3422]">
+          <b>
+            {dict.chart.threePillarNoticeTitle} ({chart.visibleCharacters}{' '}
+            {locale === 'zh' ? '个明面字' : 'visible chars'}):
+          </b>{' '}
+          {chart.basis.nearBoundaryWarning ?? dict.chart.threePillarNoticeDesc}
+        </div>
+      )}
+
+      {/* Pillar Cards */}
+      <BaziPillarGrid chart={chart} locale={locale} dict={dict} showExtendedDetails />
+
+      {/* True Solar vs Civil Clock Shift Notice */}
+      {chart.pillarCount === 4 && chart.basis.civilClockComparison && (
+        <div className="bg-[#f4f0e5] border-l-4 border-[#156357] rounded-r-xl p-4 text-xs sm:text-sm text-[#294941] space-y-1">
+          <div className="font-semibold text-[#103d36]">
+            {locale === 'zh'
+              ? '真太阳时跨边界提示（为何与未校对经度的传统排盘不同）'
+              : 'True Solar Time Shift Notice (vs. Unadjusted Clock-Time Calculators)'}
+          </div>
+          {locale === 'zh' ? (
+            <p>
+              当地钟表时间为 <code>{chart.basis.civilDateTime}</code>（若直接按钟表时间排盘：
+              {chart.basis.civilClockComparison.dayPillarDiffers
+                ? `日柱 ${chart.basis.civilClockComparison.civilDayPillar}、`
+                : ''}
+              时柱 <b>{chart.basis.civilClockComparison.civilHourPillar}</b>）。按出生地经度（
+              {chart.basis.longitude?.toFixed(2)}°）与均时差合计修正{' '}
+              <b>
+                {chart.basis.civilClockComparison.totalOffsetMinutes > 0 ? '+' : ''}
+                {chart.basis.civilClockComparison.totalOffsetMinutes} 分钟
+              </b>
+              后，实际真太阳时为 <code>{chart.basis.trueSolarDateTime}</code>，因此准确
+              {chart.basis.civilClockComparison.dayPillarDiffers
+                ? `日柱为 ${chart.basis.civilClockComparison.trueSolarDayPillar}、`
+                : ''}
+              时柱为 <b>{chart.basis.civilClockComparison.trueSolarHourPillar}</b>。
+            </p>
+          ) : (
+            <p>
+              Your local civil clock time is <code>{chart.basis.civilDateTime}</code> (unadjusted clock-time tools
+              show{' '}
+              {chart.basis.civilClockComparison.dayPillarDiffers
+                ? `Day ${chart.basis.civilClockComparison.civilDayPillar}, `
+                : ''}
+              Hour <b>{chart.basis.civilClockComparison.civilHourPillar}</b>). Applying birthplace longitude (
+              {chart.basis.longitude?.toFixed(2)}°) and the Equation of Time shifts solar time by{' '}
+              <b>
+                {chart.basis.civilClockComparison.totalOffsetMinutes > 0 ? '+' : ''}
+                {chart.basis.civilClockComparison.totalOffsetMinutes} min
+              </b>{' '}
+              to <code>{chart.basis.trueSolarDateTime}</code>, placing your verified chart at{' '}
+              {chart.basis.civilClockComparison.dayPillarDiffers
+                ? `Day ${chart.basis.civilClockComparison.trueSolarDayPillar}, `
+                : ''}
+              Hour <b>{chart.basis.civilClockComparison.trueSolarHourPillar}</b>.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Visible Five Elements Bar */}
+      {chart.visibleElementCounts && (
+        <FiveElementsBars
+          counts={chart.visibleElementCounts}
+          visibleCharacters={chart.visibleCharacters}
+          locale={locale}
+          dict={dict}
+        />
+      )}
+
+      {/* Free Profile & Share Card */}
+      {freeProfile && (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+          <div className="md:col-span-7 bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-4">
+            <div className="text-xs uppercase tracking-wider font-semibold text-[#156357]">
+              {dict.chart.freeProfileTitle}
+            </div>
+            <p className="text-sm leading-relaxed text-[#213933]">{freeProfile.profileContent.dayMasterSummary}</p>
+            <div className="border-t border-[#e7ece7] pt-3">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#156357] mb-1">
+                {locale === 'zh' ? '核心优势' : 'Core Strength'}
+              </div>
+              <p className="text-sm text-[#2d4a42]">{freeProfile.profileContent.coreStrength}</p>
+            </div>
+            <div className="border-t border-[#e7ece7] pt-3">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#a43d27] mb-1">
+                {locale === 'zh' ? '日常内在拉扯' : 'Everyday Tension'}
+              </div>
+              <p className="text-sm text-[#2d4a42]">{freeProfile.profileContent.everydayTension}</p>
+            </div>
+          </div>
+
+          <div className="md:col-span-5 flex flex-col justify-between bg-[#103d36] text-[#fffaf0] rounded-xl p-6 space-y-4">
+            <div className="space-y-3">
+              <div className="text-[11px] uppercase tracking-[0.16em] text-[#e7cb9c] font-semibold">
+                {dict.chart.shareCardPreviewTitle}
+              </div>
+              <div className="text-lg font-serif-editorial font-bold">
+                {locale === 'zh'
+                  ? `${chart.dayMaster?.stemZh}${STEM_ELEMENT_ZH[chart.dayMaster?.stemZh ?? ''] ?? ''}日主 · 生肖${formatZodiac(chart.zodiac.lunarNewYearZodiac, 'zh')}`
+                  : `${chart.dayMaster?.stemEn} · ${chart.zodiac.lunarNewYearZodiac}`}
+              </div>
+              <p className="text-sm text-[#dcebe3] italic">
+                “{freeProfile.profileContent.shareCardQuote}”
+              </p>
+            </div>
+            <div className="space-y-2 pt-2 border-t border-[#23594f]">
+              <p className="text-[11px] text-[#b4cdc3]">
+                {locale === 'zh' ? '绝不包含出生日期、时刻与出生地点。' : 'Zero birth date, time, or city included.'}
+              </p>
+              <a
+                href={`/api/share-card/${chartId}?lang=${locale}`}
+                download={`five-elements-card-${chartId.slice(0, 8)}-${locale}.svg`}
+                onClick={() => {
+                  fetch('/api/analytics', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ eventName: 'share_card_downloaded', chartId, properties: { locale } }),
+                  }).catch(() => {});
+                }}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#e7cb9c] text-[#103d36] px-4 py-2 text-xs font-bold hover:bg-[#f2dbb4]"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {dict.chart.downloadSvg}
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Personal Sample Excerpt + Paid Upgrade */}
+      {freeProfile && (
+        <div className="bg-[#fffefa] border border-[#156357]/30 rounded-xl p-6 sm:p-7 space-y-5 shadow-sm">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <span className="text-xs uppercase tracking-wider font-semibold text-[#a43d27]">
+              {locale === 'zh' ? '个性化试读样章' : 'Personalized Sample Excerpt'}
+            </span>
+            <span className="text-xs text-[#536962] rounded bg-[#e4ede5] px-2.5 py-0.5">
+              {dict.chart.snapshotBadge}
+            </span>
+          </div>
+
+          <h3 className="text-xl font-bold text-[#103d36]">{freeProfile.sampleChapter.title}</h3>
+          <p className="text-sm leading-relaxed text-[#213933] whitespace-pre-line">{freeProfile.sampleChapter.body}</p>
+          <p className="text-xs text-[#536962] italic">{freeProfile.sampleChapter.hypotheticalScenarioNote}</p>
+
+          {/* Dual-Product Switcher: 本命典 ($19.99) vs 岁时历 ($12.99) */}
+          <div className="border-t border-[#dce3db] pt-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="tablist" aria-label={locale === 'zh' ? '选择报告版本' : 'Choose report edition'}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedProduct === 'natal_blueprint'}
+                onClick={() => setSelectedProduct('natal_blueprint')}
+                className={`text-left rounded-xl border p-4 transition cursor-pointer ${
+                  selectedProduct === 'natal_blueprint'
+                    ? 'border-[#103d36] bg-[#e9f2ec] ring-1 ring-[#103d36]'
+                    : 'border-[#d6ded7] bg-[#faf9f4] hover:border-[#9eb4a8]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#156357]">
+                    {locale === 'zh' ? '本命典 · 静态全盘' : 'The Natal Blueprint'}
+                  </span>
+                  <span className="text-sm font-bold text-[#103d36]">{dict.chart.paidCardPrice}</span>
+                </div>
+                <div className="text-xs text-[#3b574f] mt-1">
+                  {locale === 'zh'
+                    ? '7 章深度档案：性格底色、天赋盲区、事业、财务与关系'
+                    : '7-chapter lifelong dossier: core nature, strengths, career, money & relationships'}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedProduct === 'timing_almanac'}
+                onClick={() => setSelectedProduct('timing_almanac')}
+                className={`text-left rounded-xl border p-4 transition cursor-pointer ${
+                  selectedProduct === 'timing_almanac'
+                    ? 'border-[#a43d27] bg-[#fbf3ec] ring-1 ring-[#a43d27]'
+                    : 'border-[#d6ded7] bg-[#faf9f4] hover:border-[#c99585]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#a43d27]">
+                    {locale === 'zh' ? '岁时历 · 流年与 12 月' : 'The Timing Almanac'}
+                    <span className="rounded bg-[#a43d27] px-1.5 py-0.5 text-[10px] text-white">
+                      {locale === 'zh' ? '新上线' : 'NEW'}
+                    </span>
+                  </span>
+                  <span className="text-sm font-bold text-[#103d36]">{dict.chart.almanacCardPrice}</span>
+                </div>
+                <div className="text-xs text-[#4e3422] mt-1">
+                  {locale === 'zh'
+                    ? '本命精华 + 本年流年总纲 + 滚动 12 个节气流月重点与避坑注意事项'
+                    : 'Distilled natal essence + annual cycle + 12 rolling solar-term month cards & precautions'}
+                </div>
+              </button>
+            </div>
+
+            {(() => {
+              const isAlmanac = selectedProduct === 'timing_almanac';
+              const activeTitle = isAlmanac ? dict.chart.almanacCardTitle : dict.chart.paidCardTitle;
+              const activePrice = isAlmanac ? dict.chart.almanacCardPrice : dict.chart.paidCardPrice;
+              const activeDesc = isAlmanac ? dict.chart.almanacCardDesc : dict.chart.paidCardDesc;
+              const activeFeatures = isAlmanac ? dict.chart.almanacFeatures : dict.chart.dossierFeatures;
+              const activeChapters = isAlmanac ? dict.chart.almanacChapterTitles : dict.chart.chapterTitles;
+              const activeChapterDescs = isAlmanac
+                ? dict.chart.almanacChapterDescriptions
+                : dict.chart.chapterDescriptions;
+              const activeBtnLabel = isAlmanac ? dict.chart.almanacCheckoutBtn : dict.chart.checkoutBtn;
+
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                  <div className="md:col-span-7 space-y-3.5">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-base font-bold text-[#103d36]">
+                          {activeTitle} ({activePrice})
+                        </span>
+                        <span className="rounded bg-[#e4ede5] px-2 py-0.5 text-[11px] font-semibold text-[#156357]">
+                          {locale === 'zh' ? '支持导出 A4 PDF' : 'A4 PDF Printable'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#49675d]">{activeDesc}</p>
+                    </div>
+
+                    <div className="rounded-lg bg-[#f6f4ee] border border-[#e3e8e2] p-3 space-y-1.5">
+                      {activeFeatures.map((feat) => (
+                        <div key={feat} className="flex items-start gap-2 text-xs text-[#213933]">
+                          <Check className="w-3.5 h-3.5 text-[#156357] shrink-0 mt-0.5" />
+                          <span>{feat}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#536962]">
+                        {isAlmanac
+                          ? locale === 'zh'
+                            ? '五大章节与 12 月节气卡片：'
+                            : 'Inside All 5 Chapters + 12 Month Cards:'
+                          : dict.chart.paidCardChaptersTitle}
+                      </div>
+                      <ul className="space-y-2 text-xs">
+                        {activeChapters.map((t, i) => (
+                          <li
+                            key={t}
+                            className="rounded-lg border border-[#e5ebe4] bg-[#faf9f4] px-3 py-2 space-y-0.5"
+                          >
+                            <div className="font-semibold text-[#103d36]">{t}</div>
+                            {activeChapterDescs[i] && (
+                              <div className="text-[11px] text-[#536962]">
+                                {activeChapterDescs[i]}
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {isThreePillar && (
+                      <label className="flex items-start gap-2 text-xs text-[#7d3616] pt-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={threePillarConfirmed}
+                          onChange={(e) => setThreePillarConfirmed(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>{dict.chart.threePillarAckLabel}</span>
+                      </label>
+                    )}
+                  </div>
+
+                  <div className="md:col-span-5 md:sticky md:top-6 flex flex-col gap-2.5 rounded-xl border border-[#e2e7e1] bg-[#faf9f4] p-4">
+                    <div className="text-xs font-semibold text-[#103d36]">
+                      {isAlmanac
+                        ? locale === 'zh'
+                          ? '当前选择：《岁时历》($12.99)'
+                          : 'Selected: The Timing Almanac ($12.99)'
+                        : locale === 'zh'
+                          ? '当前选择：《本命典》($19.99)'
+                          : 'Selected: The Natal Blueprint ($19.99)'}
+                    </div>
+                    <input
+                      type="email"
+                      value={checkoutEmail}
+                      onChange={(e) => setCheckoutEmail(e.target.value)}
+                      placeholder={dict.chart.emailPlaceholder}
+                      className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
+                    />
+                    <button
+                      type="button"
+                      disabled={!threePillarConfirmed || checkoutLoading}
+                      onClick={async () => {
+                        setCheckoutError(null);
+                        if (!checkoutEmail.includes('@')) {
+                          setCheckoutError(dict.chart.checkoutErrEmail);
+                          return;
+                        }
+                        setCheckoutLoading(true);
+                        try {
+                          const res = await fetch('/api/checkout', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              chartId,
+                              email: checkoutEmail.trim(),
+                              locale,
+                              productType: selectedProduct,
+                              threePillarAcknowledged: threePillarConfirmed,
+                            }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok) {
+                            setCheckoutError(data.error ?? dict.chart.checkoutErrFailed);
+                            return;
+                          }
+                          window.location.href = data.checkoutUrl;
+                        } catch {
+                          setCheckoutError(dict.chart.checkoutErrNetwork);
+                        } finally {
+                          setCheckoutLoading(false);
+                        }
+                      }}
+                      className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#a43d27] text-white px-5 py-3 text-sm font-semibold hover:bg-[#8c321f] disabled:opacity-50 transition cursor-pointer"
+                    >
+                      <Lock className="w-4 h-4" />
+                      {checkoutLoading ? dict.chart.checkoutLoading : activeBtnLabel}
+                    </button>
+                    {checkoutError && <p className="text-xs text-[#8e2f1b] text-center">{checkoutError}</p>}
+                    <span className="text-[11px] text-center text-[#536962]">
+                      {locale === 'zh'
+                        ? '单次买断 · 解锁后立即在线阅读，支持邮箱找回'
+                        : 'One-time purchase · Instant web access & email recovery'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* Calculation Transparency Drawer */}
+      <div className="bg-[#efece3] border border-[#d4dcd4] rounded-xl overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowAppendix(!showAppendix)}
+          className="w-full px-5 py-3.5 flex items-center justify-between text-left text-sm font-semibold text-[#103d36] cursor-pointer"
+        >
+          <span>{dict.chart.calcMetaTitle}</span>
+          <ChevronDown className={`w-4 h-4 transition ${showAppendix ? 'rotate-180' : ''}`} />
+        </button>
+        {showAppendix && (
+          <div className="px-5 pb-4 text-xs text-[#3b574f] space-y-1.5 border-t border-[#d8dfd8] pt-3">
+            <div>
+              Ruleset: <code>{chart.rulesetVersion}</code> · tyme4ts {chart.libVersions.tyme4ts}, astronomy-engine{' '}
+              {chart.libVersions.astronomyEngine}
+            </div>
+            <div>
+              Time Standard: <b>{chart.basis.timeStandard}</b> · IANA TZ: <code>{chart.basis.ianaTimeZone}</code>
+            </div>
+            {chart.basis.civilDateTime && (
+              <div>
+                {dict.chart.civilTimeLabel}: <code>{chart.basis.civilDateTime}</code> (UTC Offset:{' '}
+                {chart.basis.utcOffsetMinutes}m)
+              </div>
+            )}
+            {chart.basis.trueSolarDateTime && (
+              <div>
+                {dict.chart.solarTimeLabel}: <code>{chart.basis.trueSolarDateTime}</code> (Lon: {chart.basis.longitude}°,
+                EoT: {chart.basis.eotMinutes}m)
+              </div>
+            )}
+            <div>
+              Day Boundary Rule: <code>{chart.basis.dayBoundaryRule}</code> (True Solar Day Pillar:{' '}
+              {String(chart.basis.trueSolarAppliesToDayPillar)})
+            </div>
+            {chart.basis.nearBoundaryWarning && (
+              <div className="text-[#8e2f1b]">{dict.chart.boundaryWarnTitle}: {chart.basis.nearBoundaryWarning}</div>
+            )}
+            {chart.basis.precisionLimitation && (
+              <div className="text-[#8e2f1b]">Precision Note: {chart.basis.precisionLimitation}</div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,103 @@
+import { randomUUID } from 'node:crypto';
+import { and, eq, isNull } from 'drizzle-orm';
+import { getDb } from '@/db/client';
+import { authIdentities, authSessions, emailOtpChallenges, users } from '@/db/schema';
+import { purgeReadingsByUser } from '@/lib/iching-store';
+import { purgeProfilesByUser } from '@/lib/profiles-store';
+import { purgeChartsByUser } from '@/lib/store';
+import {
+  confirmUserDataDeletion,
+  findAllNonDeletedOrderIdsByUserOrEmail,
+} from '@/lib/store-commercial';
+import { authMem, getUserById } from './session';
+
+export interface AccountDeletionSummary {
+  ok: true;
+  deletedOrders: number;
+  deletedProfiles: number;
+  deletedCharts: number;
+  deletedReadings: number;
+}
+
+/**
+ * Full account deletion supporting zero-order users as well as paid users (AC-11).
+ * Revokes all sessions, removes identities & OTP challenges, redacts user PII with non-reversible random email,
+ * soft-deletes profiles, purges charts/readings PII, and revokes/cancels orders.
+ */
+export async function deleteUserAccountCompletely(
+  userId: string,
+): Promise<AccountDeletionSummary | null> {
+  const user = await getUserById(userId);
+  if (!user) return null;
+
+  const now = new Date();
+  const originalEmail = user.email?.trim().toLowerCase() ?? null;
+  const redactedEmail = originalEmail
+    ? `deleted-${randomUUID().replace(/-/g, '').slice(0, 16)}@redacted.local`
+    : null;
+
+  // 1. Find and purge all non-deleted orders owned by user or exact normalized email
+  const orderIds = await findAllNonDeletedOrderIdsByUserOrEmail(userId, originalEmail);
+  for (const oid of orderIds) {
+    await confirmUserDataDeletion(oid);
+  }
+
+  // 2. Purge profiles, charts, and I Ching readings
+  const [deletedProfiles, deletedCharts, deletedReadings] = await Promise.all([
+    purgeProfilesByUser(userId),
+    purgeChartsByUser(userId),
+    purgeReadingsByUser(userId),
+  ]);
+
+  // 3. Revoke sessions, delete auth identities & OTP challenges, redact & soft-delete user row
+  const db = getDb();
+  if (db) {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(authSessions)
+        .set({ revokedAt: now })
+        .where(and(eq(authSessions.userId, userId), isNull(authSessions.revokedAt)));
+      await tx.delete(authIdentities).where(eq(authIdentities.userId, userId));
+      if (originalEmail) {
+        await tx.delete(emailOtpChallenges).where(eq(emailOtpChallenges.email, originalEmail));
+      }
+      await tx
+        .update(users)
+        .set({
+          email: redactedEmail,
+          displayName: null,
+          avatarUrl: null,
+          deletedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(users.id, userId));
+    });
+  } else {
+    const m = authMem();
+    for (const s of m.sessions.values()) {
+      if (s.userId === userId && !s.revokedAt) s.revokedAt = now;
+    }
+    for (const [k, ident] of m.identities.entries()) {
+      if (ident.userId === userId) m.identities.delete(k);
+    }
+    if (originalEmail) {
+      m.otpChallenges = m.otpChallenges.filter((c) => c.email !== originalEmail);
+    }
+    const u = m.users.get(userId);
+    if (u) {
+      u.email = redactedEmail;
+      u.displayName = null;
+      u.avatarUrl = null;
+      u.deletedAt = now;
+      u.updatedAt = now;
+    }
+  }
+
+  return {
+    ok: true,
+    deletedOrders: orderIds.length,
+    deletedProfiles,
+    deletedCharts,
+    deletedReadings,
+  };
+}

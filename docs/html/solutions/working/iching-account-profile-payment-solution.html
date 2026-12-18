@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>易经与五行 · 账号权限、个人档案与多渠道支付技术方案（终稿基线 v2.1）</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px;font-variant-numeric:tabular-nums}
+body{margin:0;background:#f6f4ee;color:#213933;font:16px/1.78 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:#156357;text-underline-offset:4px}
+a:hover{color:#a43d27}
+header{background:#103d36;color:#fffaf0}
+header>div,main,footer,nav{width:min(1140px,92%);margin:auto}
+header>div{padding:40px 0;position:relative}
+header p{max-width:840px;color:#e0ede6}
+header small{color:#e7cb9c}
+h1,h2,h3{font-family:"Songti SC",STSong,serif;line-height:1.35;margin:12px 0}
+h1{font-size:clamp(30px,4vw,44px)}
+h2{font-size:27px}
+h3{font-size:19.5px;margin-top:22px}
+p{margin:8px 0}
+small,.tag,button,.badge{font:650 12px/1.6 system-ui;letter-spacing:.08em}
+.gua{position:absolute;right:3%;top:12%;color:#dcc18e;font:140px/1.2 serif;opacity:.85}
+nav{display:flex;flex-wrap:wrap;gap:10px 16px;padding:18px 0;align-items:center;font-size:13.8px}
+button{margin-left:auto;background:transparent;border:1px solid #9db5a9;color:#13554b;padding:6px 12px;border-radius:4px;cursor:pointer}
+section{padding:26px 0;border-top:1px solid #c8d2c9}
+h2 span{color:#aa572f;font:italic 23px Georgia;margin-right:12px}
+.verdict{background:#e4ede5;border-left:4px solid #156357;padding:15px 20px;margin:16px 0;color:#143e35}
+.verdict b{color:#934625}
+aside{border-left:4px solid #b86035;background:#f5e9d8;padding:14px 18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+article,.box{background:#fffefa;border:1px solid #dbe0d7;border-radius:8px;padding:18px 22px}
+article p,.box p{font-size:14.8px}
+article h3,.box h3{margin-top:4px}
+.tag{color:#196358;text-transform:uppercase}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;margin-right:6px}
+.b-pick{background:#d7ece2;color:#104d40}
+.b-ref{background:#efe5cf;color:#7a4d12}
+.b-self{background:#dce6f2;color:#1d4570}
+.b-warn{background:#f4dcd5;color:#8e2f1b}
+table{width:100%;border-collapse:collapse;background:#fffefa;font-size:14px;margin:14px 0}
+td,th{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #dce3db}
+th{background:#1b5147;color:#fff;font-weight:600}
+td:first-child{font-weight:650;width:20%}
+td{overflow-wrap:anywhere}
+code{font:12.6px ui-monospace,SFMono-Regular,Menlo,monospace;background:#e7efe7;color:#23483f;padding:2px 5px;border-radius:3px}
+pre{background:#1c2e2a;color:#e6f0ec;padding:14px 18px;border-radius:6px;overflow-x:auto;font:12.6px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:14px 0}
+strong{color:#934625}
+ul,ol{padding-left:22px}
+li{margin:7px 0}
+.ref{font-size:13.5px;color:#49675d}
+footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49675d}
+@media(max-width:970px){.gua{display:none}}
+@media(max-width:760px){
+  .grid{grid-template-columns:1fr}
+  button{margin:0}
+  table,tbody,tr,td{display:block}
+  thead{display:none}
+  td{padding:6px 12px;border:0}
+  td:first-child{width:100%;background:#dde9e1}
+  tr{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #dce3db}
+  h2{font-size:23px}
+}
+@page{size:A4;margin:14mm}
+@media print{
+  body{font-size:11.5px;background:#fff}
+  nav,.gua{display:none}
+  main,header>div,footer{width:100%}
+  header{background:#fff;color:#153e35}
+  header small,header p{color:#15574a}
+  header>div,section{padding:8px 0}
+  article,tr,aside,.verdict,.box,pre{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  th{color:#143c34;background:#e0ebe4}
+  .grid{display:block}
+  article,.box{margin:7px 0;padding:8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="gua" aria-hidden="true">䷌</div>
+    <small>SOLUTIONS · DEVELOPMENT BASELINE v2.1 (2nd REVIEW PASSED) · 2026-12-18</small>
+    <h1>账号权限、个人档案与多渠道支付技术方案</h1>
+    <p>经两轮代码级复审收敛为开发基线：围绕<strong>「四张认证表 + 一张基础档案表 + 一个统一权限模块 + 一个可插拔支付模块」</strong>落地；已封堵可空 <code>userId</code> 越权、登出残留浏览器凭证、乱序退款金额回退、登录下单邮箱冲突、无会话历史订单迁移及全量入口权限改造等全部 P1/P2 问题。</p>
+  </div>
+</header>
+
+<nav>
+  <a href="#s0">00 整体架构与基线</a>
+  <a href="#s1">01 Auth 与统一权限</a>
+  <a href="#s2">02 数据库与 Profile 关系</a>
+  <a href="#s3">03 多渠道支付与一致性</a>
+  <a href="#s4">04 权益、兑换码与注销</a>
+  <a href="#s5">05 /setting 与 API 清单</a>
+  <a href="#s6">06 四阶段实施与 19 项验收</a>
+  <a href="#s7">附录 · 归类与轻社交演进</a>
+  <button type="button" onclick="window.print()">打印 / 导出 PDF</button>
+</nav>
+
+<main>
+<section id="s0">
+  <h2><span>00</span>整体架构与 v2.1 开发基线</h2>
+  <div class="verdict">
+    <b>架构基线：</b>系统只围绕 <strong>5 个边界清晰的模块</strong>组织——<code>Auth</code>（我是谁）、<code>Access</code>（能动什么）、<code>Profile</code>（管理谁的资料）、<code>Entitlements</code>（拥有什么权益）、<code>Payments</code>（钱到没到/退没退）。首版<strong>不引入</strong>复杂 RBAC、通用策略引擎、独立权益表、积分账本、订阅系统、社交匹配索引与支付微服务；只把<strong>身份可扩展、权益可扩展、支付可扩展</strong>三个长期锚点做扎实。
+  </div>
+
+  <pre>匿名用户 / 登录用户
+        │
+        ▼
+  [ Auth 身份认证 ] ──► 解析当前访问者 Actor (userId / visitorTokenHash / role)
+        │
+        ▼
+  [ Access 统一权限 ] ──► 统一裁决所有 API、Server Page 与存储层权限
+   ├──► Profile 个人档案（本人、伴侣、亲友）
+   ├──► 八字排盘 / 易经记录（bazi_charts / iching_readings）
+   └──► Entitlements 商品权益（统一查询 hasReportAccess）
+              │
+              ▼
+        [ Orders 订单 ] ──► 报告生成与交付（report_jobs / email_deliveries）
+              │
+              ▼
+      [ Payments 支付模块 ] ──► Creem（首版默认） / Stripe / Demo</pre>
+
+  <table>
+    <thead>
+      <tr>
+        <th>二轮复审修订项（v2.0 → v2.1）</th>
+        <th>v2.1 最终修正</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge b-warn">P1-1</span>可空 <code>userId</code> 导致 <code>null === null</code> 越权读匿名报告</td>
+        <td>提取统一 <code>isOwner(actor, ownerUserId)</code>：所有可空身份字段必须先判断 <code>actor.userId !== null</code> 再比较；全资源统一复用</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-warn">P1-2</span>登出后 <code>iching_order_sess</code> / <code>iching_rtok</code> 仍有效</td>
+        <td>登出时同步清除 <code>iching_sess</code>、<code>iching_order_sess</code>、<code>iching_rtok</code>，轮换 <code>iching_vid</code>，并吊销当前浏览器 <code>channel='browser'</code> 报告令牌（保留 <code>channel='email'</code> 邮件直达链）</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-warn">P1-3</span>累计退款乱序到达可能回退</td>
+        <td>在订单行锁/事务内计算 <code>Math.max(order.refundedCents, confirmedRefundSum, event.refundedCentsTotal ?? 0)</code>；单调不可回退，全额退款后永不复活</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-self">P2-1</span>登录下单允许前端传不同邮箱</td>
+        <td>登录购买时服务端强制采用已验证的 <code>user.email</code>（忽略或拒绝不一致的前端邮箱）；匿名购买才由用户填写</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-self">P2-2</span>匿名态共用设备认领能力边界</td>
+        <td>明确匿名态以浏览器 <code>iching_vid</code> 为界、待认领列表隐藏完整敏感文本、提供“清除本设备匿名记录”入口</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-self">P2-3</span>历史无会话订单、交易 ID 索引与兑换码渠道冲突</td>
+        <td>拆分 <code>order_source ('purchase' | 'redeem')</code> 与 <code>payment_provider</code> + DB <code>CHECK</code> 约束；明确 <code>stripe_session_id IS NULL</code> 历史单回填口径；保留 Checkout ID 与 Payment ID 双部分唯一索引</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-self">P2-4</span>权限改造范围漏掉页面与存储层</td>
+        <td>列出全量受影响 API、Server Components 与 <code>iching-store.ts</code> 幂等层，全部统一接入 <code>Actor</code></td>
+      </tr>
+      <tr>
+        <td><span class="badge b-pick">简化</span>权限细粒度、次数包边界与一次性兑换码</td>
+        <td>补充 <code>canReadOrder</code> / <code>canManageReading</code>；明确未来次数包另加 <code>consumeCredit/releaseCredit</code>；首版兑换码收敛为一次性单码</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s1">
+  <h2><span>01</span>Auth 身份认证与统一权限模块（Access）</h2>
+
+  <h3>1.1 目录结构与核心裁决函数</h3>
+  <pre>apps/web/src/lib/
+├── auth/
+│   ├── session.ts        # 登录、退出（全凭证清理 + iching_vid 轮换）、iching_sess 解析
+│   ├── otp.ts            # 6 位邮箱验证码生成、限流与单语句原子消费（Resend）
+│   └── claim.ts          # 历史订单邮箱精确认领 &amp; 用户确认后的匿名排盘/起卦保存
+└── access/
+    ├── actor.ts          # 解析当前请求 Actor { userId, visitorTokenHash, role }
+    ├── ownership.ts      # isOwner + 全资源读写/管理/订单/退款权限判断
+    └── entitlements.ts   # canReadReport / hasReportAccess（统一付费权益查询入口）</pre>
+
+  <pre>export interface Actor {
+  userId: string | null;
+  visitorTokenHash: string | null;
+  role: 'user' | 'admin';
+}
+
+// 核心归属辅助：所有可空身份字段必须先确认身份非空再比较，彻底杜绝 null === null
+export function isOwner(actor: Actor, ownerUserId: string | null): boolean {
+  return actor.userId !== null &amp;&amp; actor.userId === ownerUserId;
+}
+
+export function isAnonymousAssetOwner(
+  actor: Actor,
+  ownerUserId: string | null,
+  assetVisitorTokenHash: string | null,
+): boolean {
+  if (ownerUserId !== null) return false; // 已归属账号的资产严禁再凭匿名 Cookie 访问
+  return actor.visitorTokenHash !== null &amp;&amp; actor.visitorTokenHash === assetVisitorTokenHash;
+}
+
+export function canReadReport(
+  actor: Actor,
+  order: StoredOrder,
+  validReportToken: boolean,
+): boolean {
+  if (order.deletedAt) return false;
+  if (order.entitlementStatus !== 'active') return false;
+  return isOwner(actor, order.userId) || validReportToken;
+}
+
+// 统一权限函数清单（所有 API、Server Page 与存储层权限判断均须调用）
+canReadChart(actor, chart)                              // isOwner || isAnonymousAssetOwner
+canManageProfile(actor, profile)                        // isOwner(actor, profile.ownerUserId)
+canReadReading(actor, reading)                          // isOwner || isAnonymousAssetOwner
+canManageReading(actor, reading)                        // 揭晓/解读/删除：isOwner || isAnonymousAssetOwner
+canReadOrder(actor, order, validOrderSess, validRtok)   // isOwner || validOrderSess || validRtok
+canReadReport(actor, order, validRtok)                  // !deleted &amp;&amp; active &amp;&amp; (isOwner || validRtok)
+canRefundOrder(actor, order, job, validOrderSess, opsAdmin)
+hasReportAccess(actor, chartId, productType)</pre>
+
+  <h3>1.2 首版权限矩阵与凭证能力边界</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>操作</th>
+        <th>匿名用户</th>
+        <th>登录用户</th>
+        <th>管理员（Admin / Ops）</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>免费排盘、易经起卦</td>
+        <td>✅（绑定当前 <code>iching_vid</code>）</td>
+        <td>✅（创建时直接写入 <code>user_id</code>）</td>
+        <td>✅（作为普通访客）</td>
+      </tr>
+      <tr>
+        <td>查看/揭晓/解读/删除个人排盘与起卦</td>
+        <td>仅当前 <code>iching_vid</code> 且 <code>user_id IS NULL</code> 的资产</td>
+        <td>仅 <code>isOwner(actor, asset.userId)</code> 的资产</td>
+        <td><span class="badge b-warn">默认无权</span>不自动读取用户出生资料与私人卦象</td>
+      </tr>
+      <tr>
+        <td>管理个人/亲友档案</td>
+        <td>❌</td>
+        <td>仅 <code>isOwner(actor, profile.ownerUserId)</code>；绑定排盘时同时校验 <code>canReadChart</code> 且归属本人</td>
+        <td>默认无权</td>
+      </tr>
+      <tr>
+        <td>购买报告</td>
+        <td>✅（用户填写邮箱，写入 <code>order_session_hash</code>）</td>
+        <td>✅（直接写入 <code>user_id</code>，<strong>服务端强制使用已验证账号邮箱</strong>）</td>
+        <td>✅</td>
+      </tr>
+      <tr>
+        <td>查看订单状态</td>
+        <td>有效下单凭证或报告凭证</td>
+        <td>本人订单或有效凭证</td>
+        <td>专门运营凭证</td>
+      </tr>
+      <tr>
+        <td>阅读付费报告</td>
+        <td>有效报告访问凭证 AND 订单未删 AND 权益有效</td>
+        <td>（<code>isOwner</code> OR 有效报告访问凭证）AND 订单未删 AND 权益有效</td>
+        <td>默认无权</td>
+      </tr>
+      <tr>
+        <td>自助退款</td>
+        <td>有效下单凭证 AND <code>job.status === 'failed_terminal'</code></td>
+        <td><code>isOwner</code> AND <code>job.status === 'failed_terminal'</code></td>
+        <td>专门运营凭证（<code>OPS_ADMIN_SECRET</code>）</td>
+      </tr>
+      <tr>
+        <td>管理兑换码</td>
+        <td>❌</td>
+        <td>❌</td>
+        <td>✅</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <aside>
+    <strong>凭证能力隔离与退出登录全量清理（P1-2）：</strong>
+    <ul>
+      <li><strong>凭证能力隔离</strong>：报告阅读令牌（<code>report_access_tokens</code>）<strong>仅能用于阅读对应报告</strong>，严禁用于修改档案、认领账号或申请退款；下单 Cookie（<code>iching_order_sess</code>）仅用于查询该笔订单状态、换取阅读凭证或在 <code>failed_terminal</code> 时发起自助退款；仅 <code>iching_sess</code> 登录会话可访问账号名下全部资源。</li>
+      <li><strong>退出登录（<code>/api/auth/logout</code>）原子清理清单</strong>：
+        <ol>
+          <li>吊销当前 <code>auth_sessions</code> 记录；</li>
+          <li>清除 <code>iching_sess</code> Cookie；</li>
+          <li>清除 <code>iching_order_sess</code> Cookie；</li>
+          <li>清除 <code>iching_rtok</code> Cookie，并吊销该浏览器 Cookie 对应的 <code>report_access_tokens</code>（<strong>仅吊销 <code>channel = 'browser'</code></strong>，保留 <code>channel = 'email'</code>，避免用户邮件中的历史直达链接失效）；</li>
+          <li>轮换签发新的 <code>iching_vid</code> Cookie。</li>
+        </ol>
+      </li>
+    </ul>
+  </aside>
+
+  <h3>1.3 匿名资产认领与共用设备能力边界（P2-2）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>资源与场景</th>
+        <th>明确的产品与技术规则</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>历史订单（<code>orders</code>）</td>
+        <td>登录时自动认领：仅限 <code>lower(email) === user.email</code>（精确相等）且 <code>user_id IS NULL</code> 的订单。</td>
+      </tr>
+      <tr>
+        <td>匿名排盘 / 匿名起卦</td>
+        <td>以当前浏览器 <code>iching_vid</code> 为归属依据；登录后<strong>不静默自动认领</strong>，仅向用户展示脱敏摘要列表（<strong>不展示完整私人问题或精确出生时分</strong>），由用户主动勾选保存，同时提供「清除本设备匿名记录」入口。</td>
+      </tr>
+      <tr>
+        <td>本人主档案（<code>is_primary</code>）</td>
+        <td>不将“最近一次排盘”自动设为本人主档案，须由用户在保存或档案页显式指定；且服务端严格校验目标 <code>chartId</code> 归属当前用户。</td>
+      </tr>
+      <tr>
+        <td>已归属账号的资产</td>
+        <td>严格隔离：任何 <code>user_id IS NOT NULL</code> 的排盘、起卦与订单，均禁止其他账号凭匿名 Cookie 再次认领或读取。<em>（注：匿名态本身无法密码学证明共用电脑上未登录离开者与后续登录者是否为同一人，因此匿名用户应通过清除本设备记录或登录来获得强隔离保障。）</em></td>
+      </tr>
+      <tr>
+        <td>登录态新建资产</td>
+        <td>已登录用户新建排盘、起卦、订单时，服务端直接写入 <code>user_id</code>；下单邮箱强制取自服务端已验证的 <code>user.email</code>（防止账号与订单邮箱归属分裂）。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>1.4 统一权限改造的全量代码入口（P2-4）</h3>
+  <p>以下所有涉及用户资源读取、创建、修改、删除、生成与交付的入口，在 Phase 1 均须统一适配 <code>Actor</code> 模型（不可遗漏页面与存储层）：</p>
+  <ul>
+    <li><strong>八字排盘与分享卡</strong>：<code>app/chart/[id]/page.tsx</code>、<code>app/api/bazi/charts/[id]/route.ts</code>、<code>app/api/share-card/[chartId]/route.ts</code>、<code>app/api/bazi/profile/route.ts</code></li>
+    <li><strong>易经起卦全链路</strong>：<code>app/api/iching/sessions/route.ts</code>、<code>app/api/iching/sessions/[id]/route.ts</code>（GET/DELETE）、<code>.../reveal/route.ts</code>、<code>.../interpret/route.ts</code>，以及数据层 <strong><code>lib/iching-store.ts</code>（创建幂等检查需按 <code>userId ?? visitorTokenHash</code> 分离）</strong></li>
+    <li><strong>下单、订单状态、报告阅读与退款</strong>：<code>app/api/checkout/route.ts</code>、<code>app/api/orders/[orderId]/status/route.ts</code>、<code>app/api/orders/[orderId]/refund/route.ts</code>、<code>app/report/[orderId]/page.tsx</code>、<code>app/api/reports/[orderId]/route.ts</code></li>
+  </ul>
+</section>
+
+<section id="s2">
+  <h2><span>02</span>数据库设计与 Profile 关系模型</h2>
+
+  <h3>2.1 实体关系（档案、排盘快照与已购报告边界）</h3>
+  <pre>USER ──1:N──► PROFILE（管理的“人”：本人 / 伴侣 / 亲友）
+  │               │
+  │               └──1:N──► BAZI_CHART（单次不可变排盘快照，含输入与计算基准）
+  │                             │
+  ├──1:N────────────────────► ORDER（购买锁定具体 chart_id + free_profile_id）
+  │                             │
+  │                             └──1:1──► REPORT_JOB（付费报告生成与交付）
+  └──1:N──► ICHING_READING（易经起卦与解读记录）</pre>
+  <p class="ref"><strong>核心不变量：</strong>修改出生时间会生成新的 <code>bazi_charts</code> 快照并更新 <code>profiles.latest_chart_id</code>，历史已购订单与报告仍锁定原 <code>chart_id</code>，绝不静默覆盖老报告。</p>
+
+  <h3>2.2 首版精简新增表（4 张认证表 + 1 张基础档案表）</h3>
+  <pre>-- 1. 用户表（首版精简，handle / bio / profile_visibility 留待公开主页上线时再加）
+users (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email        text UNIQUE,                           -- 统一 trim().toLowerCase() 存储
+  display_name text,
+  avatar_url   text,
+  role         text NOT NULL DEFAULT 'user',          -- 'user' | 'admin'
+  locale       text NOT NULL DEFAULT 'en',            -- 'en' | 'zh'
+  deleted_at   timestamptz,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- 2. 登录身份表（provider='email_otp' 时 provider_subject 与 users.email 保持一致）
+auth_identities (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          uuid NOT NULL REFERENCES users(id),
+  provider         text NOT NULL,                     -- 'email_otp' | 'google' | 'apple'
+  provider_subject text NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (provider, provider_subject)
+);
+
+-- 3. 服务端会话表
+auth_sessions (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid NOT NULL REFERENCES users(id),
+  token_hash   text NOT NULL UNIQUE,                  -- SHA-256(rawSessionToken)
+  expires_at   timestamptz NOT NULL,
+  revoked_at   timestamptz,
+  last_seen_at timestamptz,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- 4. 邮箱 OTP 挑战表（单语句原子消费，防止并发重放）
+-- UPDATE email_otp_challenges SET consumed_at = now()
+-- WHERE id = $1 AND consumed_at IS NULL AND expires_at &gt; now() AND attempts &lt; 5 AND code_hash = $2 RETURNING id;
+email_otp_challenges (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email       text NOT NULL,
+  code_hash   text NOT NULL,
+  attempts    smallint NOT NULL DEFAULT 0,
+  expires_at  timestamptz NOT NULL,
+  consumed_at timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- 5. 基础档案表（首版直接从 latest_chart_id 对应的 chart_snapshot 读取生肖/日主/五行展示）
+profiles (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_user_id   uuid NOT NULL REFERENCES users(id),
+  label           text NOT NULL,
+  relation_type   text NOT NULL DEFAULT 'self',       -- 'self' | 'partner' | 'family' | 'friend'
+  gender          text,                               -- 'male' | 'female' | 'unspecified'
+  is_primary      boolean NOT NULL DEFAULT false,     -- 每用户至多 1 条 active 主档案（partial unique index）
+  latest_chart_id uuid REFERENCES bazi_charts(id),
+  deleted_at      timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+
+-- 现有表向后兼容扩展（均为 nullable）：
+-- bazi_charts     ADD COLUMN user_id uuid REFERENCES users(id), ADD COLUMN profile_id uuid REFERENCES profiles(id);
+-- iching_readings ADD COLUMN user_id uuid REFERENCES users(id);
+-- orders          ADD COLUMN user_id uuid REFERENCES users(id);</pre>
+
+  <aside>
+    <strong>云端部署事务兼容性前置验证（Neon HTTP vs WebSocket Pool）：</strong>
+    当前 <code>apps/web/src/db/client.ts</code> 云端采用 Neon HTTP 驱动（<code>drizzle-orm/neon-http</code>），不支持交互式 SQL 事务。在落地 OTP 消费、订单认领、支付行锁与退款累加、兑换码核销前，须切换或验证 <code>@neondatabase/serverless</code> WebSocket <code>Pool</code>（<code>drizzle-orm/neon-serverless</code>），确保云端生产与本地 PostgreSQL 17 具备一致的交互式事务与行锁语义。
+  </aside>
+</section>
+
+<section id="s3">
+  <h2><span>03</span>多渠道支付模块与一致性加固</h2>
+
+  <h3>3.1 推荐目录结构与渠道选择原则</h3>
+  <pre>apps/web/src/lib/payments/
+├── types.ts              # PaymentProvider（含可选能力）、NormalizedPaymentEvent
+├── index.ts              # getDefaultPaymentProvider() 与 getPaymentProvider(name)
+├── checkout.ts           # 创建订单时锁定 order.paymentProvider
+├── webhook.ts            # 验签 → 持久化去重 → 行锁串行流转 → 未匹配事件重放
+├── refund.ts             # 按订单原渠道执行自动退款或转人工退款申请
+└── providers/
+    ├── creem.ts          # v1 默认：Creem.io
+    ├── stripe.ts         # 保留历史兼容与备选
+    └── demo.ts           # 仅限非生产环境 /dev/sandbox</pre>
+
+  <table>
+    <thead>
+      <tr>
+        <th>业务操作</th>
+        <th>渠道路由依据（严禁混用环境变量）</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>创建新购买订单</td>
+        <td><code>getDefaultPaymentProvider()</code>，创建即永久写入 <code>orders.payment_provider</code>（<code>order_source = 'purchase'</code>）</td>
+      </tr>
+      <tr>
+        <td>查询历史订单 / 发起退款 / 对账</td>
+        <td><code>getPaymentProvider(order.paymentProvider)</code>（历史 Stripe 订单切换 Creem 后仍走 Stripe；<code>order_source = 'redeem'</code> 禁止调用支付渠道）</td>
+      </tr>
+      <tr>
+        <td>接收支付 Webhook</td>
+        <td>按路由 <code>/api/webhooks/[provider]</code> 明确分发</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>3.2 显式表达渠道能力 &amp; 生产禁止静默降级</h3>
+  <pre>export type OrderSource = 'purchase' | 'redeem';
+export type PaymentProviderName = 'creem' | 'stripe' | 'demo';
+
+export interface PaymentProvider {
+  readonly name: PaymentProviderName;
+  readonly supportsAutomatedRefund: boolean;
+
+  createCheckout(input: CreateCheckoutInput): Promise&lt;{
+    providerCheckoutId: string;
+    checkoutUrl: string;
+  }&gt;;
+
+  verifyAndParseWebhook(
+    rawBody: string,
+    headers: Headers,
+  ): Promise&lt;NormalizedPaymentEvent | null&gt;;
+
+  // 可选能力：Creem 服务端主动退款接口待实测确认；不支持时走人工退款申请并等待真实 refund.created
+  issueRefund?: (input: IssueRefundInput) =&gt; Promise&lt;{
+    providerRefundId: string;
+  }&gt;;
+}</pre>
+  <aside>
+    <strong>两条硬性安全规则：</strong>
+    <ol>
+      <li><strong>Creem 主动退款能力实测前走人工兜底</strong>：若 <code>!provider.supportsAutomatedRefund || !provider.issueRefund</code>，自助退款接口仅将订单标记为 <code>refund_requested</code> 并通知运营处理，等待真实 <code>refund.created</code> Webhook 到达后再撤销权益。</li>
+      <li><strong>生产环境严禁静默模拟成功</strong>：在 <code>NODE_ENV === 'production'</code> 或真实购买订单（<code>payment_provider !== 'demo'</code>）下，缺少密钥或 <code>provider_payment_id</code> 必须直接返回 <code>503 / 500</code> 失败，严禁返回模拟退款 ID 或标记已退款。</li>
+    </ol>
+  </aside>
+
+  <h3>3.3 支付一致性加固：乱序重放 + 退款单调不可回退（P1-3）</h3>
+  <ol>
+    <li><strong>未匹配事件重放机制（解决退款先于支付成功到达）</strong>：
+      <ul>
+        <li>Webhook 验签后以 <code>(provider, event_id)</code> 幂等写入 <code>payment_webhook_events</code>；未找到本地订单时记为 <code>status = 'unmatched_retry'</code>；</li>
+        <li>当 <code>checkout.completed</code> 关联上 <code>provider_payment_id</code> 后，立即在同一订单行锁内按时间序重放该交易对应的所有 <code>unmatched_retry</code> 事件；既有 2 分钟 <code>/api/cron/sweeper</code> 同步兜底扫描重试。</li>
+      </ul>
+    </li>
+    <li><strong>累计退款单调不可回退（彻底修复乱序部分/累计退款回退）</strong>：
+      <ul>
+        <li>新增 <code>payment_refunds</code> 表，按 <code>UNIQUE (provider, provider_refund_id)</code> 幂等记录每一笔单次退款金额；</li>
+        <li>在<strong>同一订单事务 / 行锁（<code>SELECT ... FOR UPDATE</code>）</strong>内统一计算累计退款额：
+          <pre>const refundedCents = Math.max(
+  order.refundedCents,            // 订单已确认的累计退款额（保证单调不减）
+  confirmedRefundSum,             // payment_refunds 表中该订单已确认退款之和
+  event.refundedCentsTotal ?? 0,  // 渠道累计退款字段（如 Stripe charge.amount_refunded）
+);</pre>
+        </li>
+        <li><strong>两条不可逆铁律</strong>：① 普通成功退款事件永不能降低已确认的 <code>order.refundedCents</code>；② 一旦达到 <code>refundedCents &gt;= order.amountCents</code>（<code>fully_refunded</code> + <code>revoked_refund</code>），任何迟到的 <code>checkout_completed</code>、旧部分退款事件或 <code>dispute_closed(won)</code> 均<strong>不得重新激活权益</strong>。</li>
+      </ul>
+    </li>
+  </ol>
+
+  <h3>3.4 支付表结构与完整迁移方案（P2-3）</h3>
+  <pre>-- 1. orders 表新增订单来源与泛化支付渠道列（允许 redeem 订单 payment_provider 为 NULL）
+ALTER TABLE orders
+  ADD COLUMN order_source         text NOT NULL DEFAULT 'purchase', -- 'purchase' | 'redeem'
+  ADD COLUMN payment_provider     text,                              -- 'creem' | 'stripe' | 'demo' | NULL
+  ADD COLUMN provider_checkout_id text,
+  ADD COLUMN provider_payment_id  text;
+
+-- 2. 历史数据完整回填（覆盖 stripe_session_id IS NULL 的失败下单历史行）
+UPDATE orders SET
+  payment_provider = CASE
+    WHEN stripe_session_id LIKE 'cs_demo_%' THEN 'demo'
+    WHEN stripe_session_id IS NOT NULL      THEN 'stripe'
+    ELSE 'stripe'   -- 历史迁移前失败/未完成创建会话的购买单均归为原默认渠道 stripe（本地测试库按环境回填 demo）
+  END,
+  provider_checkout_id = stripe_session_id,
+  provider_payment_id  = stripe_payment_intent_id
+WHERE order_source = 'purchase' AND payment_provider IS NULL;
+
+-- 3. 核验通过后添加 CHECK 约束与双部分唯一索引
+ALTER TABLE orders ADD CONSTRAINT orders_source_provider_chk CHECK (
+  (order_source = 'purchase' AND payment_provider IN ('creem', 'stripe', 'demo'))
+  OR
+  (order_source = 'redeem'   AND payment_provider IS NULL)
+);
+
+CREATE UNIQUE INDEX orders_provider_checkout_uq
+  ON orders (payment_provider, provider_checkout_id)
+  WHERE provider_checkout_id IS NOT NULL;
+
+CREATE UNIQUE INDEX orders_provider_payment_uq
+  ON orders (payment_provider, provider_payment_id)
+  WHERE provider_payment_id IS NOT NULL;
+
+-- 4. Webhook 去重表与单笔退款明细表
+payment_webhook_events (
+  provider            text NOT NULL,                  -- 'creem' | 'stripe' | 'demo'
+  event_id            text NOT NULL,
+  event_type          text NOT NULL,
+  provider_payment_id text,
+  order_id_hint       uuid,
+  status              text NOT NULL DEFAULT 'processed', -- 'processed' | 'unmatched_retry' | 'ignored'
+  payload             jsonb NOT NULL,
+  received_at         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, event_id)
+);
+
+payment_refunds (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id           uuid NOT NULL REFERENCES orders(id),
+  provider           text NOT NULL,
+  provider_refund_id text NOT NULL,
+  amount_cents       integer NOT NULL,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (provider, provider_refund_id)
+);</pre>
+  <p class="ref"><strong>Creem.io 配置要点</strong>：在 <code>products.ts</code> 增加 <code>CREEM_PRODUCT_ID_NATAL_BLUEPRINT</code> / <code>CREEM_PRODUCT_ID_TIMING_ALMANAC</code>；<code>POST /v1/checkouts</code> 传入 <code>product_id</code> 与 <code>metadata: { order_id, product_type }</code>；<code>POST /api/webhooks/creem</code> 读取原始 <code>req.text()</code> 校验 <code>creem-signature</code>（HMAC-SHA256 hex）；回跳 <code>signature</code> 仅用于前端 UX 提示，不作为权益放行依据。</p>
+</section>
+
+<section id="s4">
+  <h2><span>04</span>权益接口、一次性兑换码与独立账号注销</h2>
+
+  <h3>4.1 权益查询接口（首版不建独立权益表）</h3>
+  <p>通过 <code>lib/access/entitlements.ts</code> 暴露统一查询接口 <code>hasReportAccess(actor, chartId, productType)</code>：首版基于有效买断订单判定；未来若增加会员订阅，可在该函数内平滑扩展有效期查询；<strong>若未来引入按次消费的次数包，则另行补充 <code>consumeCredit(...)</code> 与 <code>releaseCredit(...)</code> 处理并发扣减、失败返还与幂等</strong>，首版不提前设计。</p>
+
+  <h3>4.2 一次性兑换码（Phase 4 按需上线）</h3>
+  <p>首版聚焦内测与人工补偿场景，收敛为<strong>一次性单码</strong>（1 个兑换码 → 1 个指定商品 → 1 次原子核销 → 1 笔 <code>order_source = 'redeem', payment_provider = NULL, amount_cents = 0</code> 订单）：</p>
+  <pre>redeem_codes (
+  code_hash           text PRIMARY KEY,               -- SHA-256(normalizedCode)
+  product_type        text NOT NULL,                  -- 'natal_blueprint' | 'timing_almanac'
+  expires_at          timestamptz,
+  revoked_at          timestamptz,
+  redeemed_by_user_id uuid REFERENCES users(id),
+  redeemed_order_id   uuid REFERENCES orders(id),
+  redeemed_at         timestamptz,
+  created_by          text NOT NULL,
+  created_at          timestamptz NOT NULL DEFAULT now()
+);</pre>
+  <p class="ref">同一事务中以 <code>UPDATE redeem_codes SET redeemed_at = now(), redeemed_by_user_id = $2, redeemed_order_id = $3 WHERE code_hash = $1 AND redeemed_at IS NULL AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at &gt; now()) RETURNING code_hash</code> 保证并发不超发；<code>order_source = 'redeem'</code> 订单严禁调用任何真实支付退款接口。未来若有多人活动码需求再扩展配额与单用户限额表。</p>
+
+  <h3>4.3 独立账号注销流程（覆盖 0 订单用户）</h3>
+  <aside>
+    <strong>修复两项既有缺陷：</strong>① 现有 <code>/api/privacy/delete</code> 仅在 <code>orderCount &gt; 0</code> 时发确认邮件，导致 0 订单注册用户无法注销；② <code>store-commercial.ts:1142</code> 使用 <code>ilike</code> 匹配邮箱（下划线 <code>_</code> 会被当作 SQL 通配符误匹配他人邮箱），必须全量改为规范化小写精确相等 <code>eq(sql`lower(${orders.email})`, normalizedEmail)</code>。
+  </aside>
+  <p>独立账号注销（<code>/api/account/delete</code>）在登录态二次确认或邮箱一次性链接确认后执行：① 吊销该用户全部 <code>auth_sessions</code> 并清理浏览器凭证；② 匿名化/解绑 <code>auth_identities</code> 与 <code>users</code>（置 <code>deleted_at</code> 释放原邮箱）；③ 软删并清空 <code>profiles</code>、<code>bazi_charts</code> PII、<code>iching_readings</code> 私人问题与解读；④ 吊销关联订单全部 <code>report_access_tokens</code> 并取消未完成任务；⑤ 保留去 PII 最小财务审计记录（金额、渠道、交易 ID、退款状态）。</p>
+</section>
+
+<section id="s5">
+  <h2><span>05</span>简化版 <code>/setting</code> 与核心 API 清单</h2>
+
+  <div class="grid">
+    <article>
+      <div class="tag">01 · Account</div>
+      <h3>账户与登录</h3>
+      <p>未登录态提供 Email OTP 登录；已登录态显示邮箱、昵称、退出登录（全凭证清理 + 轮换 <code>iching_vid</code>）；存在未归属浏览器排盘/起卦时，展示脱敏待保存列表及“清除本设备匿名记录”按钮。</p>
+    </article>
+    <article>
+      <div class="tag">02 · Profiles &amp; Library</div>
+      <h3>我的档案与记录</h3>
+      <p>管理本人主档案（不可删）与亲友档案；直达名下全部已购《本命典》/《岁时历》与历史易经起卦记录。</p>
+    </article>
+    <article>
+      <div class="tag">03 · Orders</div>
+      <h3>订单与退款（及 Phase 4 兑换码）</h3>
+      <p>展示订单状态、金额、支付渠道与时间；对 <code>failed_terminal</code> 订单提供自助退款或人工退款申请入口；Phase 4 按需展示一次性兑换码输入框。</p>
+    </article>
+    <article>
+      <div class="tag">04 · Preferences &amp; Danger Zone</div>
+      <h3>语言与账号注销</h3>
+      <p>中/英双语切换（复用 <code>LanguageToggle</code>）与支持 0 订单用户的完整账号注销入口。</p>
+    </article>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>API 路由</th>
+        <th>方法</th>
+        <th>核心职责</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>/api/auth/otp/request</code></td>
+        <td>POST</td>
+        <td>校验邮箱 + IP/邮箱限流 → 写入 <code>email_otp_challenges</code> → Resend 发码</td>
+      </tr>
+      <tr>
+        <td><code>/api/auth/otp/verify</code></td>
+        <td>POST</td>
+        <td>单语句原子消费 OTP → 创建/查找用户与会话 → 精确认领同邮箱未归属订单 → 返回脱敏待认领匿名摘要</td>
+      </tr>
+      <tr>
+        <td><code>/api/auth/claim</code></td>
+        <td>POST</td>
+        <td>用户显式勾选后，将当前 <code>iching_vid</code> 下 <code>user_id IS NULL</code> 的排盘/起卦归集至当前账号</td>
+      </tr>
+      <tr>
+        <td><code>/api/auth/logout</code></td>
+        <td>POST</td>
+        <td>吊销 <code>auth_sessions</code>、清除 <code>iching_sess/iching_order_sess/iching_rtok</code>、吊销浏览器报告令牌并轮换 <code>iching_vid</code></td>
+      </tr>
+      <tr>
+        <td><code>/api/me/overview</code></td>
+        <td>GET</td>
+        <td>经 <code>Actor</code> 返回账户、档案、订单与易经记录</td>
+      </tr>
+      <tr>
+        <td><code>/api/profiles</code> / <code>/[id]</code></td>
+        <td>GET / POST / PATCH / DELETE</td>
+        <td>经 <code>canManageProfile</code> 鉴权；拒绝删除主档案；绑定 <code>latest_chart_id</code> 时强制校验排盘归属本人</td>
+      </tr>
+      <tr>
+        <td><code>/api/account/delete</code></td>
+        <td>POST</td>
+        <td>独立账号注销流程（覆盖 0 订单账号，精确邮箱匹配）</td>
+      </tr>
+      <tr>
+        <td><code>/api/webhooks/[provider]</code></td>
+        <td>POST</td>
+        <td>统一回调入口（<code>creem</code> / <code>stripe</code>），验签、去重、行锁串行更新、单调累加退款与未匹配重放</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s6">
+  <h2><span>06</span>四阶段实施顺序与 19 项红线验收矩阵</h2>
+
+  <h3>6.1 四阶段实施顺序</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>阶段</th>
+        <th>实施范围</th>
+        <th>验收目标</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge b-pick">Phase 1</span><br>用户认证 + 统一权限</td>
+        <td>4 张认证表、<code>lib/auth/</code>、<code>lib/access/</code>，改造全部 API、Server Pages 与 <code>iching-store.ts</code> 接入 <code>Actor</code>，修复邮箱精确匹配与 Neon 事务策略。</td>
+        <td>匿名体验不变；跨设备登录可读写与继续起卦；登出清除全部浏览器凭证并轮换 <code>iching_vid</code>。</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-self">Phase 2</span><br>支付抽象 + Creem.io</td>
+        <td><code>lib/payments/</code>、<code>orders</code> 来源与渠道安全迁移、<code>payment_webhook_events</code>、<code>payment_refunds</code>、未匹配重放、退款单调累加、禁止生产静默退款。</td>
+        <td>Creem 实测支付、乱序/并发回调、部分退款累计、历史 Stripe 订单兼容退款全通过。</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-ref">Phase 3</span><br>个人中心 + 基础档案 + 注销</td>
+        <td><code>profiles</code> 基础表、<code>/setting</code> 4 区块、显式匿名资产保存与清除、覆盖 0 订单用户的独立账号注销。</td>
+        <td>亲友多档案可用、主档案不可删、改出生时间不覆盖老报告、0 订单可注销。</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-warn">Phase 4</span><br>一次性兑换码及后续商业化</td>
+        <td>按实际运营需求上线一次性 <code>redeem_codes</code>；后续视留存决定是否启用会员、次数包或附录中的归类投影。</td>
+        <td>并发核销不超发、零元订单满足 DB 约束且不调用支付渠道。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>6.2 必须通过的生产验收场景（AC-01 ~ AC-19）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>验收编号与场景</th>
+        <th>预期结果</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>AC-01</strong> · 共用设备切换账号</td><td>A 登录后退出，B 在同一浏览器登录 → B 完全看不到 A 的私人排盘、起卦与订单。</td></tr>
+      <tr><td><strong>AC-02</strong> · 跨设备登录访问</td><td>同一账号在电脑排盘/下单，换手机通过邮箱 OTP 登录 → 可正常查看本人排盘、起卦、已购报告并在 <code>failed_terminal</code> 时退款。</td></tr>
+      <tr><td><strong>AC-03</strong> · 越权修改他人档案</td><td>登录用户请求修改或删除其他人的 <code>profileId</code> → 服务端统一拒绝（403/404）。</td></tr>
+      <tr><td><strong>AC-04</strong> · 报告分享链接越权隔离</td><td>用户仅持有报告访问令牌 → 只能阅读对应报告，尝试修改档案、认领账号或发起退款一律拒绝。</td></tr>
+      <tr><td><strong>AC-05</strong> · OTP 并发消费</td><td>同一个 6 位验证码并发提交两次 → 数据库原子更新保证仅成功消费一次，第二次失败。</td></tr>
+      <tr><td><strong>AC-06</strong> · 退款先于支付成功到达</td><td><code>refund.created</code> 先于 <code>checkout.completed</code> 到达 → 写入 <code>unmatched_retry</code>，关联后自动重放，最终权益收敛为 <code>revoked_refund</code>。</td></tr>
+      <tr><td><strong>AC-07</strong> · 支付成功与全额退款并发</td><td>两个 Webhook 并发到达 → 订单行锁串行更新保证最终权益不会重新激活。</td></tr>
+      <tr><td><strong>AC-08</strong> · 两次部分退款合计全额</td><td>$19.99 订单先退 $10.00 再退 $9.99 → <code>payment_refunds</code> 精确累计达 $19.99，权益正确撤销。</td></tr>
+      <tr><td><strong>AC-09</strong> · 切换渠道兼容历史订单</td><td>默认渠道从 Stripe 切至 Creem 后，对历史 Stripe 订单发起退款 → 自动路由至 Stripe 适配器，不误调 Creem。</td></tr>
+      <tr><td><strong>AC-10</strong> · 生产环境缺支付密钥</td><td>生产环境缺失密钥或交易 ID 时发起退款 → 明确返回错误，严禁模拟成功或标记已退款。</td></tr>
+      <tr><td><strong>AC-11</strong> · 无订单账号注销</td><td>从未下过单但有档案与易经记录的注册用户申请注销 → 正常完成注销并清理全部 PII 与会话，且不误伤含 <code>_</code> 的相似邮箱。</td></tr>
+      <tr><td><strong>AC-12</strong> · 匿名访问其他匿名订单</td><td>匿名用户无报告凭证、无下单凭证，即使知道另一笔匿名订单 ID → <code>isOwner</code> 为 <code>false</code>，必须拒绝访问。</td></tr>
+      <tr><td><strong>AC-13</strong> · 登出后打开原报告地址</td><td>登录用户退出后在同一浏览器重新打开原报告 URL（无邮件链接） → <code>iching_rtok</code> 已清除且浏览器令牌已吊销，无法继续阅读。</td></tr>
+      <tr><td><strong>AC-14</strong> · 全额退款后收到旧部分退款</td><td>已全额退款（$19.99）的订单迟到一条 $10.00 的旧部分退款回调 → 累计退款金额不回退，权益不复活。</td></tr>
+      <tr><td><strong>AC-15</strong> · 登录下单提交异源邮箱</td><td>登录用户提交与账号不同的订单邮箱 → 服务端强制使用已验证账号邮箱或拒绝请求。</td></tr>
+      <tr><td><strong>AC-16</strong> · 历史无会话订单迁移</td><td>存在 <code>stripe_session_id IS NULL</code> 的历史下单失败行 → 迁移脚本可正确归类回填并通过 <code>CHECK</code> 约束，不阻塞迁移。</td></tr>
+      <tr><td><strong>AC-17</strong> · 换设备继续未完成起卦</td><td>同一账号在另一设备打开未完成起卦 → 可继续逐爻揭晓、触发 AI 解读与删除记录。</td></tr>
+      <tr><td><strong>AC-18</strong> · 兑换码创建零元订单</td><td>核销一次性兑换码 → 创建 <code>order_source='redeem', payment_provider=NULL</code> 订单，满足 DB 约束，绝不调用支付渠道或真实退款接口。</td></tr>
+      <tr><td><strong>AC-19</strong> · 档案绑定他人排盘 ID</td><td>登录用户尝试将他人的 <code>chartId</code> 绑定到自己的 <code>profile</code> → 服务端校验排盘归属失败并拒绝，不泄露他人排盘。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s7">
+  <h2><span>附录</span>演进预留：八字归类投影与轻社交（v2+ 按需开启）</h2>
+  <p>以下能力<strong>首版不建列、不建表</strong>，仅作为后续演进规范保留，待出现明确运营归类（如“查询全部甲木日主用户”）或轻社交需求时独立分期实施：</p>
+  <ul>
+    <li><strong><code>profiles</code> 派生投影扩展</strong>：作为 <code>latest_chart_id</code> 的只读投影，按需追加 <code>pillar_count</code>、<code>day_master_stem</code>、<code>day_master_element</code>、<code>day_branch</code>、<code>year_branch</code>（立春年支）、<code>cultural_zodiac</code>（春节生肖）、<code>dominant_element</code>、<code>element_scores</code> 及 <code>show_zodiac_publicly</code>（默认 <code>false</code> 防暴露年龄）。</li>
+    <li><strong>公开名片隐私红线</strong>：未来上线 <code>users.handle / bio / profile_visibility</code> 时，公开接口<strong>严禁同时暴露完整年/月/日三柱干支</strong>（防 60 年内唯一反推公历生日），仅暴露日主原型、主导五行与用户主动开启的标签。</li>
+    <li><strong>轻社交阶梯</strong>：单次易经公开卡（<code>iching_readings.visibility</code>）→ 双人五行/日支合盘邀请（<code>compatibility_invites</code>）→ 个人五行主页与关注（<code>user_follows</code>）。</li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  易经与五行（@iching/web）· 账号权限、个人档案与多渠道支付技术方案 v2.1（开发基线）· 2026-12-18 · 存放路径：<code>docs/html/solutions/working/iching-account-profile-payment-solution.html</code>
+</footer>
+</body>
+</html>

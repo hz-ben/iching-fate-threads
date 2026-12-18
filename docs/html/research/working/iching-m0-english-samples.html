@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>I Ching &amp; Five Elements · M0 English Reader Validation Samples ($19.99 Prototype)</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px;font-variant-numeric:tabular-nums}
+body{margin:0;background:#f6f4ee;color:#213933;font:16px/1.75 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:#156357;text-underline-offset:4px}
+a:hover{color:#a43d27}
+header{background:#103d36;color:#fffaf0}
+header>div,main,footer,nav{width:min(1080px,90%);margin:auto}
+header>div{padding:42px 0;position:relative}
+header p{max-width:760px;color:#e0ede6}
+header small{color:#e7cb9c;letter-spacing:.09em}
+h1,h2,h3,h4{font-family:Georgia,"Times New Roman",serif;line-height:1.3;margin:12px 0}
+h1{font-size:clamp(28px,4vw,44px)}
+h2{font-size:26px}
+h3{font-size:20px;margin-top:22px}
+p{margin:8px 0}
+small,.tag,button,.badge{font:650 12px/1.6 system-ui;letter-spacing:.08em}
+.gua{position:absolute;right:3%;top:12%;color:#dcc18e;font:140px/1.2 serif;opacity:.85}
+nav{display:flex;flex-wrap:wrap;gap:10px 18px;padding:18px 0;align-items:center;font-size:14px}
+button{margin-left:auto;background:transparent;border:1px solid #9db5a9;color:#13554b;padding:6px 12px;border-radius:4px;cursor:pointer}
+section{padding:28px 0;border-top:1px solid #c8d2c9}
+h2 span{color:#aa572f;font:italic 23px Georgia;margin-right:12px}
+.banner{background:#e4ede5;border-left:4px solid #156357;padding:15px 20px;margin:16px 0;color:#143e35}
+.notice{border-left:4px solid #b86035;background:#f5e9d8;padding:14px 18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.pillars{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.pillars.three{grid-template-columns:repeat(3,1fr)}
+.pcard{background:#fffefa;border:1px solid #dbe0d7;border-radius:8px;padding:12px 14px;text-align:center}
+.pcard small{display:block;color:#536962;text-transform:uppercase}
+.pcard b{display:block;font-size:22px;color:#103d36;margin:4px 0}
+.pcard span{display:block;font-size:13px;color:#49675d}
+.pcard.omitted{background:#f0efe8;border-style:dashed;color:#6c7b75}
+article,.box{background:#fffefa;border:1px solid #dbe0d7;border-radius:8px;padding:18px 22px;margin:14px 0}
+article h3,.box h3{margin-top:4px}
+.sharecard{background:#123f37;color:#fffaf0;border-radius:10px;padding:20px 24px;margin:16px 0;border:1px solid #23594f}
+.sharecard small{color:#e7cb9c;text-transform:uppercase}
+.sharecard h4{color:#fffaf0;font-size:21px;margin:8px 0}
+.sharecard p{color:#dcebe3;font-size:14.5px}
+.tag{color:#196358;text-transform:uppercase}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;margin-right:6px}
+.b-full{background:#d7ece2;color:#104d40}
+.b-three{background:#efe5cf;color:#7a4d12}
+.bars{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+.el{background:#f4f0e5;border-radius:6px;padding:10px;text-align:center;font-size:13.5px}
+.el b{display:block;font-size:20px;color:#156357}
+table{width:100%;border-collapse:collapse;background:#fffefa;font-size:14px;margin:14px 0}
+td,th{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #dce3db}
+th{background:#1b5147;color:#fff;font-weight:600}
+code{font:12.6px ui-monospace,SFMono-Regular,Menlo,monospace;background:#e7efe7;color:#23483f;padding:2px 5px;border-radius:3px}
+strong{color:#934625}
+ul,ol{padding-left:22px}
+li{margin:6px 0}
+.ref{font-size:13.5px;color:#49675d}
+footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49675d}
+@media(max-width:780px){
+  .grid,.pillars,.pillars.three,.bars{grid-template-columns:1fr}
+  .gua{display:none}
+  button{margin:0}
+}
+@page{size:A4;margin:14mm}
+@media print{
+  body{font-size:11.5px;background:#fff}
+  nav,.gua{display:none}
+  main,header>div,footer{width:100%}
+  header{background:#fff;color:#153e35}
+  header small,header p{color:#15574a}
+  article,.box,.sharecard,.notice,.banner,.pcard{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  .sharecard{background:#f4f6f4;color:#153e35;border:1px solid #153e35}
+  .sharecard h4,.sharecard p,.sharecard small{color:#153e35}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <small>M0 READER PROTOTYPE　/　CULTURAL SELF-REFLECTION　·　2026.12.17</small>
+    <h1>Five Elements &amp; BaZi<br>English Reader Validation Pack</h1>
+    <p>Three complete prototypes generated strictly from deterministic calculations (<code>scripts/m0/build-evidence.ts</code> · ruleset <code>bazi-v1.0.0-tst-zi23</code>). Built to test English comprehension, perceived personalization, and willingness to pay <strong>$19.99</strong>—with zero fortune-telling claims or unverified chart inferences.</p>
+    <div class="gua" aria-hidden="true">䷑</div>
+  </div>
+</header>
+
+<nav>
+  <a href="#intro">Overview &amp; Guardrails</a>
+  <a href="#s1">Sample 1: Maya (4-Pillar, NY)</a>
+  <a href="#s2">Sample 2: Oliver (3-Pillar Range, London)</a>
+  <a href="#s3">Sample 3: Claire (Pre-LiChun, Sydney)</a>
+  <a href="#feedback">Reader Feedback Checklist</a>
+  <button onclick="window.print()">Print / Save PDF</button>
+</nav>
+
+<main>
+<section id="intro">
+  <h2><span>00</span>How to Read These Samples</h2>
+  <div class="banner">
+    <b>What this product is:</b> A traditional Chinese cultural lens for self-reflection—similar in spirit to reflecting through personality archetypes, except grounded in classical <i>BaZi</i> (Four Pillars of Destiny) imagery.<br>
+    <b>What it is NOT:</b> It does not predict the future, guarantee career or financial outcomes, or give medical/investment advice. Every single trait below traces back to a verifiable symbol in the person's calculated chart.
+  </div>
+  <p class="ref"><b>Consistency Rule across all 3 samples:</b> The Free Five Elements Profile, the Privacy-Safe Share Card, and the Paid $19.99 Full Report Excerpts are derived from the exact same deterministic snapshot (<code>tyme4ts@1.5.6</code> + <code>astronomy-engine@2.1.19</code>). All work/life scenarios are explicitly marked as <i>hypothetical</i> because no personal background was provided.</p>
+</section>
+
+<!-- ==================== SAMPLE 1: MAYA ==================== -->
+<section id="s1">
+  <h2><span>01</span>Sample 1 · Maya (New York, Exact Time — Full 4-Pillar Report)</h2>
+  <p><span class="badge b-full">FULL_REPORT_ELIGIBLE</span> <b>Birth Input:</b> May 14, 1992, 09:30 AM local clock · New York, US (<code>America/New_York</code>, UTC-4 EDT, -74.006°W) → True Solar Time: <code>1992-05-14 08:37:40</code>.</p>
+
+  <div class="pillars">
+    <div class="pcard"><small>Year Pillar (LiChun)</small><b>壬申</b><span>Ren (Yang Water)<br>Shen (Monkey · Metal)</span></div>
+    <div class="pcard"><small>Month Pillar (Season)</small><b>乙巳</b><span>Yi (Yin Wood)<br>Si (Snake · Fire)</span></div>
+    <div class="pcard"><small>Day Pillar (Self)</small><b>庚寅</b><span><b>Geng (Yang Metal)</b><br>Yin (Tiger · Wood)</span></div>
+    <div class="pcard"><small>Hour Pillar</small><b>庚辰</b><span>Geng (Yang Metal)<br>Chen (Dragon · Earth)</span></div>
+  </div>
+
+  <div class="bars">
+    <div class="el">Metal<b>3</b>Visible (of 8)</div>
+    <div class="el">Wood<b>2</b>Visible (of 8)</div>
+    <div class="el">Fire<b>1</b>Visible (of 8)</div>
+    <div class="el">Earth<b>1</b>Visible (of 8)</div>
+    <div class="el">Water<b>1</b>Visible (of 8)</div>
+  </div>
+  <p class="ref"><b>Lunar New Year Zodiac:</b> Monkey (matches the LiChun Year Branch <i>Shen</i>). Note: Hidden stems inside the four Earthly Branches (e.g., Bing Fire &amp; Wu Earth inside Si/Yin/Chen) are tracked separately and never mixed into the 8-character surface count above.</p>
+
+  <div class="grid">
+    <article>
+      <div class="tag">Free Profile · Core Imagery &amp; Everyday Pattern</div>
+      <h3>Geng Metal — Unforged Steel Shaped by Purpose</h3>
+      <p><b>Your Day Master (Self):</b> In classical Chinese Five Elements imagery, <b>Geng Metal</b> (<i>Yang Metal</i>) is raw steel or a sculptor's chisel. It represents clarity, directness, and a natural instinct to cut away noise until something works cleanly.</p>
+      <p><b>One Core Strength (from Geng + Companion 庚辰):</b> You tend to bring structure when things feel vague. With a second Geng Metal appearing in your Hour Pillar, you often trust your own standards and stay steady when a project needs an unambiguous owner.</p>
+      <p><b>One Everyday Tension (Metal meets Early-Summer Fire 巳):</b> Born in the <i>Si</i> (Snake, Fire) month of early summer, your direct Metal side sits beside active Fire and Wood themes. You may value fairness and clear boundaries, yet feel drained when people expect diplomacy before facts.</p>
+    </article>
+
+    <div class="sharecard">
+      <small>Privacy-Safe Share Card (Zero Birth Date / City Shown)</small>
+      <h4>Yang Metal · Year of the Monkey</h4>
+      <p>“Like unshaped steel meeting early-summer warmth: direct, decisive, and happiest when building something that actually holds together.”</p>
+      <p><small>Visible Elements: Metal 3 · Wood 2 · Fire 1 · Earth 1 · Water 1</small></p>
+    </div>
+  </div>
+
+  <article>
+    <div class="tag">Paid Report Sample Excerpts ($19.99 One-Time)</div>
+    <h3>What You Unlock in the Full 7-Chapter Report</h3>
+    <p><b>Full Table of Contents:</b> 1. Core Nature &amp; Five Elements · 2. Strengths &amp; Blind Spots · 3. Career &amp; Work Style · 4. Money &amp; Resource Habits · 5. Relationships &amp; Communication · 6. Life Rhythm &amp; Seasonal Themes · 7. Grounded Reflection &amp; Method Appendix.</p>
+
+    <h4>Excerpt from Ch1 · Core Nature &amp; Visible vs. Hidden Layers</h4>
+    <p>On the surface (the 8 visible characters), Metal appears three times and Wood twice, while Water, Fire, and Earth appear once each. In plain terms, your chart's visible signature leans toward <b>clarity, boundaries, and tangible output (Metal + Wood)</b> rather than diffuse abstraction. Below the surface—inside the hidden stems of your branches—Fire (<i>Seven Killings</i>, sense of urgency and pressure) and Earth (<i>Indirect Resource</i>, unconventional problem-solving) quietly reinforce your decisions. That means even when you appear calm and matter-of-fact on the outside, you often carry high internal standards behind the scenes.</p>
+
+    <h4>Excerpt from Ch3 · Career &amp; Work Style (Hypothetical Scenario)</h4>
+    <p>In traditional relational mapping (<i>Ten Gods</i>), your Month Stem carries <b>Direct Wealth (Yi Wood)</b> over an early-summer <b>Si (Fire)</b> branch, while your Year Stem holds <b>Eating God (Ren Water)</b>—a pattern associated with translating ideas into steady, practical craftsmanship.</p>
+    <p><i>Hypothetical scenario (since you didn't share a current career question):</i> Imagine you are considering moving from a well-defined specialist role into a newly created cross-team lead position. Your chart imagery favors roles where deliverables and ownership lines are clear rather than purely political. Before saying yes, a grounded question to ask in the interview would be: <i>“After my first six months, what single outcome will I own end-to-end without needing committee approval?”</i></p>
+
+    <h4>Ch7 · Method &amp; Calculation Transparency Appendix</h4>
+    <p class="ref"><b>How this chart was calculated:</b> Civil input <code>1992-05-14 09:30</code> (<code>America/New_York</code>, UTC-4) converted to UTC <code>1992-05-14T13:30:00Z</code>. Year and Month pillars were checked against solar-term instants; Day and Hour pillars used True Solar Time <code>08:37:40</code> (longitude -74.006° + Equation of Time +3.693m) with the <code>23:00</code> day-boundary rule. No speculative 10-year luck cycles or predictive forecasts are included.</p>
+  </article>
+</section>
+
+<!-- ==================== SAMPLE 2: OLIVER ==================== -->
+<section id="s2">
+  <h2><span>02</span>Sample 2 · Oliver (London, Afternoon Range — 3-Pillar Report)</h2>
+  <p><span class="badge b-three">THREE_PILLAR_REPORT_ELIGIBLE</span> <b>Birth Input:</b> November 15, 1988, <b>Afternoon (12:00–18:00 local time)</b> · London, UK (<code>Europe/London</code>, UTC+0 GMT, -0.1276°W).</p>
+
+  <div class="notice">
+    <b>Pre-Purchase Transparency Notice (Why 3 Pillars Only):</b> Because you only know an afternoon window (12:00–18:00), four different Hour Pillars are possible during those six hours. Across the entire window, however, your <b>Year, Month, and Day Pillars remain 100% identical</b>. We never guess noon to fabricate a fourth pillar—so the Hour Pillar and any chapters relying on late-life or private-hour symbolism are omitted from this report.
+  </div>
+
+  <div class="pillars three">
+    <div class="pcard"><small>Year Pillar (LiChun)</small><b>戊辰</b><span>Wu (Yang Earth)<br>Chen (Dragon · Earth)</span></div>
+    <div class="pcard"><small>Month Pillar (Season)</small><b>癸亥</b><span>Gui (Yin Water)<br>Hai (Pig · Water)</span></div>
+    <div class="pcard"><small>Day Pillar (Self)</small><b>甲戌</b><span><b>Jia (Yang Wood)</b><br>Xu (Dog · Earth)</span></div>
+  </div>
+  <div class="pillars" style="margin-top:0">
+    <div class="pcard omitted" style="grid-column:1/-1"><small>Hour Pillar Omitted (4 Afternoon Possibilities)</small><b>? ?</b><span>Excluded so every insight stays strictly verifiable</span></div>
+  </div>
+
+  <div class="bars">
+    <div class="el">Earth<b>3</b>Visible (of 6)</div>
+    <div class="el">Water<b>2</b>Visible (of 6)</div>
+    <div class="el">Wood<b>1</b>Visible (of 6)</div>
+    <div class="el">Fire<b>0</b>Visible (of 6)</div>
+    <div class="el">Metal<b>0</b>Visible (of 6)</div>
+  </div>
+  <p class="ref"><b>Lunar New Year Zodiac:</b> Dragon. Visible counts total <b>6 characters</b> (3 Pillars × 2), not 8. Zero visible Fire/Metal does not mean you “lack” anything; for instance, Xin Metal and Ding Fire are present inside the hidden stems of your Day Branch <i>Xu</i>.</p>
+
+  <article>
+    <div class="tag">Free Profile + Paid Sample Excerpts (3-Pillar Mode · $19.99)</div>
+    <h3>Jia Wood — A Steady Tree Rooted in Deep Winter Water</h3>
+    <p><b>Free Profile · Core Imagery:</b> <b>Jia Wood</b> (<i>Yang Wood</i>) is an upright tree—patient, directional, and reluctant to bend purely for short-term trends. Born in the early-winter <i>Hai</i> (Water) month with <b>Gui Water (Direct Resource)</b> right beside you in the Month Stem, you naturally absorb context, research thoroughly, and look for sturdy ground (<i>Wu Earth</i> / <i>Xu Earth</i>) before making a move.</p>
+    <p><b>Everyday Tension (Wood meeting 3 Earth &amp; 2 Water characters):</b> Your visible 6-character chart pairs supportive learning energy (Water) with heavy practical weight (Earth). You may feel pulled between wanting to keep studying a problem until it feels airtight and feeling responsible for holding practical commitments together for others.</p>
+
+    <h4>Paid Excerpt · Ch2 Strengths &amp; Blind Spots (Verified from 3 Pillars Only)</h4>
+    <p>Across your three known pillars, <b>Indirect Wealth (Wu Earth in Year &amp; Xu Earth in Day Branch)</b> and <b>Direct Resource (Gui Water in Month)</b> form the clearest visible dialogue: one side values tangible, real-world results; the other values depth, reflection, and preparation.</p>
+    <p><b>Blind spot to watch:</b> When your preparation instinct collides with tangible stakes, procrastination can disguise itself as “doing just one more round of research.” A practical check-in is asking: <i>“Am I gathering information because a real decision depends on it, or because shipping feels exposed?”</i></p>
+
+    <h4>Paid Excerpt · Ch6 Life Rhythm &amp; Seasonal Themes (Scope-Safe)</h4>
+    <p>Because your birth hour is unknown, this chapter focuses on your seasonal temperament—<b>Early Winter (Hai Month)</b>—rather than speculative decade cycles. Early winter in classical nature imagery is a season of storage and quiet root-work: momentum is built indoors, through study and consolidation, long before visible spring expansion.</p>
+
+    <p class="ref"><b>Transparency Appendix:</b> Evaluated across the full local civil window <code>1988-11-15T12:00:00Z</code> to <code>18:00:00Z</code> (London GMT, longitude -0.1276°). Year, Month, and Day pillars were identical at every second in the window. Four Hour Pillar candidates were intentionally omitted.</p>
+  </article>
+</section>
+
+<!-- ==================== SAMPLE 3: CLAIRE ==================== -->
+<section id="s3">
+  <h2><span>03</span>Sample 3 · Claire (Sydney, Pre-LiChun / Pre-Lunar-New-Year — Full 4-Pillar)</h2>
+  <p><span class="badge b-full">FULL_REPORT_ELIGIBLE</span> <b>Birth Input:</b> January 20, 1996, 21:40 PM local clock · Sydney, Australia (<code>Australia/Sydney</code>, UTC+11 AEDT, 151.2093°E) → True Solar Time: <code>1996-01-20 20:33:58</code>.</p>
+
+  <div class="banner">
+    <b>Why someone born in January 1996 is a Pig (not a Rat):</b> Many casual horoscopes label anyone born in 1996 a “Rat.” In reality, both the Lunar New Year (Feb 19, 1996) and the solar <i>LiChun</i> spring boundary (Feb 4, 1996) occurred weeks later—so Jan 20 belongs cleanly to the <b>1995 Yi-Hai (Wood Pig)</b> year in both systems.
+  </div>
+
+  <div class="pillars">
+    <div class="pcard"><small>Year Pillar (LiChun)</small><b>乙亥</b><span>Yi (Yin Wood)<br>Hai (Pig · Water)</span></div>
+    <div class="pcard"><small>Month Pillar (Season)</small><b>己丑</b><span>Ji (Yin Earth)<br>Chou (Ox · Earth)</span></div>
+    <div class="pcard"><small>Day Pillar (Self)</small><b>丙辰</b><span><b>Bing (Yang Fire)</b><br>Chen (Dragon · Earth)</span></div>
+    <div class="pcard"><small>Hour Pillar</small><b>戊戌</b><span>Wu (Yang Earth)<br>Xu (Dog · Earth)</span></div>
+  </div>
+
+  <div class="bars">
+    <div class="el">Earth<b>5</b>Visible (of 8)</div>
+    <div class="el">Wood<b>1</b>Visible (of 8)</div>
+    <div class="el">Fire<b>1</b>Visible (of 8)</div>
+    <div class="el">Water<b>1</b>Visible (of 8)</div>
+    <div class="el">Metal<b>0</b>Visible (of 8)</div>
+  </div>
+  <p class="ref"><b>Visible vs. Hidden Note:</b> While Earth appears 5 times on the surface and Metal 0 times, <b>Xin Metal (Direct Wealth)</b> sits inside both your Month Branch (<i>Chou</i>) and Hour Branch (<i>Xu</i>). Five Earth characters are treated strictly as a visible structural theme (stewardship, expressiveness, and grounding)—never labeled “too weak” or “missing luck.”</p>
+
+  <article>
+    <div class="tag">Free Profile + Paid Sample Excerpts ($19.99)</div>
+    <h3>Bing Fire — Midday Warmth Illuminating Open Ground</h3>
+    <p><b>Free Profile · Core Imagery:</b> <b>Bing Fire</b> (<i>Yang Fire</i>) is the open sun: warm, expressive, and naturally inclined to make ideas visible to the room. Sitting in late-winter <i>Chou</i> (Ox, Earth) with <b>Ji Earth (Hurting Officer)</b> in the Month Stem and <b>Wu Earth (Eating God)</b> in the Hour Stem, your expressive warmth naturally turns outward into teaching, explaining, or building tangible frameworks.</p>
+    <p><b>Everyday Tension (5 Visible Earth Characters):</b> Earth represents output and expression for a Fire Day Master—like sunlight warming vast soil. You may enjoy being the person who clarifies things for everyone else, yet feel quietly exhausted when you pour energy into explaining or organizing without saving time for your own recharge (<i>Yi Wood / Direct Resource</i> in your Year Stem).</p>
+
+    <h4>Paid Excerpt · Ch4 Money &amp; Resource Habits + Ch5 Relationships (Hypothetical Scenario)</h4>
+    <p>On the surface, Metal (the Wealth element for Bing Fire) is absent, appearing instead inside the hidden stems of <i>Chou</i> and <i>Xu</i>. In reflective terms, money and resources often stay in the background of your attention: you tend to care more about whether your work feels expressive and meaningful (Earth output) than chasing short-term financial optics, which makes building simple, automatic saving systems especially helpful.</p>
+    <p><i>Hypothetical relationship scenario:</i> Because your Day Branch (Spouse/Partnership Palace) is <b>Chen (Dragon · Earth)</b>—which echoes your expressive output theme—you may show care by solving problems or offering perspective. A helpful reflection prompt for close partnerships is: <i>“When someone I care about vents to me, do I listen first, or immediately try to organize a fix?”</i></p>
+
+    <p class="ref"><b>Transparency Appendix:</b> Local Sydney summer time (UTC+11 AEDT) converted to UTC <code>1996-01-20T10:40:00Z</code>. True Solar Time at 151.2093°E (EoT −10.855m) was <code>20:33:58</code> (Xu Hour). Both Lunar New Year Zodiac and LiChun Year Branch are Pig (Hai).</p>
+  </article>
+</section>
+
+<!-- ==================== FEEDBACK CHECKLIST ==================== -->
+<section id="feedback">
+  <h2><span>04</span>M0 English Reader Feedback Checklist</h2>
+  <p>Before moving to full-scale paid report generation in M3, ask 2–3 English-speaking test readers (mix of familiar and unfamiliar with Chinese culture) to read Samples 1–3 and answer:</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Validation Question</th>
+        <th>What We Are Listening For</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. Plain-language Comprehension</td>
+        <td>“In your own words, how would you describe Maya's, Oliver's, or Claire's core personality pattern?” (Can they explain it without repeating Chinese terms?)</td>
+      </tr>
+      <tr>
+        <td>2. Three-Pillar Trust &amp; Transparency</td>
+        <td>“In Sample 2 (Oliver), did the explanation for omitting the Hour Pillar feel honest and clear, or did it make the report feel incomplete for $19.99?”</td>
+      </tr>
+      <tr>
+        <td>3. Cultural Bridge &amp; Zodiac Clarity</td>
+        <td>“In Sample 3 (Claire), did the explanation of why a January 1996 birth belongs to the Pig year make immediate sense?”</td>
+      </tr>
+      <tr>
+        <td>4. Willingness to Pay ($19.99)</td>
+        <td>“Which excerpt made you most curious to unlock the full 7-chapter version—and what would you expect inside it to feel $19.99 was well spent?”</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+</main>
+
+<footer>
+  I Ching &amp; Five Elements　/　M0 English Reader Samples　·　2026.12.17　·　<a href="iching-m0-validation-report.html">M0 Quantitative Validation Report (中文)</a>
+</footer>
+</body>
+</html>

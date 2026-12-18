@@ -1,0 +1,80 @@
+import { NextResponse } from 'next/server';
+import { resolveActorFromRequest } from '@/lib/access/actor';
+import { canRefundOrder, isOwner } from '@/lib/access/ownership';
+import { verifyOrderSessionCookie } from '@/lib/order-auth';
+import { executeOrderRefund } from '@/lib/payments/refund';
+import {
+  getOrderById,
+  getReportJobByOrderId,
+  manualRerunReportJob,
+} from '@/lib/store-commercial';
+
+export const runtime = 'nodejs';
+
+export async function POST(
+  req: Request,
+  context: { params: Promise<{ orderId: string }> },
+) {
+  const { orderId } = await context.params;
+  const actor = await resolveActorFromRequest(req);
+  const order = await getOrderById(orderId);
+  if (!order || order.deletedAt) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
+
+  const opsSecret = process.env.OPS_ADMIN_SECRET?.trim();
+  const isOps = Boolean(opsSecret && req.headers.get('x-ops-secret') === opsSecret);
+  const isSelfBuyer = verifyOrderSessionCookie(req, order.orderSessionHash);
+  const isAccountOwner = isOwner(actor, order.userId);
+
+  if (!isOps && !isSelfBuyer && !isAccountOwner) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+  }
+
+  const body = (await req.json().catch(() => ({}))) as { action?: 'refund' | 'rerun' };
+  const action = body.action ?? 'refund';
+
+  if (action === 'rerun') {
+    if (!isOps) return NextResponse.json({ error: 'Ops secret required for manual rerun' }, { status: 403 });
+    const rerun = await manualRerunReportJob(order.id);
+    if (!rerun.ok) return NextResponse.json({ error: rerun.reason }, { status: 409 });
+    return NextResponse.json({ ok: true, jobStatus: rerun.job.status });
+  }
+
+  // Refund path: buyer may self-refund when terminal failure occurs; ops may refund anytime
+  const job = await getReportJobByOrderId(order.id);
+  if (!canRefundOrder(actor, order, job, isSelfBuyer, isOps)) {
+    return NextResponse.json(
+      { error: 'Self-service refund is enabled when generation permanently fails.' },
+      { status: 409 },
+    );
+  }
+  if (order.paymentStatus === 'fully_refunded' || order.entitlementStatus === 'revoked_refund') {
+    return NextResponse.json({ ok: true, idempotent: true, entitlementStatus: order.entitlementStatus });
+  }
+
+  const refundResult = await executeOrderRefund(order);
+  if (!refundResult.ok) {
+    return NextResponse.json({ error: refundResult.error }, { status: refundResult.status });
+  }
+
+  if (refundResult.mode === 'manual_requested') {
+    return NextResponse.json(
+      {
+        ok: true,
+        mode: 'manual_requested',
+        paymentStatus: refundResult.paymentStatus,
+        entitlementStatus: refundResult.entitlementStatus,
+      },
+      { status: 202 },
+    );
+  }
+
+  return NextResponse.json({
+    ok: true,
+    mode: 'automated',
+    refundId: refundResult.refundId,
+    paymentStatus: refundResult.paymentStatus,
+    entitlementStatus: refundResult.entitlementStatus,
+  });
+}
