@@ -1,0 +1,17 @@
+.git
+.github
+.githooks
+.DS_Store
+node_modules
+**/node_modules
+apps/web/.next
+**/*.tsbuildinfo
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+docs
+scripts/m0
+**/*.test.ts
+**/*.test.tsx
