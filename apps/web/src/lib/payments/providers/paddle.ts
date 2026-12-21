@@ -59,11 +59,22 @@ function verifyPaddleSignature(rawBody: string, headerValue: string, secret: str
 
   const tsNum = Number(tsStr);
   if (!Number.isInteger(tsNum) || tsNum <= 0 || signatures.length === 0) {
+    console.warn('[paddle-webhook] Malformed Paddle-Signature header', {
+      hasHeader: Boolean(headerValue),
+      tsStr,
+      sigCount: signatures.length,
+    });
     return false;
   }
 
   const nowSeconds = Math.floor(Date.now() / 1000);
-  if (Math.abs(nowSeconds - tsNum) > PADDLE_SIGNATURE_TOLERANCE_SECONDS) {
+  const tsDiff = Math.abs(nowSeconds - tsNum);
+  if (tsDiff > PADDLE_SIGNATURE_TOLERANCE_SECONDS) {
+    console.warn('[paddle-webhook] Signature timestamp outside tolerance', {
+      tsNum,
+      nowSeconds,
+      tsDiff,
+    });
     return false;
   }
 
@@ -73,11 +84,23 @@ function verifyPaddleSignature(rawBody: string, headerValue: string, secret: str
     .toLowerCase();
   const expectedBuf = Buffer.from(expectedHex, 'utf8');
 
-  return signatures.some((sig) => {
+  const matched = signatures.some((sig) => {
     const actualBuf = Buffer.from(sig, 'utf8');
     if (actualBuf.length !== expectedBuf.length) return false;
     return timingSafeEqual(actualBuf, expectedBuf);
   });
+  if (!matched) {
+    console.warn('[paddle-webhook] Signature digest mismatch', {
+      tsNum,
+      nowSeconds,
+      rawBodyLen: rawBody.length,
+      secretLen: secret.length,
+      secretTail4: secret.slice(-4),
+      expectedPrefix: expectedHex.slice(0, 8),
+      receivedPrefix: signatures[0]?.slice(0, 8) ?? '',
+    });
+  }
+  return matched;
 }
 
 function pickString(val: unknown): string | undefined {
