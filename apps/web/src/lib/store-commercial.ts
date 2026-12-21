@@ -555,27 +555,103 @@ export async function markOrderRefundRequested(orderId: string): Promise<StoredO
       .where(
         and(
           eq(orders.id, orderId),
-          inArray(orders.paymentStatus, ['paid', 'partially_refunded']),
+          inArray(orders.paymentStatus, ['paid', 'partially_refunded', 'disputed_won']),
           eq(orders.entitlementStatus, 'active'),
           isNull(orders.deletedAt),
         ),
       )
       .returning();
     if (rows[0]) return mapOrderRow(rows[0]);
-    return await getOrderById(orderId);
+    const existing = await getOrderById(orderId);
+    return existing && !existing.deletedAt ? existing : null;
   }
 
   return withOrderLock(orderId, async () => {
     const order = await getOrderById(orderId);
     if (!order || order.deletedAt) return null;
     if (
-      (order.paymentStatus === 'paid' || order.paymentStatus === 'partially_refunded') &&
+      (order.paymentStatus === 'paid' ||
+        order.paymentStatus === 'partially_refunded' ||
+        order.paymentStatus === 'disputed_won') &&
       order.entitlementStatus === 'active'
     ) {
       order.paymentStatus = 'refund_requested';
       order.updatedAt = now;
     }
     return order;
+  });
+}
+
+export async function tryAcquireRefundAttempt(
+  orderId: string,
+): Promise<
+  | { acquired: true; prevPaymentStatus: 'paid' | 'partially_refunded' | 'disputed_won'; order: StoredOrder }
+  | { acquired: false; order: StoredOrder | null }
+> {
+  const now = new Date();
+  const db = getDb();
+  if (db) {
+    return await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`);
+      const current = await getOrderById(orderId, tx as unknown as ReturnType<typeof getDb>);
+      if (
+        !current ||
+        current.deletedAt ||
+        current.entitlementStatus !== 'active' ||
+        (current.paymentStatus !== 'paid' &&
+          current.paymentStatus !== 'partially_refunded' &&
+          current.paymentStatus !== 'disputed_won')
+      ) {
+        return { acquired: false, order: current && !current.deletedAt ? current : null };
+      }
+      const prevPaymentStatus = current.paymentStatus;
+      const [updated] = await tx
+        .update(orders)
+        .set({ paymentStatus: 'refund_requested', updatedAt: now })
+        .where(eq(orders.id, orderId))
+        .returning();
+      return { acquired: true, prevPaymentStatus, order: mapOrderRow(updated) };
+    });
+  }
+
+  return withOrderLock(orderId, async () => {
+    const current = await getOrderById(orderId);
+    if (
+      !current ||
+      current.deletedAt ||
+      current.entitlementStatus !== 'active' ||
+      (current.paymentStatus !== 'paid' &&
+        current.paymentStatus !== 'partially_refunded' &&
+        current.paymentStatus !== 'disputed_won')
+    ) {
+      return { acquired: false, order: current && !current.deletedAt ? current : null };
+    }
+    const prevPaymentStatus = current.paymentStatus;
+    current.paymentStatus = 'refund_requested';
+    current.updatedAt = now;
+    return { acquired: true, prevPaymentStatus, order: { ...current } };
+  });
+}
+
+export async function revertRefundAttempt(
+  orderId: string,
+  prevPaymentStatus: 'paid' | 'partially_refunded' | 'disputed_won',
+): Promise<void> {
+  const now = new Date();
+  const db = getDb();
+  if (db) {
+    await db
+      .update(orders)
+      .set({ paymentStatus: prevPaymentStatus, updatedAt: now })
+      .where(and(eq(orders.id, orderId), eq(orders.paymentStatus, 'refund_requested'), isNull(orders.deletedAt)));
+    return;
+  }
+  await withOrderLock(orderId, async () => {
+    const order = await getOrderById(orderId);
+    if (order && !order.deletedAt && order.paymentStatus === 'refund_requested') {
+      order.paymentStatus = prevPaymentStatus;
+      order.updatedAt = now;
+    }
   });
 }
 
@@ -910,9 +986,87 @@ export async function applyPaymentLifecycleEvent(
       }
 
       if (ev.providerCheckoutId && !freshOrder.providerCheckoutId) {
+        if (db) {
+          const conflict = await db
+            .select({ id: orders.id })
+            .from(orders)
+            .where(
+              and(
+                eq(orders.paymentProvider, ev.provider),
+                eq(orders.providerCheckoutId, ev.providerCheckoutId),
+              ),
+            )
+            .limit(1);
+          if (conflict[0] && conflict[0].id !== freshOrder.id) {
+            await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+            return {
+              outcome: 'needs_review',
+              order: freshOrder,
+              shouldReplayUnmatched: false,
+              pendingAnalytics: [],
+              needsReviewReason: `Conflicting providerCheckoutId ${ev.providerCheckoutId} already bound to order ${conflict[0].id}`,
+            };
+          }
+        } else {
+          for (const other of cmem().orders.values()) {
+            if (
+              other.id !== freshOrder.id &&
+              other.paymentProvider === ev.provider &&
+              other.providerCheckoutId === ev.providerCheckoutId
+            ) {
+              await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+              return {
+                outcome: 'needs_review',
+                order: freshOrder,
+                shouldReplayUnmatched: false,
+                pendingAnalytics: [],
+                needsReviewReason: `Conflicting providerCheckoutId ${ev.providerCheckoutId} already bound to order ${other.id}`,
+              };
+            }
+          }
+        }
         freshOrder.providerCheckoutId = ev.providerCheckoutId;
       }
       if (ev.providerPaymentId && !freshOrder.providerPaymentId) {
+        if (db) {
+          const conflict = await db
+            .select({ id: orders.id })
+            .from(orders)
+            .where(
+              and(
+                eq(orders.paymentProvider, ev.provider),
+                eq(orders.providerPaymentId, ev.providerPaymentId),
+              ),
+            )
+            .limit(1);
+          if (conflict[0] && conflict[0].id !== freshOrder.id) {
+            await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+            return {
+              outcome: 'needs_review',
+              order: freshOrder,
+              shouldReplayUnmatched: false,
+              pendingAnalytics: [],
+              needsReviewReason: `Conflicting providerPaymentId ${ev.providerPaymentId} already bound to order ${conflict[0].id}`,
+            };
+          }
+        } else {
+          for (const other of cmem().orders.values()) {
+            if (
+              other.id !== freshOrder.id &&
+              other.paymentProvider === ev.provider &&
+              other.providerPaymentId === ev.providerPaymentId
+            ) {
+              await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+              return {
+                outcome: 'needs_review',
+                order: freshOrder,
+                shouldReplayUnmatched: false,
+                pendingAnalytics: [],
+                needsReviewReason: `Conflicting providerPaymentId ${ev.providerPaymentId} already bound to order ${other.id}`,
+              };
+            }
+          }
+        }
         freshOrder.providerPaymentId = ev.providerPaymentId;
       }
       if (ev.provider === 'stripe' || ev.provider === 'demo') {
@@ -935,7 +1089,9 @@ export async function applyPaymentLifecycleEvent(
         }
 
         const amountMismatch =
-          ev.amountTotalCents !== undefined && ev.amountTotalCents !== freshOrder.amountCents;
+          ev.acceptedAmountCents && ev.acceptedAmountCents.length > 0
+            ? !ev.acceptedAmountCents.includes(freshOrder.amountCents)
+            : ev.amountTotalCents !== undefined && ev.amountTotalCents !== freshOrder.amountCents;
         const currencyMismatch =
           ev.currency !== undefined && ev.currency.toLowerCase() !== freshOrder.currency.toLowerCase();
 
@@ -989,7 +1145,11 @@ export async function applyPaymentLifecycleEvent(
           });
         }
       } else if (ev.kind === 'refund_updated') {
-        if (ev.refundedCentsTotal === undefined && ev.refundDeltaCents === undefined) {
+        if (
+          (ev.refundedCentsTotal === undefined && ev.refundDeltaCents === undefined) ||
+          (ev.refundDeltaCents !== undefined && ev.refundDeltaCents < 0) ||
+          (ev.refundedCentsTotal !== undefined && ev.refundedCentsTotal < 0)
+        ) {
           await saveOrderRow(freshOrder, txDb);
           await upsertWebhookEventStatus(ev, 'needs_review', txDb);
           return {
@@ -997,14 +1157,24 @@ export async function applyPaymentLifecycleEvent(
             order: freshOrder,
             shouldReplayUnmatched: false,
             pendingAnalytics,
-            needsReviewReason: `Refund webhook ${ev.eventId} omitted both refundedCentsTotal and refundDeltaCents`,
+            needsReviewReason: `Refund webhook ${ev.eventId} had invalid or missing refund amounts`,
           };
+        }
+        // Normalize full MoR tax-inclusive refunds where subtotal < order.amountCents <= gross total
+        let effectiveDeltaCents = ev.refundDeltaCents;
+        if (
+          effectiveDeltaCents !== undefined &&
+          ev.refundAltDeltaCents !== undefined &&
+          effectiveDeltaCents < freshOrder.amountCents &&
+          ev.refundAltDeltaCents >= freshOrder.amountCents
+        ) {
+          effectiveDeltaCents = freshOrder.amountCents;
         }
         const confirmedRefundSum = await recordAndSumConfirmedRefunds(
           freshOrder.id,
           ev.provider,
           ev.providerRefundId,
-          ev.refundDeltaCents,
+          effectiveDeltaCents,
           txDb,
         );
         // Monotonic cumulative refund calculation (AC-08 & AC-14): never roll back
@@ -1043,6 +1213,11 @@ export async function applyPaymentLifecycleEvent(
           }
           await saveOrderRow(freshOrder, txDb);
         }
+      } else if (ev.kind === 'refund_rejected') {
+        if (freshOrder.paymentStatus === 'refund_requested') {
+          freshOrder.paymentStatus = freshOrder.refundedCents > 0 ? 'partially_refunded' : 'paid';
+        }
+        await saveOrderRow(freshOrder, txDb);
       } else if (ev.kind === 'dispute_opened') {
         if (
           freshOrder.paymentStatus !== 'fully_refunded' &&
@@ -1117,7 +1292,7 @@ export async function applyPaymentLifecycleEvent(
 
   if (result.outcome === 'needs_review') {
     console.error('[payments] needs_review:', result.needsReviewReason);
-    const opsEmail = process.env.OPS_NOTIFY_EMAIL?.trim() || process.env.RESEND_FROM_EMAIL?.trim() || 'ops@example.com';
+    const opsEmail = process.env.OPS_NOTIFY_EMAIL?.trim() || process.env.RESEND_FROM_EMAIL?.trim() || 'support@ichingnames.com';
     const { sendTransactionalEmail } = await import('./email');
     await sendTransactionalEmail({
       to: opsEmail,

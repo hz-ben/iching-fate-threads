@@ -1,5 +1,6 @@
 import { creemPaymentProvider } from './providers/creem';
 import { demoPaymentProvider } from './providers/demo';
+import { paddlePaymentProvider } from './providers/paddle';
 import { stripePaymentProvider } from './providers/stripe';
 import type { PaymentProvider, PaymentProviderName } from './types';
 
@@ -8,10 +9,11 @@ export function getAppBaseUrl(): string {
 }
 
 export function isPaymentProviderName(val: string): val is PaymentProviderName {
-  return val === 'creem' || val === 'stripe' || val === 'demo';
+  return val === 'paddle' || val === 'creem' || val === 'stripe' || val === 'demo';
 }
 
 export function getPaymentProvider(name: PaymentProviderName): PaymentProvider {
+  if (name === 'paddle') return paddlePaymentProvider;
   if (name === 'creem') return creemPaymentProvider;
   if (name === 'stripe') return stripePaymentProvider;
   if (name === 'demo') return demoPaymentProvider;
@@ -31,7 +33,10 @@ export function getDefaultPaymentProvider(): PaymentProvider {
   }
 
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('PAYMENT_PROVIDER must be explicitly set to creem or stripe in production.');
+    throw new Error('PAYMENT_PROVIDER must be explicitly set to paddle, creem, or stripe in production.');
+  }
+  if (process.env.PADDLE_API_KEY?.trim()) {
+    return paddlePaymentProvider;
   }
   if (process.env.CREEM_API_KEY?.trim()) {
     return creemPaymentProvider;

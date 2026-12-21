@@ -534,6 +534,22 @@ export function ChartResultView({
                         ? '单次买断 · 解锁后立即在线阅读，支持邮箱找回'
                         : 'One-time purchase · Instant web access & email recovery'}
                     </span>
+                    <div className="text-[10px] text-center text-[#667c75] leading-relaxed border-t border-[#e5eae4] pt-2">
+                      {locale === 'zh'
+                        ? '自动化数字自省软件（非算命预测）· 含 14 天退款保障 · '
+                        : 'Automated self-reflection software (not fortune-telling) · 14-day refund policy · '}
+                      <Link href="/terms" className="underline hover:text-[#103d36]">
+                        {dict.footer.termsLink}
+                      </Link>
+                      {' · '}
+                      <Link href="/refund" className="underline hover:text-[#103d36]">
+                        {dict.footer.refundLink}
+                      </Link>
+                      {' · '}
+                      <Link href="/privacy" className="underline hover:text-[#103d36]">
+                        {dict.footer.privacyPolicyLink}
+                      </Link>
+                    </div>
                   </div>
                 </div>
               );

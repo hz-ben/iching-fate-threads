@@ -41,6 +41,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
   // Account delete confirmation
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [refundBusyOrderId, setRefundBusyOrderId] = useState<string | null>(null);
 
   const refreshOverview = useCallback(async () => {
     const res = await fetch('/api/me/overview', { cache: 'no-store' });
@@ -255,8 +256,10 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
   }
 
   async function handleSelfRefund(orderId: string) {
+    if (refundBusyOrderId) return;
     setError(null);
     setNotice(null);
+    setRefundBusyOrderId(orderId);
     try {
       const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/refund`, {
         method: 'POST',
@@ -280,6 +283,8 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
       );
     } catch {
       setError(isZh ? '网络异常，退款请求失败。' : 'Network error while requesting refund.');
+    } finally {
+      setRefundBusyOrderId(null);
     }
   }
 
@@ -419,8 +424,8 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 <div className="text-xs text-[#435b54] space-y-1">
                   <div className="font-semibold text-[#103d36]">
                     {isZh
-                      ? `本设备暂存 ${data.pendingAnonymous.chartCount} 份匿名排盘、${data.pendingAnonymous.readingCount} 条起卦记录`
-                      : `This device has ${data.pendingAnonymous.chartCount} anonymous chart(s) and ${data.pendingAnonymous.readingCount} reading(s)`}
+                      ? `本设备暂存 ${data.pendingAnonymous.chartCount} 份匿名排盘、${data.pendingAnonymous.readingCount} 条自省记录`
+                      : `This device has ${data.pendingAnonymous.chartCount} anonymous chart(s) and ${data.pendingAnonymous.readingCount} session(s)`}
                   </div>
                   <div>
                     {isZh
@@ -463,8 +468,8 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                   <div className="text-xs text-[#614518] space-y-1">
                     <div className="font-semibold">
                       {isZh
-                        ? `检测到本设备有 ${data.pendingAnonymous.chartCount} 份未保存排盘、${data.pendingAnonymous.readingCount} 条起卦记录`
-                        : `Found ${data.pendingAnonymous.chartCount} unsaved chart(s) and ${data.pendingAnonymous.readingCount} reading(s) on this device`}
+                        ? `检测到本设备有 ${data.pendingAnonymous.chartCount} 份未保存排盘、${data.pendingAnonymous.readingCount} 条自省记录`
+                        : `Found ${data.pendingAnonymous.chartCount} unsaved chart(s) and ${data.pendingAnonymous.readingCount} session(s) on this device`}
                     </div>
                     <div>
                       {isZh
@@ -527,7 +532,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                         className="rounded border-[#c6d1c8]"
                       />
                       <span className="font-mono text-[11px]">
-                        {isZh ? '起卦' : 'Reading'} #{r.id.slice(0, 8)}
+                        {isZh ? '易经' : 'Session'} #{r.id.slice(0, 8)}
                       </span>
                       <span className="text-[11px] text-[#7c6233]">
                         · {r.status} · {new Date(r.createdAt).toLocaleDateString()}
@@ -701,7 +706,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
             </div>
             <div className="space-y-2">
               <h3 className="text-sm font-bold text-[#103d36]">
-                {isZh ? '易经起卦记录' : 'I Ching Readings'} ({data.readings.length})
+                {isZh ? '易经自省记录' : 'I Ching Sessions'} ({data.readings.length})
               </h3>
               <ul className="space-y-1.5 text-xs">
                 {data.readings.slice(0, 5).map((r) => (
@@ -759,10 +764,17 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                       {o.canSelfRefund && (
                         <button
                           type="button"
+                          disabled={refundBusyOrderId === o.id}
                           onClick={() => handleSelfRefund(o.id)}
-                          className="rounded-lg border border-[#b86035] px-3 py-1.5 font-semibold text-[#8e2f1b] hover:bg-[#f9ece4]"
+                          className="rounded-lg border border-[#b86035] px-3 py-1.5 font-semibold text-[#8e2f1b] hover:bg-[#f9ece4] disabled:opacity-50"
                         >
-                          {isZh ? '申请退款' : 'Request Refund'}
+                          {refundBusyOrderId === o.id
+                            ? isZh
+                              ? '提交中...'
+                              : 'Submitting...'
+                            : isZh
+                              ? '申请退款'
+                              : 'Request Refund'}
                         </button>
                       )}
                     </div>

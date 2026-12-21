@@ -52,6 +52,29 @@ export async function POST(
   if (order.paymentStatus === 'fully_refunded' || order.entitlementStatus === 'revoked_refund') {
     return NextResponse.json({ ok: true, idempotent: true, entitlementStatus: order.entitlementStatus });
   }
+  if (order.paymentStatus === 'refund_requested') {
+    return NextResponse.json(
+      {
+        ok: true,
+        idempotent: true,
+        mode: 'manual_requested',
+        paymentStatus: order.paymentStatus,
+        entitlementStatus: order.entitlementStatus,
+      },
+      { status: 202 },
+    );
+  }
+  if (
+    order.orderSource !== 'redeem' &&
+    (order.paymentStatus === 'unpaid' ||
+      order.paymentStatus === 'disputed_open' ||
+      order.paymentStatus === 'disputed_lost')
+  ) {
+    return NextResponse.json(
+      { error: `Order cannot be refunded while in status ${order.paymentStatus}.` },
+      { status: 409 },
+    );
+  }
 
   const refundResult = await executeOrderRefund(order);
   if (!refundResult.ok) {

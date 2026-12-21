@@ -137,6 +137,7 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
         canSelfRefund:
           isOrderEntitled(o) &&
           o.orderSource === 'purchase' &&
+          o.paymentStatus !== 'refund_requested' &&
           canRefundOrder(actor, o, job, false, false),
         createdAt: o.createdAt.toISOString(),
       };

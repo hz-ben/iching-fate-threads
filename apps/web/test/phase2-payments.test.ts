@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as postProfileRoute } from '../src/app/api/bazi/profile/route';
 import { POST as postCheckoutRoute } from '../src/app/api/checkout/route';
 import { GET as getCronSweeperRoute } from '../src/app/api/cron/sweeper/route';
+import { GET as getOrderStatusRoute } from '../src/app/api/orders/[orderId]/status/route';
 import { POST as postRefundRoute } from '../src/app/api/orders/[orderId]/refund/route';
 import { POST as postProviderWebhookRoute } from '../src/app/api/webhooks/[provider]/route';
 import { __resetAuthMemoryForTests } from '../src/lib/auth/session';
 import { __getEmailLogsForTests, __resetEmailLogsForTests } from '../src/lib/email';
 import { __resetRateLimiterForTests } from '../src/lib/guardrails';
+import { buildMeOverview } from '../src/lib/me-overview';
 import { computeCreemWebhookSignature } from '../src/lib/payments/providers/creem';
+import { computePaddleWebhookSignature } from '../src/lib/payments/providers/paddle';
 import { executeOrderRefund } from '../src/lib/payments/refund';
 import { __resetMemoryStoreForTests } from '../src/lib/store';
 import {
@@ -74,6 +77,23 @@ function signedCreemWebhookRequest(payload: Record<string, unknown>, secret = 'w
   });
 }
 
+function signedPaddleWebhookRequest(
+  payload: Record<string, unknown>,
+  secret = 'pdl_ntfset_test_secret_123',
+  timestampSeconds?: number,
+) {
+  const rawBody = JSON.stringify(payload);
+  const sig = computePaddleWebhookSignature(rawBody, secret, timestampSeconds);
+  return new Request('http://localhost/api/webhooks/paddle', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'paddle-signature': sig,
+    },
+    body: rawBody,
+  });
+}
+
 describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
   const savedEnv = { ...process.env };
 
@@ -84,6 +104,12 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
     __resetRateLimiterForTests();
     __resetAuthMemoryForTests();
     delete process.env.PAYMENT_PROVIDER;
+    delete process.env.PADDLE_API_KEY;
+    delete process.env.PADDLE_WEBHOOK_SECRET;
+    delete process.env.PADDLE_ENV;
+    delete process.env.PADDLE_CLIENT_TOKEN;
+    delete process.env.PADDLE_PRICE_ID_NATAL_BLUEPRINT;
+    delete process.env.PADDLE_PRICE_ID_TIMING_ALMANAC;
     delete process.env.CREEM_API_KEY;
     delete process.env.CREEM_WEBHOOK_SECRET;
     delete process.env.CREEM_ENV;
@@ -714,5 +740,608 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
     expect(lostWebhook.status).toBe(200);
     expect((await getOrderById(order.id))?.entitlementStatus).toBe('revoked_refund');
     expect((await getOrderById(order.id))?.paymentStatus).toBe('disputed_lost');
+  });
+
+  it('Paddle Billing checkout, Paddle-Signature verification, MoR tax totals, adjustments & refund lifecycle', async () => {
+    process.env.PAYMENT_PROVIDER = 'paddle';
+    process.env.PADDLE_API_KEY = 'pdl_sdbx_apikey_test_123';
+    process.env.PADDLE_WEBHOOK_SECRET = 'pdl_ntfset_test_secret_123';
+    process.env.PADDLE_PRICE_ID_NATAL_BLUEPRINT = 'pri_paddle_natal_1999';
+    process.env.OPS_ADMIN_SECRET = 'ops_secret_paddle';
+
+    let capturedUrl = '';
+    let capturedBody: Record<string, unknown> = {};
+    const checkoutFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async (url, init) => {
+      capturedUrl = String(url);
+      capturedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      return new Response(
+        JSON.stringify({
+          data: {
+            id: 'txn_paddle_001',
+            checkout: {
+              url: `https://app.ichingnames.com/checkout?order_id=${(capturedBody.custom_data as Record<string, string>)?.order_id}&_ptxn=txn_paddle_001`,
+            },
+          },
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const { visitorCookie, chartId } = await createSampleChart('48.0.0.1');
+    const chkRes = await postCheckoutRoute(
+      new Request('http://localhost/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: visitorCookie },
+        body: JSON.stringify({ chartId, email: 'paddle-buyer@example.com' }),
+      }),
+    );
+    expect(chkRes.status).toBe(200);
+    const chk = await chkRes.json();
+    expect(chk.mode).toBe('paddle');
+    expect(chk.checkoutUrl).toContain('/checkout?order_id=');
+    expect(chk.checkoutUrl).toContain('_ptxn=txn_paddle_001');
+    expect(capturedUrl).toBe('https://sandbox-api.paddle.com/transactions');
+    expect((capturedBody.items as Array<{ price_id: string }>)[0]?.price_id).toBe('pri_paddle_natal_1999');
+    checkoutFetchSpy.mockRestore();
+
+    const storedOrder = await getOrderById(chk.orderId);
+    expect(storedOrder?.paymentProvider).toBe('paddle');
+    expect(storedOrder?.providerCheckoutId).toBe('txn_paddle_001');
+
+    // Invalid signature -> 400
+    const badSig = await postProviderWebhookRoute(
+      new Request('http://localhost/api/webhooks/paddle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'paddle-signature': 'ts=1700000000;h1=deadbeef' },
+        body: JSON.stringify({ event_id: 'evt_bad', event_type: 'transaction.completed', data: {} }),
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(badSig.status).toBe(400);
+
+    // Expired timestamp (>300s) -> 400
+    const staleTs = Math.floor(Date.now() / 1000) - 600;
+    const staleSig = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        { event_id: 'evt_stale', event_type: 'transaction.completed', data: { id: 'txn_paddle_001' } },
+        'pdl_ntfset_test_secret_123',
+        staleTs,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(staleSig.status).toBe(400);
+
+    // Mismatched price (e.g. $12.99 subtotal + tax instead of $19.99) -> needs_review, entitlement stays inactive
+    const mismatchWh = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest({
+        event_id: 'evt_paddle_mismatch',
+        event_type: 'transaction.completed',
+        data: {
+          id: 'txn_paddle_001',
+          status: 'completed',
+          currency_code: 'USD',
+          custom_data: { order_id: chk.orderId },
+          details: {
+            totals: { subtotal: '1299', tax: '200', total: '1499', currency_code: 'USD' },
+          },
+        },
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(mismatchWh.status).toBe(200);
+    const mismatchBody = await mismatchWh.json();
+    expect(mismatchBody.outcome).toBe('needs_review');
+    expect((await getOrderById(chk.orderId))?.entitlementStatus).toBe('inactive');
+
+    // Valid transaction.completed with MoR VAT added (subtotal=1999, tax=380, total=2379) -> processed & active
+    const paidWh = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest({
+        event_id: 'evt_paddle_paid_1',
+        event_type: 'transaction.completed',
+        data: {
+          id: 'txn_paddle_001',
+          status: 'completed',
+          currency_code: 'USD',
+          custom_data: { order_id: chk.orderId },
+          details: {
+            totals: { subtotal: '1999', tax: '380', total: '2379', currency_code: 'USD' },
+          },
+        },
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(paidWh.status).toBe(200);
+    const paidBody = await paidWh.json();
+    expect(paidBody.outcome).toBe('processed');
+
+    const afterPaid = await getOrderById(chk.orderId);
+    expect(afterPaid?.paymentStatus).toBe('paid');
+    expect(afterPaid?.entitlementStatus).toBe('active');
+    expect(afterPaid?.providerPaymentId).toBe('txn_paddle_001');
+
+    // Chargeback created -> suspended_dispute; chargeback_reverse approved -> restored active
+    const cbOpen = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest({
+        event_id: 'evt_paddle_cb_open',
+        event_type: 'adjustment.created',
+        data: {
+          id: 'adj_cb_1',
+          transaction_id: 'txn_paddle_001',
+          action: 'chargeback',
+          status: 'approved',
+        },
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(cbOpen.status).toBe(200);
+    expect((await getOrderById(chk.orderId))?.entitlementStatus).toBe('suspended_dispute');
+
+    const cbReverse = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest({
+        event_id: 'evt_paddle_cb_rev',
+        event_type: 'adjustment.updated',
+        data: {
+          id: 'adj_cb_rev_1',
+          transaction_id: 'txn_paddle_001',
+          action: 'chargeback_reverse',
+          status: 'approved',
+        },
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(cbReverse.status).toBe(200);
+    expect((await getOrderById(chk.orderId))?.entitlementStatus).toBe('active');
+    expect((await getOrderById(chk.orderId))?.paymentStatus).toBe('disputed_won');
+
+    // Unapproved refund (pending_approval) does not revoke prematurely
+    const pendingAdj = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest({
+        event_id: 'evt_paddle_ref_pending',
+        event_type: 'adjustment.created',
+        data: {
+          id: 'adj_ref_1',
+          transaction_id: 'txn_paddle_001',
+          action: 'refund',
+          type: 'full',
+          status: 'pending_approval',
+          totals: { subtotal: '1999', tax: '380', total: '2379', currency_code: 'USD' },
+        },
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(pendingAdj.status).toBe(200);
+    expect((await pendingAdj.json()).outcome).toBe('ignored_event_type');
+    expect((await getOrderById(chk.orderId))?.entitlementStatus).toBe('active');
+
+    // Ops initiates refund via API -> Paddle returns pending_approval -> 202 refund_requested & idempotent on retry
+    const adjFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url) === 'https://sandbox-api.paddle.com/adjustments') {
+        return new Response(
+          JSON.stringify({ data: { id: 'adj_ref_api_1', status: 'pending_approval' } }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected fetch to ${String(url)}`);
+    });
+    try {
+      // Concurrent double-click calls only fire 1 external POST /adjustments
+      const [refundApiRes1, refundApiRes2] = await Promise.all([
+        postRefundRoute(
+          new Request(`http://localhost/api/orders/${chk.orderId}/refund`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-ops-secret': 'ops_secret_paddle' },
+            body: JSON.stringify({ action: 'refund' }),
+          }),
+          { params: Promise.resolve({ orderId: chk.orderId }) },
+        ),
+        postRefundRoute(
+          new Request(`http://localhost/api/orders/${chk.orderId}/refund`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-ops-secret': 'ops_secret_paddle' },
+            body: JSON.stringify({ action: 'refund' }),
+          }),
+          { params: Promise.resolve({ orderId: chk.orderId }) },
+        ),
+      ]);
+      expect(refundApiRes1.status).toBe(202);
+      expect(refundApiRes2.status).toBe(202);
+      const body1 = await refundApiRes1.json();
+      const body2 = await refundApiRes2.json();
+      expect(body1.mode).toBe('manual_requested');
+      expect(body2.mode).toBe('manual_requested');
+      expect((await getOrderById(chk.orderId))?.paymentStatus).toBe('refund_requested');
+      expect((await getOrderById(chk.orderId))?.entitlementStatus).toBe('active');
+      expect(adjFetchSpy).toHaveBeenCalledTimes(1);
+      expect(__getEmailLogsForTests().some((m) => m.kind === 'ops_refund_requested')).toBe(true);
+
+      // Third repeat refund API call while refund_requested returns idempotent 202
+      const refundApiRes3 = await postRefundRoute(
+        new Request(`http://localhost/api/orders/${chk.orderId}/refund`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-ops-secret': 'ops_secret_paddle' },
+          body: JSON.stringify({ action: 'refund' }),
+        }),
+        { params: Promise.resolve({ orderId: chk.orderId }) },
+      );
+      expect(refundApiRes3.status).toBe(202);
+      const body3 = await refundApiRes3.json();
+      expect(body3.idempotent).toBe(true);
+      expect(adjFetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      adjFetchSpy.mockRestore();
+    }
+
+    // Status route reports canSelfRefund: false while paymentStatus === 'refund_requested'
+    const statusWhilePending = await getOrderStatusRoute(
+      new Request(`http://localhost/api/orders/${chk.orderId}/status`, {
+        headers: { cookie: extractCookiePair(chkRes, 'iching_order_sess') },
+      }),
+      { params: Promise.resolve({ orderId: chk.orderId }) },
+    );
+    expect(statusWhilePending.status).toBe(200);
+    expect((await statusWhilePending.json()).canSelfRefund).toBe(false);
+
+    // Rejected adjustment restores paymentStatus so order is not trapped in refund_requested
+    const rejectedAdj = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest({
+        event_id: 'evt_paddle_ref_rejected',
+        event_type: 'adjustment.updated',
+        data: {
+          id: 'adj_ref_api_1',
+          transaction_id: 'txn_paddle_001',
+          action: 'refund',
+          type: 'full',
+          status: 'rejected',
+        },
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(rejectedAdj.status).toBe(200);
+    expect((await getOrderById(chk.orderId))?.paymentStatus).toBe('paid');
+
+    // Approved adjustment.updated finalizes refund and revokes entitlement
+    const approvedAdj = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest({
+        event_id: 'evt_paddle_ref_approved',
+        event_type: 'adjustment.updated',
+        data: {
+          id: 'adj_ref_api_1',
+          transaction_id: 'txn_paddle_001',
+          action: 'refund',
+          type: 'full',
+          status: 'approved',
+          totals: { subtotal: '1999', tax: '380', total: '2379', currency_code: 'USD' },
+        },
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(approvedAdj.status).toBe(200);
+    const afterRefund = await getOrderById(chk.orderId);
+    expect(afterRefund?.paymentStatus).toBe('fully_refunded');
+    expect(afterRefund?.refundedCents).toBe(1999);
+    expect(afterRefund?.entitlementStatus).toBe('revoked_refund');
+  });
+
+  it('Paddle edge paths: tax-inclusive totals, checkout.url fallback, out-of-order replay, chargeback_warning, partial & immediate approved refunds, negative & conflict safety', async () => {
+    process.env.PAYMENT_PROVIDER = 'paddle';
+    process.env.PADDLE_API_KEY = 'pdl_sdbx_apikey_test_456';
+    process.env.PADDLE_WEBHOOK_SECRET = 'pdl_ntfset_test_secret_456';
+    process.env.PADDLE_PRICE_ID_TIMING_ALMANAC = 'pri_paddle_almanac_1299';
+    process.env.OPS_ADMIN_SECRET = 'ops_secret_paddle_edge';
+
+    // 1. createCheckout fallback when data.checkout is null + timing_almanac price ID
+    const fbFetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url) === 'https://sandbox-api.paddle.com/transactions') {
+        return new Response(
+          JSON.stringify({ data: { id: 'txn_fallback_001', checkout: null } }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected fetch to ${String(url)}`);
+    });
+    const { visitorCookie, chartId, freeProfileId } = await createSampleChart('49.0.0.1');
+    let fallbackOrderId = '';
+    try {
+      const chkRes = await postCheckoutRoute(
+        new Request('http://localhost/api/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', cookie: visitorCookie },
+          body: JSON.stringify({
+            chartId,
+            email: 'paddle-almanac@example.com',
+            productType: 'timing_almanac',
+          }),
+        }),
+      );
+      expect(chkRes.status).toBe(200);
+      const chkBody = await chkRes.json();
+      fallbackOrderId = chkBody.orderId;
+      expect(chkBody.checkoutUrl).toContain(`/checkout?order_id=${encodeURIComponent(fallbackOrderId)}&_ptxn=txn_fallback_001`);
+    } finally {
+      fbFetch.mockRestore();
+    }
+
+    // 2. Signature boundaries: future ts (+600) -> 400, -301s -> 400, -299s & multi-h1 -> 200
+    const secret = 'pdl_ntfset_test_secret_456';
+    const nowSec = Math.floor(Date.now() / 1000);
+    const futureRes = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        { event_id: 'evt_fut', event_type: 'transaction.completed', data: { id: 'txn_fallback_001' } },
+        secret,
+        nowSec + 600,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(futureRes.status).toBe(400);
+
+    const exactExpiredRes = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        { event_id: 'evt_exp_301', event_type: 'transaction.completed', data: { id: 'txn_fallback_001' } },
+        secret,
+        nowSec - 301,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(exactExpiredRes.status).toBe(400);
+
+    const validBoundaryRaw = JSON.stringify({
+      event_id: 'evt_tax_inc_paid',
+      event_type: 'transaction.completed',
+      data: {
+        id: 'txn_fallback_001',
+        status: 'completed',
+        currency_code: 'USD',
+        custom_data: { order_id: fallbackOrderId },
+        details: {
+          // Tax-inclusive pricing: subtotal (1091) < order.amountCents (1299) === total (1299)
+          totals: { subtotal: '1091', tax: '208', total: '1299', currency_code: 'USD' },
+        },
+      },
+    });
+    const validBoundarySig = computePaddleWebhookSignature(validBoundaryRaw, secret, nowSec - 299);
+    const h1Only = validBoundarySig.split(';')[1];
+    const multiSigHeader = `ts=${nowSec - 299};h1=0000000000000000000000000000000000000000000000000000000000000000;${h1Only}`;
+    const taxIncRes = await postProviderWebhookRoute(
+      new Request('http://localhost/api/webhooks/paddle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'paddle-signature': multiSigHeader },
+        body: validBoundaryRaw,
+      }),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(taxIncRes.status).toBe(200);
+    expect((await taxIncRes.json()).outcome).toBe('processed');
+    expect((await getOrderById(fallbackOrderId))?.entitlementStatus).toBe('active');
+
+    // 3. Conflicting orderIdHint pointing to another order while txn_fallback_001 belongs to fallbackOrderId -> needs_review
+    const otherOrder = await createOrder({
+      chartId,
+      freeProfileId,
+      email: 'other-paddle@example.com',
+      orderSessionToken: 'os_other_pdl',
+      paymentProvider: 'paddle',
+      amountCents: 1299,
+    });
+    const conflictRes = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        {
+          event_id: 'evt_conflict_txn',
+          event_type: 'transaction.completed',
+          data: {
+            id: 'txn_fallback_001',
+            status: 'completed',
+            currency_code: 'USD',
+            custom_data: { order_id: otherOrder.id },
+            details: { totals: { subtotal: '1299', total: '1299', currency_code: 'USD' } },
+          },
+        },
+        secret,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(conflictRes.status).toBe(200);
+    expect((await conflictRes.json()).outcome).toBe('needs_review');
+
+    // 4. chargeback_warning suspends dispute (not permanent refund), chargeback_warning_reverse restores active
+    const warnOpen = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        {
+          event_id: 'evt_cb_warn_open',
+          event_type: 'adjustment.created',
+          data: {
+            id: 'adj_warn_1',
+            transaction_id: 'txn_fallback_001',
+            action: 'chargeback_warning',
+            status: 'approved',
+          },
+        },
+        secret,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(warnOpen.status).toBe(200);
+    expect((await getOrderById(fallbackOrderId))?.entitlementStatus).toBe('suspended_dispute');
+
+    const warnRev = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        {
+          event_id: 'evt_cb_warn_rev',
+          event_type: 'adjustment.updated',
+          data: {
+            id: 'adj_warn_rev_1',
+            transaction_id: 'txn_fallback_001',
+            action: 'chargeback_warning_reverse',
+            status: 'approved',
+          },
+        },
+        secret,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(warnRev.status).toBe(200);
+    expect((await getOrderById(fallbackOrderId))?.entitlementStatus).toBe('active');
+
+    // 5. Partial refund webhook -> partially_refunded; negative refund amount -> needs_review
+    const negRefund = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        {
+          event_id: 'evt_neg_ref',
+          event_type: 'adjustment.created',
+          data: {
+            id: 'adj_neg_1',
+            transaction_id: 'txn_fallback_001',
+            action: 'refund',
+            type: 'partial',
+            status: 'approved',
+            totals: { subtotal: '-200', total: '-200' },
+          },
+        },
+        secret,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(negRefund.status).toBe(200);
+    expect((await negRefund.json()).outcome).toBe('needs_review');
+
+    const partRefWh = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        {
+          event_id: 'evt_part_ref_1',
+          event_type: 'adjustment.created',
+          data: {
+            id: 'adj_part_1',
+            transaction_id: 'txn_fallback_001',
+            action: 'refund',
+            type: 'partial',
+            status: 'approved',
+            totals: { subtotal: '500', total: '500' },
+          },
+        },
+        secret,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect(partRefWh.status).toBe(200);
+    expect((await getOrderById(fallbackOrderId))?.paymentStatus).toBe('partially_refunded');
+    expect((await getOrderById(fallbackOrderId))?.refundedCents).toBe(500);
+
+    // 6. issueRefund provider 503 failure rolls back refund_requested -> partially_refunded; retry partial refund returning approved -> 200 fully_refunded
+    const failFetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response('upstream error', { status: 500 });
+    });
+    try {
+      const failRes = await postRefundRoute(
+        new Request(`http://localhost/api/orders/${fallbackOrderId}/refund`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-ops-secret': 'ops_secret_paddle_edge' },
+          body: JSON.stringify({ action: 'refund' }),
+        }),
+        { params: Promise.resolve({ orderId: fallbackOrderId }) },
+      );
+      expect(failRes.status).toBe(503);
+      expect((await getOrderById(fallbackOrderId))?.paymentStatus).toBe('partially_refunded');
+    } finally {
+      failFetch.mockRestore();
+    }
+
+    let seenAdjPayload: Record<string, unknown> = {};
+    const partialApiFetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const u = String(url);
+      if (u === 'https://sandbox-api.paddle.com/transactions/txn_fallback_001') {
+        return new Response(
+          JSON.stringify({
+            data: {
+              items: [{ price: { tax_mode: 'external' } }],
+              details: { line_items: [{ id: 'txnitm_001' }] },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (u === 'https://sandbox-api.paddle.com/adjustments') {
+        seenAdjPayload = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({ data: { id: 'adj_part_api_2', status: 'approved' } }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected fetch to ${u}`);
+    });
+    try {
+      const okPartialRefund = await postRefundRoute(
+        new Request(`http://localhost/api/orders/${fallbackOrderId}/refund`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-ops-secret': 'ops_secret_paddle_edge' },
+          body: JSON.stringify({ action: 'refund' }),
+        }),
+        { params: Promise.resolve({ orderId: fallbackOrderId }) },
+      );
+      expect(okPartialRefund.status).toBe(200);
+      const okBody = await okPartialRefund.json();
+      expect(okBody.mode).toBe('automated');
+      expect(okBody.paymentStatus).toBe('fully_refunded');
+      expect(okBody.entitlementStatus).toBe('revoked_refund');
+      expect(seenAdjPayload.type).toBe('partial');
+      expect((seenAdjPayload.items as Array<{ item_id: string; amount: string; tax_mode: string }>)[0]).toEqual({
+        item_id: 'txnitm_001',
+        type: 'partial',
+        amount: '799',
+        tax_mode: 'external',
+      });
+    } finally {
+      partialApiFetch.mockRestore();
+    }
+
+    // 7. Out-of-order Paddle adjustment arriving before transaction.completed is replayed cleanly
+    const oooOrder = await createOrder({
+      chartId,
+      freeProfileId,
+      email: 'paddle-ooo@example.com',
+      orderSessionToken: 'os_pdl_ooo',
+      paymentProvider: 'paddle',
+      amountCents: 1299,
+    });
+    const earlyAdjRes = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        {
+          event_id: 'evt_pdl_ooo_adj',
+          event_type: 'adjustment.created',
+          data: {
+            id: 'adj_ooo_1',
+            transaction_id: 'txn_ooo_001',
+            action: 'refund',
+            type: 'full',
+            status: 'approved',
+            totals: { subtotal: '1299', total: '1299' },
+          },
+        },
+        secret,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect((await earlyAdjRes.json()).outcome).toBe('unmatched_retry');
+
+    const paidOooRes = await postProviderWebhookRoute(
+      signedPaddleWebhookRequest(
+        {
+          event_id: 'evt_pdl_ooo_paid',
+          event_type: 'transaction.completed',
+          data: {
+            id: 'txn_ooo_001',
+            status: 'completed',
+            currency_code: 'USD',
+            custom_data: { order_id: oooOrder.id },
+            details: { totals: { subtotal: '1299', total: '1299', currency_code: 'USD' } },
+          },
+        },
+        secret,
+      ),
+      { params: Promise.resolve({ provider: 'paddle' }) },
+    );
+    expect((await paidOooRes.json()).outcome).toBe('processed');
+    expect((await getOrderById(oooOrder.id))?.entitlementStatus).toBe('revoked_refund');
+    expect((await getOrderById(oooOrder.id))?.paymentStatus).toBe('fully_refunded');
+
+    expect(typeof buildMeOverview).toBe('function');
   });
 });

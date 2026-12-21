@@ -73,6 +73,7 @@ export async function GET(
       canReadReport: canReadDeliveredReport(actor, order, job, hasFormalToken || Boolean(headers['Set-Cookie'])),
       canSelfRefund:
         isOrderEntitled(order) &&
+        order.paymentStatus !== 'refund_requested' &&
         canRefundOrder(actor, order, job, hasOrderSession, false),
     },
     { status: 200, headers },

@@ -22,6 +22,8 @@ import {
   getOrderById,
   getReportJobByOrderId,
   markOrderRefundRequested,
+  revertRefundAttempt,
+  tryAcquireRefundAttempt,
 } from '../src/lib/store-commercial';
 
 const hasRealDb = Boolean(process.env.DATABASE_URL?.trim());
@@ -388,5 +390,82 @@ describePg('Real PostgreSQL Integration Suite (P0/P1/AC Coverage)', () => {
     expect(await findActiveOrderForChartProduct(user.id, chart.id, 'natal_blueprint')).toBeNull();
     const almanacOrder = await findActiveOrderForChartProduct(user.id, chart.id, 'timing_almanac');
     expect(almanacOrder?.id).toBe(order.id);
+  });
+
+  it('Paddle PG constraint, disputed_won -> markOrderRefundRequested, tryAcquireRefundAttempt & refund_rejected', async () => {
+    const tag = `${Date.now()}_paddle`;
+    const { chart, fp } = await seedChartAndFreeProfile(null, tag);
+
+    const order = await createOrder({
+      chartId: chart.id,
+      freeProfileId: fp.id,
+      email: `pg_paddle_${tag}@example.com`,
+      orderSessionToken: `os_pdl_${tag}`,
+      orderSource: 'purchase',
+      paymentProvider: 'paddle',
+      amountCents: 1999,
+    });
+    createdOrderIds.push(order.id);
+
+    const txnId = `txn_pg_${tag}`;
+    const evPaid = `evt_pdl_paid_${tag}`;
+    const evCbOpen = `evt_pdl_cb_open_${tag}`;
+    const evCbWon = `evt_pdl_cb_won_${tag}`;
+    const evRejected = `evt_pdl_rej_${tag}`;
+    createdEventIds.push(evPaid, evCbOpen, evCbWon, evRejected);
+
+    await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: evPaid,
+      eventType: 'transaction.completed',
+      kind: 'checkout_completed',
+      orderIdHint: order.id,
+      providerCheckoutId: txnId,
+      providerPaymentId: txnId,
+      paid: true,
+      amountTotalCents: 1999,
+      currency: 'usd',
+    });
+
+    await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: evCbOpen,
+      eventType: 'adjustment.created',
+      kind: 'dispute_opened',
+      providerPaymentId: txnId,
+      disputeStatus: 'open',
+    });
+    await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: evCbWon,
+      eventType: 'adjustment.updated',
+      kind: 'dispute_closed',
+      providerPaymentId: txnId,
+      disputeStatus: 'won',
+    });
+    expect((await getOrderById(order.id))?.paymentStatus).toBe('disputed_won');
+
+    const acquired = await tryAcquireRefundAttempt(order.id);
+    expect(acquired.acquired).toBe(true);
+    expect((await getOrderById(order.id))?.paymentStatus).toBe('refund_requested');
+
+    const secondAttempt = await tryAcquireRefundAttempt(order.id);
+    expect(secondAttempt.acquired).toBe(false);
+
+    // Rejected adjustment webhook restores paid/partially_refunded; revertRefundAttempt also restores prev status
+    await revertRefundAttempt(order.id, 'disputed_won');
+    expect((await getOrderById(order.id))?.paymentStatus).toBe('disputed_won');
+
+    await markOrderRefundRequested(order.id);
+    expect((await getOrderById(order.id))?.paymentStatus).toBe('refund_requested');
+
+    await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: evRejected,
+      eventType: 'adjustment.updated',
+      kind: 'refund_rejected',
+      providerPaymentId: txnId,
+    });
+    expect((await getOrderById(order.id))?.paymentStatus).toBe('paid');
   });
 });

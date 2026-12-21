@@ -29,6 +29,7 @@ function OrderStatusInner() {
   const [status, setStatus] = useState<OrderStatusRes | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [refundMsg, setRefundMsg] = useState<string | null>(null);
+  const [refundLoading, setRefundLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [resuming, setResuming] = useState(false);
 
@@ -78,7 +79,7 @@ function OrderStatusInner() {
     setErr(null);
     setDemoLoading(true);
     try {
-      const res = await fetch('/api/webhooks/stripe', {
+      const res = await fetch('/api/webhooks/demo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -127,16 +128,26 @@ function OrderStatusInner() {
   }
 
   async function handleSelfRefund() {
-    const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/refund`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'refund' }),
-    });
-    if (res.ok) {
-      setRefundMsg(dict.orderStatus.refundSuccess);
-      await fetchStatus();
-    } else {
-      setRefundMsg(dict.orderStatus.refundError);
+    if (refundLoading) return;
+    setRefundLoading(true);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'refund' }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { mode?: string };
+      if (res.status === 202 || json.mode === 'manual_requested') {
+        setRefundMsg(dict.orderStatus.refundRequestedNotice);
+        await fetchStatus();
+      } else if (res.ok) {
+        setRefundMsg(dict.orderStatus.refundSuccess);
+        await fetchStatus();
+      } else {
+        setRefundMsg(dict.orderStatus.refundError);
+      }
+    } finally {
+      setRefundLoading(false);
     }
   }
 
@@ -177,13 +188,13 @@ function OrderStatusInner() {
           <div className="rounded-lg bg-[#f5e9d8] border-l-4 border-[#b86035] p-4 space-y-3">
             <div className="text-sm font-semibold text-[#7d3616]">
               {locale === 'zh'
-                ? '本地演示结账模式（未配置 STRIPE_SECRET_KEY）'
-                : 'Local Demo Checkout Mode (STRIPE_SECRET_KEY unset)'}
+                ? '本地演示结账模式（PAYMENT_PROVIDER=demo）'
+                : 'Local Demo Checkout Mode (PAYMENT_PROVIDER=demo)'}
             </div>
             <p className="text-xs text-[#4e3422]">
               {locale === 'zh'
-                ? `点击下方按钮模拟 Stripe checkout.session.completed 付款成功回调（订单 ${orderId}）。`
-                : `Click below to simulate a verified Stripe checkout.session.completed webhook for order ${orderId}.`}
+                ? `点击下方按钮模拟付款成功回调（订单 ${orderId}）。`
+                : `Click below to simulate a verified checkout completion webhook for order ${orderId}.`}
             </p>
             <button
               type="button"
@@ -232,6 +243,17 @@ function OrderStatusInner() {
               </div>
             )}
 
+            {!isDemo && status.paymentStatus === 'unpaid' && status.entitlementStatus === 'inactive' && (
+              <div className="flex items-center gap-2 rounded-lg bg-[#f4f0e5] p-3.5 text-sm text-[#49675d]">
+                <Loader2 className="w-4 h-4 animate-spin text-[#156357] shrink-0" />
+                <span>
+                  {locale === 'zh'
+                    ? '正在确认支付结果（通常数秒内自动完成），确认后将立即开始生成报告...'
+                    : 'Confirming payment with our payment partner (usually takes a few seconds)...'}
+                </span>
+              </div>
+            )}
+
             {!status.canReadReport && status.entitlementStatus === 'active' && status.jobStatus !== 'failed_terminal' && (
               <div className="space-y-3">
                 <div className="flex items-center gap-2 text-sm text-[#49675d]">
@@ -269,6 +291,12 @@ function OrderStatusInner() {
               <div className="rounded-lg bg-[#f5e9d8] p-4 text-xs text-[#7d3616]">{dict.orderStatus.refundedNotice}</div>
             )}
 
+            {status.paymentStatus === 'refund_requested' && status.entitlementStatus !== 'revoked_refund' && (
+              <div className="rounded-lg bg-[#f5e9d8] p-4 text-xs text-[#7d3616]">
+                {dict.orderStatus.refundRequestedNotice}
+              </div>
+            )}
+
             {status.canSelfRefund && (
               <div className="rounded-lg bg-[#fbeae6] border border-[#c96a56] p-4 space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#8e2f1b]">
@@ -280,10 +308,15 @@ function OrderStatusInner() {
                 </p>
                 <button
                   type="button"
+                  disabled={refundLoading}
                   onClick={handleSelfRefund}
-                  className="rounded-lg bg-[#a43d27] text-white px-4 py-2 text-xs font-semibold hover:bg-[#8c321f] cursor-pointer"
+                  className="rounded-lg bg-[#a43d27] text-white px-4 py-2 text-xs font-semibold hover:bg-[#8c321f] disabled:opacity-50 cursor-pointer"
                 >
-                  {dict.orderStatus.requestRefundBtn} ({priceDisplay})
+                  {refundLoading
+                    ? locale === 'zh'
+                      ? '正在提交退款...'
+                      : 'Submitting Refund...'
+                    : `${dict.orderStatus.requestRefundBtn} (${priceDisplay})`}
                 </button>
               </div>
             )}

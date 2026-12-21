@@ -182,7 +182,7 @@ function IChingReadingInner() {
                 onClick={deleteSession}
                 className="inline-flex items-center gap-1 text-xs text-[#8e2f1b] hover:underline shrink-0 cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" /> {locale === 'zh' ? '清除记录' : 'Delete Reading'}
+                <Trash2 className="w-3.5 h-3.5" /> {locale === 'zh' ? '清除记录' : 'Delete Session'}
               </button>
             </div>
 

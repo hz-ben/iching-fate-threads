@@ -32,7 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     {dict.nav.brand}
                   </div>
                   <div className="font-serif-editorial text-lg font-semibold leading-tight">
-                    {locale === 'zh' ? '真太阳时八字 & 易经智慧' : 'True-Solar BaZi & I Ching'}
+                    {locale === 'zh' ? '真太阳时五行历法 & 易经智慧' : 'True-Solar Five Elements & I Ching'}
                   </div>
                 </div>
               </Link>
@@ -41,7 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Link href="/iching" className="hover:text-[#e7cb9c]">{dict.nav.iching}</Link>
                 <Link href="/recover" className="hover:text-[#e7cb9c]">{dict.nav.recover}</Link>
                 <Link href="/setting" className="hover:text-[#e7cb9c]">{dict.nav.account}</Link>
-                <Link href="/privacy/delete" className="hidden sm:inline hover:text-[#e7cb9c]">{dict.nav.privacy}</Link>
+                <Link href="/privacy" className="hidden sm:inline hover:text-[#e7cb9c]">{dict.nav.privacy}</Link>
                 <LanguageToggle />
               </nav>
             </div>
@@ -50,20 +50,37 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="flex-1">{children}</main>
 
           <footer className="border-t border-[#d6ddd6] bg-[#efece3] text-[#536962] text-xs mt-16 print:hidden">
-            <div className="max-w-5xl mx-auto px-5 py-6 flex flex-col sm:flex-row justify-between gap-3 items-start sm:items-center">
-              <p>{dict.footer.tagline}</p>
-              <div className="flex items-center gap-4 shrink-0">
-                <Link href="/recover" className="hover:text-[#103d36] underline underline-offset-2">
-                  {dict.footer.recoverLink}
-                </Link>
-                <Link href="/privacy/delete" className="hover:text-[#103d36] underline underline-offset-2">
-                  {dict.footer.privacyLink}
-                </Link>
-                {process.env.NODE_ENV !== 'production' && (
-                  <Link href="/dev/sandbox" className="hover:text-[#103d36] underline underline-offset-2 font-medium text-[#156357]">
-                    {locale === 'zh' ? '本地模拟台' : 'Dev Sandbox'}
+            <div className="max-w-5xl mx-auto px-5 py-6 space-y-3">
+              <div className="flex flex-col sm:flex-row justify-between gap-3 items-start sm:items-center">
+                <p>{dict.footer.tagline}</p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 shrink-0">
+                  <Link href="/terms" className="hover:text-[#103d36] underline underline-offset-2">
+                    {dict.footer.termsLink}
                   </Link>
-                )}
+                  <Link href="/privacy" className="hover:text-[#103d36] underline underline-offset-2">
+                    {dict.footer.privacyPolicyLink}
+                  </Link>
+                  <Link href="/refund" className="hover:text-[#103d36] underline underline-offset-2">
+                    {dict.footer.refundLink}
+                  </Link>
+                  <Link href="/privacy/delete" className="hover:text-[#103d36] underline underline-offset-2">
+                    {dict.footer.privacyLink}
+                  </Link>
+                  <Link href="/recover" className="hover:text-[#103d36] underline underline-offset-2">
+                    {dict.footer.recoverLink}
+                  </Link>
+                  {process.env.NODE_ENV !== 'production' && (
+                    <Link href="/dev/sandbox" className="hover:text-[#103d36] underline underline-offset-2 font-medium text-[#156357]">
+                      {locale === 'zh' ? '本地模拟台' : 'Dev Sandbox'}
+                    </Link>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row justify-between gap-2 text-[11px] text-[#667c75] border-t border-[#dde2dc] pt-3">
+                <p>{dict.footer.disclaimer}</p>
+                <a href="mailto:support@ichingnames.com" className="shrink-0 hover:text-[#103d36] underline underline-offset-2">
+                  support@ichingnames.com
+                </a>
               </div>
             </div>
           </footer>

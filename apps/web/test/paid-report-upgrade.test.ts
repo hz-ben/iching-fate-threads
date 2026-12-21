@@ -79,6 +79,10 @@ describe('Paid Report v2 Upgrade: Strict JSON Schema, LLM Retry & SSR Rendering'
     __resetEmailLogsForTests();
     __resetRateLimiterForTests();
     mockGenerateText.mockReset();
+    delete process.env.PAYMENT_PROVIDER;
+    delete process.env.PADDLE_API_KEY;
+    delete process.env.CREEM_API_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
     delete process.env.AI_GATEWAY_API_KEY;
     delete process.env.AI_GATEWAY_BASE_URL;
     delete process.env.RESEND_API_KEY;

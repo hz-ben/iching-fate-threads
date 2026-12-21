@@ -1,5 +1,5 @@
 import { buildInterpretationEvidence, calculateBaziChart } from '@iching/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GET as getCronSweeperRoute } from '../src/app/api/cron/sweeper/route';
 import { POST as postCheckoutRoute } from '../src/app/api/checkout/route';
 import { POST as postRefundRoute } from '../src/app/api/orders/[orderId]/refund/route';
@@ -81,11 +81,25 @@ async function createChartAndCheckout(ip = '20.0.0.1', email = 'maya@example.com
 }
 
 describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', () => {
+  const savedEnv = { ...process.env };
+
   beforeEach(() => {
     __resetMemoryStoreForTests();
     __resetCommercialMemoryForTests();
     __resetEmailLogsForTests();
     __resetRateLimiterForTests();
+    delete process.env.PAYMENT_PROVIDER;
+    delete process.env.PADDLE_API_KEY;
+    delete process.env.PADDLE_WEBHOOK_SECRET;
+    delete process.env.PADDLE_ENV;
+    delete process.env.PADDLE_CLIENT_TOKEN;
+    delete process.env.PADDLE_PRICE_ID_NATAL_BLUEPRINT;
+    delete process.env.PADDLE_PRICE_ID_TIMING_ALMANAC;
+    delete process.env.CREEM_API_KEY;
+    delete process.env.CREEM_WEBHOOK_SECRET;
+    delete process.env.CREEM_ENV;
+    delete process.env.CREEM_PRODUCT_ID_NATAL_BLUEPRINT;
+    delete process.env.CREEM_PRODUCT_ID_TIMING_ALMANAC;
     delete process.env.STRIPE_SECRET_KEY;
     delete process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.RESEND_API_KEY;
@@ -93,6 +107,10 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
     delete process.env.AI_GATEWAY_BASE_URL;
     delete process.env.CRON_SECRET;
     process.env.OPS_ADMIN_SECRET = 'ops_test_secret';
+  });
+
+  afterEach(() => {
+    process.env = { ...savedEnv };
   });
 
   it('AC-05 & AC-18: Paid report locks pre-purchase free_profile_id even after prompt upgrade & rejects unverified claims', async () => {

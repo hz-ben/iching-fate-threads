@@ -1,21 +1,25 @@
 import type { ReportProductType } from '@/lib/products';
 
 export type OrderSource = 'purchase' | 'redeem';
-export type PaymentProviderName = 'creem' | 'stripe' | 'demo';
+export type PaymentProviderName = 'paddle' | 'creem' | 'stripe' | 'demo';
 
 export type NormalizedPaymentEvent = {
   provider: PaymentProviderName;
   eventId: string;
   eventType: string;
-  kind: 'checkout_completed' | 'refund_updated' | 'dispute_opened' | 'dispute_closed';
+  kind: 'checkout_completed' | 'refund_updated' | 'refund_rejected' | 'dispute_opened' | 'dispute_closed';
   orderIdHint?: string;
   providerCheckoutId?: string;
   providerPaymentId?: string;
   paid?: boolean;
   amountTotalCents?: number;
+  /** Optional set of valid minor-unit totals (e.g. subtotal vs tax-inclusive total for MoR checkout). */
+  acceptedAmountCents?: number[];
   currency?: string;
   providerRefundId?: string;
   refundDeltaCents?: number;
+  /** Optional gross total for full MoR refunds when tax is included in unit price. */
+  refundAltDeltaCents?: number;
   refundedCentsTotal?: number;
   disputeStatus?: 'won' | 'lost' | string;
 };
@@ -34,6 +38,7 @@ export interface IssueRefundInput {
   orderId: string;
   providerPaymentId: string | null;
   amountCents: number;
+  isFullRefund?: boolean;
 }
 
 export interface PaymentProvider {
@@ -52,5 +57,6 @@ export interface PaymentProvider {
 
   issueRefund?: (input: IssueRefundInput) => Promise<{
     providerRefundId: string;
+    status?: 'approved' | 'pending_approval';
   }>;
 }

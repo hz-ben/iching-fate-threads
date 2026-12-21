@@ -171,7 +171,7 @@ export const orders = pgTable(
     orderSessionHash: text('order_session_hash').notNull(),
     orderSource: text('order_source').default('purchase').notNull(), // 'purchase' | 'redeem'
     productType: text('product_type').default('natal_blueprint').notNull(), // 'natal_blueprint' | 'timing_almanac'
-    paymentProvider: text('payment_provider'), // 'creem' | 'stripe' | 'demo' | NULL (redeem)
+    paymentProvider: text('payment_provider'), // 'paddle' | 'creem' | 'stripe' | 'demo' | NULL (redeem)
     providerCheckoutId: text('provider_checkout_id'),
     providerPaymentId: text('provider_payment_id'),
     stripeSessionId: text('stripe_session_id'),
@@ -197,7 +197,7 @@ export const orders = pgTable(
       .where(sql`${t.providerPaymentId} IS NOT NULL`),
     check(
       'orders_source_provider_chk',
-      sql`(${t.orderSource} = 'purchase' AND ${t.paymentProvider} IN ('creem', 'stripe', 'demo')) OR (${t.orderSource} = 'redeem' AND ${t.paymentProvider} IS NULL)`,
+      sql`(${t.orderSource} = 'purchase' AND ${t.paymentProvider} IN ('paddle', 'creem', 'stripe', 'demo')) OR (${t.orderSource} = 'redeem' AND ${t.paymentProvider} IS NULL)`,
     ),
     index('orders_user_idx').on(t.userId),
     index('orders_user_chart_product_idx').on(t.userId, t.chartId, t.productType),
@@ -317,12 +317,12 @@ export const stripeEvents = pgTable('stripe_events', {
 export const paymentWebhookEvents = pgTable(
   'payment_webhook_events',
   {
-    provider: text('provider').notNull(), // 'creem' | 'stripe' | 'demo'
+    provider: text('provider').notNull(), // 'paddle' | 'creem' | 'stripe' | 'demo'
     eventId: text('event_id').notNull(),
     eventType: text('event_type').notNull(),
     providerPaymentId: text('provider_payment_id'),
     orderIdHint: uuid('order_id_hint'),
-    status: text('status').default('processed').notNull(), // processed | unmatched_retry | ignored
+    status: text('status').default('processed').notNull(), // processed | unmatched_retry | ignored | needs_review | dead_letter
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow().notNull(),
   },

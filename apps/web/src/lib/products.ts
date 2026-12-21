@@ -12,6 +12,7 @@ export interface ReportProductMeta {
   priceLabel: string;
   stripeNameEn: string;
   stripeDescEn: string;
+  paddlePriceIdEnv: 'PADDLE_PRICE_ID_NATAL_BLUEPRINT' | 'PADDLE_PRICE_ID_TIMING_ALMANAC';
   creemProductIdEnv: 'CREEM_PRODUCT_ID_NATAL_BLUEPRINT' | 'CREEM_PRODUCT_ID_TIMING_ALMANAC';
 }
 
@@ -27,7 +28,8 @@ export const REPORT_PRODUCTS: Record<ReportProductType, ReportProductMeta> = {
     shortNameEn: 'The Natal Blueprint',
     priceLabel: '$19.99',
     stripeNameEn: 'The Natal Blueprint — 7-Chapter Five Elements & BaZi Dossier',
-    stripeDescEn: 'Deterministic True Solar Time chart analysis & personalized 7-chapter self-reflection dossier',
+    stripeDescEn: 'Deterministic True Solar Time astronomical calculation & automated 7-chapter cultural self-reflection dossier',
+    paddlePriceIdEnv: 'PADDLE_PRICE_ID_NATAL_BLUEPRINT',
     creemProductIdEnv: 'CREEM_PRODUCT_ID_NATAL_BLUEPRINT',
   },
   timing_almanac: {
@@ -41,10 +43,17 @@ export const REPORT_PRODUCTS: Record<ReportProductType, ReportProductMeta> = {
     shortNameEn: 'The Timing Almanac',
     priceLabel: '$12.99',
     stripeNameEn: 'The Timing Almanac — Annual & Rolling 12-Month Solar-Term Guide',
-    stripeDescEn: 'Distilled natal essence paired with deterministic annual cycle & rolling 12-month solar-term rhythm and precautions',
+    stripeDescEn: 'Automated natal essence paired with deterministic annual cycle & rolling 12-month solar-term cultural rhythm guide',
+    paddlePriceIdEnv: 'PADDLE_PRICE_ID_TIMING_ALMANAC',
     creemProductIdEnv: 'CREEM_PRODUCT_ID_TIMING_ALMANAC',
   },
 };
+
+export function getPaddlePriceId(productType: ReportProductType): string | null {
+  const envName = REPORT_PRODUCTS[productType].paddlePriceIdEnv;
+  const val = process.env[envName]?.trim();
+  return val || null;
+}
 
 export function getCreemProductId(productType: ReportProductType): string | null {
   const envName = REPORT_PRODUCTS[productType].creemProductIdEnv;

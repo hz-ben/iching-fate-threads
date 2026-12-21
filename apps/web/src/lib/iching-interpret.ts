@@ -45,7 +45,7 @@ export function buildDeterministicIChingInterpretation(
         '设计一个可在 48 小时内完成、且成本可逆的小规模验证对话或试探动作，用现实反馈替代空想。',
         '站在三个月后的视角回看：哪条决策原则即便短期有波动，长期看依然站得住脚？',
       ],
-      disclaimer: '基于传统朱熹《易学启蒙》占断法则的文化哲学参考，旨在理清思绪与视角，不构成宿命预测或医疗理财建议。',
+      disclaimer: '基于传统朱熹《易学启蒙》取辞法则的文化哲学参考，旨在理清思绪与视角，不构成未来预言或医疗理财建议。',
     };
   }
 
@@ -71,7 +71,7 @@ export function buildDeterministicIChingInterpretation(
       'Identify one reversible, low-cost experiment or conversation you can run within 48 hours to verify the facts.',
       'Check what decision criteria would still feel sound three months from now regardless of short-term pressure.',
     ],
-    disclaimer: 'Cultural reflection based on traditional Zhu Xi casting rules; intended to clarify perspective, not predict fate.',
+    disclaimer: 'Cultural reflection based on traditional Zhu Xi text-selection rules; intended to clarify perspective, not predict outcomes.',
   };
 }
 

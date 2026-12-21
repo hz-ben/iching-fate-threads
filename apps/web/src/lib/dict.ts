@@ -15,8 +15,12 @@ export interface UiDictionary {
   };
   footer: {
     tagline: string;
+    termsLink: string;
+    privacyPolicyLink: string;
+    refundLink: string;
     privacyLink: string;
     recoverLink: string;
+    disclaimer: string;
   };
   elements: Record<ElementKey, string>;
   pillars: {
@@ -277,11 +281,11 @@ export interface UiDictionary {
 }
 
 const EN_DICT: UiDictionary = {
-  metaTitle: 'Eastern Wisdom Studio — True Solar BaZi & I Ching Guidance',
+  metaTitle: 'IChingNames | Eastern Wisdom Studio — True Solar Five Elements & I Ching Self-Reflection',
   metaDescription:
-    'Deterministic overseas True Solar Time BaZi chart calculation, personalized Five Elements profile, and authentic 3-coin I Ching guidance.',
+    'Deterministic overseas True Solar Time calendar calculation, automated Five Elements self-reflection dossier, and classical 3-coin I Ching philosophy tool.',
   nav: {
-    brand: 'Eastern Wisdom',
+    brand: 'IChingNames · Eastern Wisdom',
     bazi: 'BaZi Chart',
     iching: 'I Ching',
     recover: 'Recover Report',
@@ -290,9 +294,14 @@ const EN_DICT: UiDictionary = {
   },
   footer: {
     tagline:
-      'Deterministic True Solar Time & LiChun astronomy paired with transparent Eastern symbolism.',
-    privacyLink: 'Data Privacy & Deletion',
+      'IChingNames · Eastern Wisdom Studio — Deterministic True Solar Time & LiChun astronomy paired with transparent cultural self-reflection software.',
+    termsLink: 'Terms of Service',
+    privacyPolicyLink: 'Privacy Policy',
+    refundLink: 'Refund Policy',
+    privacyLink: 'Delete Data',
     recoverLink: 'Lost Your Report?',
+    disclaimer:
+      'Automated digital self-reflection software for personal insight, cultural education, and entertainment only. Not fortune-telling, human consultation, or medical, legal, or financial advice.',
   },
   elements: {
     Wood: 'Wood',
@@ -312,7 +321,7 @@ const EN_DICT: UiDictionary = {
     badge: 'True Solar Time · Historical Timezones · Deterministic Engine',
     headline: 'Understand Your Five Elements & Natural Rhythm',
     subtitle:
-      'Most online BaZi calculators break outside China because they ignore True Solar longitude, DST transitions, and exact LiChun solar terms. Enter your birth details for an instant free reading.',
+      'Most online BaZi calculators break outside China because they ignore True Solar longitude, DST transitions, and exact LiChun solar terms. Enter your birth details for an instant free Five Elements profile.',
     highlights: [
       {
         title: 'Dual-Track Overseas Accuracy',
@@ -323,8 +332,8 @@ const EN_DICT: UiDictionary = {
         desc: 'Unknown birth times or ±2m city boundary zones surface candidate charts instead of guessing.',
       },
       {
-        title: 'Traditional 3-Coin I Ching',
-        desc: 'Authentic 1/8, 3/8, 3/8, 1/8 coin probabilities with complete 4,096-combination classic lookup.',
+        title: 'Classical 3-Coin I Ching Tool',
+        desc: 'Authentic 1/8, 3/8, 3/8, 1/8 probability simulation with complete 4,096-combination classical philosophy texts.',
       },
     ],
     formTitle: 'Generate Your Free Five Elements Profile',
@@ -383,8 +392,8 @@ const EN_DICT: UiDictionary = {
     boundaryCandidateHours: 'candidate Hour Pillars',
     crossDayAlert:
       'True Solar correction shifted your local clock date across the 23:00 day boundary—Day Pillar follows True Solar Time.',
-    sellableReady: 'Full 4-Pillar Reading Available',
-    sellableThreePillar: '3-Pillar Reading (Hour Omitted)',
+    sellableReady: 'Full 4-Pillar Analysis Available',
+    sellableThreePillar: '3-Pillar Analysis (Hour Omitted)',
     sellableBlocked: 'Ambiguous Day Master — Purchase Paused',
     calcMetaTitle: 'Astronomical Verification',
     civilTimeLabel: 'Local Civil Time',
@@ -490,13 +499,13 @@ const EN_DICT: UiDictionary = {
     entitlementLabel: 'Access',
     progressLabel: 'Progress',
     chaptersUnit: 'chapters',
-    readyNotice: 'Your 7-chapter report is complete and ready to read.',
+    readyNotice: 'Your report is complete and ready to read.',
     openReportBtn: 'Read Full Report Now',
     generatingNotice: 'Your report is generating chapter by chapter. This page updates automatically.',
     terminalFailedTitle: 'Report Generation Interrupted',
     terminalFailedDesc:
       'Automatic retries could not finish every chapter cleanly. You may request an immediate automatic refund below.',
-    refundRequestedNotice: 'Refund processed or already refunded.',
+    refundRequestedNotice: 'Refund request submitted and awaiting payment provider approval.',
     requestRefundBtn: 'Request Instant Refund',
     refundSuccess: 'Refund issued successfully.',
     refundError: 'Could not process refund automatically.',
@@ -588,11 +597,11 @@ const EN_DICT: UiDictionary = {
     badge: 'Traditional 3-Coin Method · 4,096 Combinations',
     title: 'I Ching: Ask One Clear Question',
     subtitle:
-      'Focus on one concrete decision or dilemma. Cast six lines with authentic 1/8 · 3/8 · 3/8 · 1/8 coin probabilities, then receive classic text plus grounded reflection.',
+      'Focus on one concrete decision or dilemma. Cast six lines with authentic 1/8 · 3/8 · 3/8 · 1/8 probability simulation, then explore classical philosophy texts and structured self-reflection.',
     questionLabel: 'Your Question (One Focus at a Time)',
     questionPlaceholder: 'e.g. Should I transition to an independent consulting role this quarter?',
-    privacyTip: 'Your question is stored privately for your reading only and never shared in analytics.',
-    startIdle: 'Begin 6-Line Coin Cast',
+    privacyTip: 'Your question is stored privately for your reflection session only and never shared in analytics.',
+    startIdle: 'Begin 6-Line Simulation',
     startLoading: 'Preparing Coins...',
     castTitle: 'Toss the Three Coins Six Times (Bottom → Top)',
     progressPrefix: 'Lines cast:',
@@ -601,16 +610,16 @@ const EN_DICT: UiDictionary = {
     tossBtnLoading: 'Casting...',
     linePrefix: 'Line',
     movingBadge: 'Moving',
-    completeNotice: 'All 6 lines cast! Ready to inspect classic judgment and personalized guidance.',
-    interpretBtnIdle: 'Reveal Hexagram & Interpretation',
-    interpretBtnLoading: 'Interpreting Classic Texts...',
+    completeNotice: 'All 6 lines cast! Ready to inspect classical commentary and structured reflection.',
+    interpretBtnIdle: 'Reveal Hexagram & Reflection',
+    interpretBtnLoading: 'Synthesizing Classical Texts...',
     primaryHexLabel: 'Primary Hexagram',
     relatingHexLabel: 'Relating Hexagram',
     noChangeBadge: 'Static (0 Moving Lines)',
     movingLinesLabel: 'Moving Lines',
     ruleSourceLabel: 'Rule Basis',
     classicTextTitle: 'Classical Text Reference',
-    interpretationTitle: 'Grounded Reading',
+    interpretationTitle: 'Structured Cultural Reflection',
     situationLabel: 'Current Situation',
     changingGuidanceLabel: 'Transformation & Moving Lines',
     actionableStepsLabel: 'Practical Next Steps',
@@ -624,21 +633,26 @@ const EN_DICT: UiDictionary = {
 };
 
 const ZH_DICT: UiDictionary = {
-  metaTitle: 'Eastern Wisdom 东方智慧 — 真太阳时八字与易经指引',
+  metaTitle: 'IChingNames 东方智慧 — 真太阳时五行历法与文化自省工具',
   metaDescription:
-    '基于天文真太阳时与历史时区的海外八字排盘引擎，提供免费五行画像、七章深度报告与传统三枚铜钱易经占卜。',
+    '基于天文真太阳时与历史时区的海外干支历法计算引擎，提供免费五行画像、七章结构化自省档案与传统易经哲学思考工具。',
   nav: {
-    brand: '东方智慧',
+    brand: 'IChingNames · 东方智慧',
     bazi: '八字排盘',
     iching: '易经一问',
     recover: '找回报告',
     account: '账号设置',
-    privacy: '隐私删除',
+    privacy: '隐私政策',
   },
   footer: {
-    tagline: '确定性天文真太阳时与严格立春交节算法，结合透明可追溯的东方文化解读。',
-    privacyLink: '数据隐私与删除',
+    tagline: 'IChingNames · 东方智慧工作室 — 确定性天文真太阳时与严格立春交节算法，提供自动化东方文化自省软件。',
+    termsLink: '服务条款',
+    privacyPolicyLink: '隐私政策',
+    refundLink: '退款政策',
+    privacyLink: '删除个人数据',
     recoverLink: '找回已购报告',
+    disclaimer:
+      '本服务为自动化软件生成的文化教育与自我反思辅助工具，仅供个人思考与娱乐参考，不构成算命、人工咨询、医疗、法律或投资建议。',
   },
   elements: {
     Wood: '木',
@@ -712,7 +726,7 @@ const ZH_DICT: UiDictionary = {
       male: '男',
     },
     submitIdle: '立即排盘并生成免费五行画像',
-    submitLoading: '正在计算天文命盘...',
+    submitLoading: '正在计算天文排盘...',
     errSelectCity: '请先从下拉列表中选择一个出生城市。',
     errGenerateFailed: '排盘失败，请检查输入的日期、时间或城市。',
     errNetwork: '网络异常，请稍后重试。',
@@ -757,7 +771,7 @@ const ZH_DICT: UiDictionary = {
     paidCardTitle: '本命典 · 七章八字五行深度档案',
     paidCardPrice: '$19.99',
     paidCardDesc:
-      '完整拆解你的静态本命底色、天赋盲区、事业财务与人际沟通，严格锚定确定性命盘快照，购买后立即阅读并支持邮箱找回。',
+      '完整拆解你的静态结构底色、天赋盲区、事业财务与人际沟通，严格锚定确定性排盘快照，购买后立即阅读并支持邮箱找回。',
     paidCardChaptersTitle: '七大核心章节内容：',
     chapterTitles: [
       '1. 核心性格底色与五行结构',
@@ -835,13 +849,13 @@ const ZH_DICT: UiDictionary = {
     entitlementLabel: '访问权限',
     progressLabel: '章节进度',
     chaptersUnit: '章',
-    readyNotice: '您的七章完整报告已全部生成并校验完成，可立即阅读。',
+    readyNotice: '您的专属报告已全部生成并校验完成，可立即阅读。',
     openReportBtn: '立即阅读完整报告',
     generatingNotice: '系统正在逐章生成并校验您的专属报告，页面会自动刷新进度。',
     terminalFailedTitle: '报告生成出现异常中断',
     terminalFailedDesc:
       '系统在多次自动重试后仍未能完成全部章节质检。您可以通过下方按钮立即申请全额自动退款。',
-    refundRequestedNotice: '退款已处理或订单已处于退款状态。',
+    refundRequestedNotice: '退款申请已提交，正在等待支付渠道审核处理。',
     requestRefundBtn: '申请立即自动退款',
     refundSuccess: '退款申请已处理完成。',
     refundError: '暂无法自动处理退款，请稍后再试。',
