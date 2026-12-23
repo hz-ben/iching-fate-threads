@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { LanguageToggle } from '@/components/LanguageToggle';
+import { HeaderNav } from '@/components/HeaderNav';
 import { LocaleProvider } from '@/components/LocaleProvider';
 import { resolveActorFromNextCookies } from '@/lib/access/actor';
 import { getDictionary } from '@/lib/dict';
@@ -38,16 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   </div>
                 </div>
               </Link>
-              <nav className="flex items-center gap-4 sm:gap-5 text-xs sm:text-sm text-[#e0ede6]">
-                <Link href="/" className="hover:text-[#e7cb9c]">{dict.nav.bazi}</Link>
-                <Link href="/iching" className="hover:text-[#e7cb9c]">{dict.nav.iching}</Link>
-                {!isLoggedIn && (
-                  <Link href="/recover" className="hover:text-[#e7cb9c]">{dict.nav.recover}</Link>
-                )}
-                <Link href="/setting" className="hover:text-[#e7cb9c]">{dict.nav.account}</Link>
-                <Link href="/privacy" className="hidden sm:inline hover:text-[#e7cb9c]">{dict.nav.privacy}</Link>
-                <LanguageToggle />
-              </nav>
+              <HeaderNav initialIsLoggedIn={isLoggedIn} />
             </div>
           </header>
 

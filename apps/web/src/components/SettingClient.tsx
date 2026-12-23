@@ -1,13 +1,16 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { emitAuthChanged } from '@/components/HeaderNav';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { useLocale } from '@/components/LocaleProvider';
 import type { MeOverviewPayload } from '@/lib/me-overview';
 import { REPORT_PRODUCTS } from '@/lib/products';
 
 export function SettingClient({ initialOverview }: { initialOverview: MeOverviewPayload }) {
+  const router = useRouter();
   const { locale } = useLocale();
   const isZh = locale === 'zh';
 
@@ -121,7 +124,9 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
       }
       setOtpSent(false);
       setOtpCode('');
+      emitAuthChanged(true);
       await refreshOverview();
+      router.refresh();
       setNotice(isZh ? '登录成功。' : 'Signed in successfully.');
     } catch {
       setError(isZh ? '网络异常，请稍后重试。' : 'Network error. Please try again.');
@@ -139,7 +144,9 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
         setError(isZh ? '退出登录失败，请稍后重试。' : 'Sign out failed. Please try again.');
         return;
       }
+      emitAuthChanged(false);
       await refreshOverview();
+      router.refresh();
       setNotice(isZh ? '已退出登录并清理本设备访问凭证。' : 'Signed out and cleared browser tokens.');
     } catch {
       setError(isZh ? '网络异常，退出登录失败。' : 'Network error while signing out.');
@@ -305,7 +312,9 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
         return;
       }
       setDeleteConfirmText('');
+      emitAuthChanged(false);
       await refreshOverview();
+      router.refresh();
       setNotice(
         isZh
           ? '账号及全部个人资料已永久注销清除。'

@@ -9,6 +9,7 @@ import type { StoredFreeProfile } from '@/lib/store';
 import { formatZodiac, STEM_ELEMENT_ZH } from '@/lib/i18n';
 import type { ReportProductType } from '@/lib/products';
 import { BaziPillarGrid, FiveElementsBars } from './BaziChartMatrix';
+import { emitAuthChanged } from './HeaderNav';
 import { useLocale } from './LocaleProvider';
 
 export function ChartResultView({
@@ -127,6 +128,7 @@ export function ChartResultView({
       }).catch(() => {});
 
       const verifiedEmail = data.user?.email ?? email;
+      emitAuthChanged(true);
       setSignedInEmail(verifiedEmail);
       setShowCheckoutModal(false);
       router.refresh();
