@@ -1,13 +1,13 @@
-# 上线部署与支付接入 TODO（2026-12-19）
+# 上线部署与支付接入 TODO（2026-12-22）
 
-> 本文档记录当前线上部署进度、Creem.io 审核被拒的上下文与原因分析，以及后续条件齐备后的标准接入方案。
+> 本文档记录当前线上部署进度、Creem.io 审核被拒的上下文与原因分析，以及 Paddle Billing 接入进度与后续正式环境切换清单。
 
 ---
 
 ## 一、当前状态总览
 
 ### 已完成（✅）
-1. **代码容器化与健康检查**：已合入 `main`（commit `eb5c4f4`）
+1. **代码容器化与健康检查**：已合入 `main`（commit `eb5c4f4`、`155126b`、`819efdd`）
    - `Dockerfile`（Bun 1.4.4 构建 + Node 24 精简运行镜像，含 `tzdata` 与 `cities15000.tsv`）
    - `.dockerignore`
    - `railway.toml`（绑定 `/api/health` 健康检查）
@@ -15,18 +15,25 @@
    - `apps/web/src/app/api/health/route.ts`
 2. **Railway 基础设施就绪**：
    - 项目：`supportive-luck`（`https://railway.com/project/3e225e84-95a1-4717-af31-5382a2850ef6`）
-   - Web 服务：`iching-fate-threads`（**Online**）
+   - Web 服务：`iching-fate-threads`（**Online**，已部署 commit `819efdd`）
    - 自定义域名：`https://app.ichingnames.com`（Namecheap CNAME 已生效，Let's Encrypt HTTPS 证书已签发正常）
-   - 已配环境变量：`DATABASE_URL=${{Postgres.DATABASE_URL}}`、`NODE_ENV=production`、`APP_BASE_URL`、`FREE_LLM_DAILY_BUDGET_USD=20`、以及 `AUTH_OTP_PEPPER` / `CRON_SECRET` / `OPS_ADMIN_SECRET` / Resend 配置。
-3. **PostgreSQL 初始化完成**：
-   - 已完成 `drizzle-kit push` 与 `apps/web/drizzle/0001_*.sql`、`0002_*.sql` 迁移，**17 张业务表**全部创建成功。
-   - 临时 Public Access TCP Proxy 已关闭并销毁，恢复纯内网访问。
-4. **免费链路已可运行**：
+   - 已配环境变量：`DATABASE_URL=${{Postgres.DATABASE_URL}}`、`NODE_ENV=production`、`APP_BASE_URL=https://app.ichingnames.com`、`FREE_LLM_DAILY_BUDGET_USD=20`、以及 `AUTH_OTP_PEPPER` / `CRON_SECRET` / `OPS_ADMIN_SECRET` / Resend 与 **Paddle Billing Sandbox 全套环境变量**。
+3. **PostgreSQL 初始化与迁移完成**：
+   - 已完成 `0001_*.sql`、`0002_*.sql` 与 `0003_paddle_provider_chk.sql`（通过 `node scripts/db-migrate.mjs` 幂等执行），17 张业务表及 `'paddle'` 约束全部就绪。
+   - 临时 Public Access TCP Proxy 已关闭并移除，恢复纯内网访问（`postgres.railway.internal`）。
+4. **免费与合规链路已上线（HTTP 200）**：
    - 排盘、免费五行画像、个人试读样章、易经起卦与邮箱 OTP 登录均已上线可用。
+   - `/terms`、`/privacy`、`/refund`、`/checkout` 均已验证返回 HTTP `200`，首页展示 `$19.99 USD` / `$12.99 USD` 定价、`support@ichingnames.com` 及页脚合规链接。
+5. **Paddle Billing Sandbox 联调已跑通（2026-12-22 ✅）**：
+   - 已创建 2 个一次性 USD 商品与价格：
+     - `pro_01macrra8ygdpv8ksq83t02mfc` / `pri_01macrs8b7t1yxzw4svb454t1j`（`The Natal Blueprint — 7-Chapter Five Elements & BaZi Dossier`，`$19.99 USD`）
+     - `pro_01macrsrmpmwcanshc6x05wnfr` / `pri_01macrtfsvqxwkprf737nbnngn`（`The Timing Almanac — Annual & 12-Month Solar-Term Guide`，`$12.99 USD`）
+   - 已设置 Checkout Default payment link 为 `https://app.ichingnames.com/checkout`。
+   - 已创建 Webhook Destination `ntfset_01macrwzczkqc17txcwj5qrbq4`（`https://app.ichingnames.com/api/webhooks/paddle`，订阅 `transaction.completed`、`adjustment.created`、`adjustment.updated`）。
+   - 已完成 Sandbox 真实浏览器结账全链路验证：测试交易 `txn_01macx06m3dvfjyxrgh4q4tfdz` → Webhook 验签返回 HTTP `200`（`outcome: "processed"`）→ 订单状态 `paid` / 权益 `active` / 报告生成 `ready`（`7/7` 章可阅读）。
 
 ### 进行中 / 待完成（⏳）
-- Paddle Billing 商家账号注册、域名审核与 Sandbox/Live 密钥配置（代码层 `paddle` 适配器、`/checkout`、`/api/webhooks/paddle` 与 `0003_paddle_provider_chk.sql` 已就绪）
-- 在 Railway 执行数据库迁移 `0003_paddle_provider_chk.sql` 并填入 Paddle 环境变量
+- Paddle Billing **Live 正式环境** 账户认证（KYC）、`app.ichingnames.com` 域名审核与 Live 商品/Webhook/环境变量切换
 - 定时兜底任务（`/api/cron/sweeper`）配置
 - Railway 账户升级 Hobby（\$5/月）
 
@@ -101,21 +108,11 @@
 - **为什么选 Paddle**：支持中国大陆个人开发者 KYC，提现可走 **Payoneer（派安盈）→ 国内银行卡**（满 `$100` 月结），且对“数字化自我反思/文化工具类 SaaS”在合规页面齐全时过审率较高。
 - **接入步骤**：
   - [x] 在 `apps/web/src/lib/payments/` 下新增 `providers/paddle.ts`，在 `index.ts` 注册 `'paddle'`（Webhook 路径 `/api/webhooks/paddle`，新增 `/checkout` Paddle.js 页面与 `0003_paddle_provider_chk.sql` 约束迁移）。
-  - [ ] 推送当前代码至 `main` 触发 Railway 部署，确认 `https://app.ichingnames.com/terms`、`/privacy`、`/refund` 可公开访问。
-  - [ ] 使用 `https://app.ichingnames.com` 提交 Paddle 商户注册与域名审核（定位填写 Automated cultural & astronomical self-reflection SaaS）。
-  - [ ] 在 Paddle（先 Sandbox、后 Live）创建 2 个一次性 Product & Price（均为 USD 一次性定价）：
-    - `The Natal Blueprint — 7-Chapter Five Elements & BaZi Dossier`（`$19.99 USD`）
-    - `The Timing Almanac — Annual & 12-Month Solar-Term Guide`（`$12.99 USD`）
-  - [ ] 在 Paddle **Checkout → Checkout settings** 将 Default payment link 设为 `https://app.ichingnames.com/checkout`。
-  - [ ] 在 Paddle **Developer tools → Notifications** 创建 Webhook Destination：`https://app.ichingnames.com/api/webhooks/paddle`，订阅 `transaction.completed`、`adjustment.created`、`adjustment.updated`。
-  - [ ] 对 Railway Postgres 执行 `0003_paddle_provider_chk.sql`（如通过 `node scripts/db-migrate.mjs`），并在 Railway Variables 配置：
-    - `PAYMENT_PROVIDER=paddle`
-    - `PADDLE_ENV=sandbox`（正式切 `production`）
-    - `PADDLE_API_KEY`（`pdl_sdbx_...` / `pdl_live_...`）
-    - `PADDLE_CLIENT_TOKEN`（`test_...` / `live_...`）
-    - `PADDLE_WEBHOOK_SECRET`（`pdl_ntfset_...`）
-    - `PADDLE_PRICE_ID_NATAL_BLUEPRINT`（`pri_...`）
-    - `PADDLE_PRICE_ID_TIMING_ALMANAC`（`pri_...`）
+  - [x] 推送当前代码至 `main`（`155126b`、`819efdd`）并部署至 Railway，确认 `https://app.ichingnames.com/terms`、`/privacy`、`/refund`、`/checkout` 均返回 HTTP `200`。
+  - [x] 在 Paddle **Sandbox**（`sandbox-vendors.paddle.com`）完成商户注册、2 个一次性 USD 商品价格（`pri_01macrs8b7t1yxzw4svb454t1j` / `pri_01macrtfsvqxwkprf737nbnngn`）、Default payment link（`https://app.ichingnames.com/checkout`）与 Webhook（`ntfset_01macrwzczkqc17txcwj5qrbq4`）配置。
+  - [x] 对 Railway Postgres 执行 `0003_paddle_provider_chk.sql`（`node scripts/db-migrate.mjs`）并关闭临时 TCP Proxy，在 Railway Variables 配置好 Sandbox 环境变量并跑通 Sandbox 支付闭环。
+  - [ ] 使用 `https://app.ichingnames.com` 提交 Paddle **Live**（`vendors.paddle.com`）商户认证与域名审核（定位填写 Automated cultural & astronomical self-reflection SaaS）。
+  - [ ] 审核通过后在 Paddle Live 创建同名 2 个一次性 USD 商品价格、Checkout Default payment link 与 Webhook，并将 Railway 环境变量切换为 Live（`PADDLE_ENV=production`、`pdl_live_...`、`live_...`、`pdl_ntfset_...` 及 Live `pri_...`）。
 
 #### 方案 B（如果重申 Creem）：新建商店再试一次
 - **前提**：必须等 **Phase 2 全部完成**（正式域名上线 + 合规页齐全 + 商店名改掉 `iching-fate`）后再尝试新建商店，切勿在未整改前重复提交（有较大概率再次关联风控被拒）。

@@ -66,5 +66,12 @@ export default async function ChartPage({
     }
   }
 
-  return <ChartResultView chartId={stored.id} chart={chartForView} freeProfile={freeProfile} />;
+  return (
+    <ChartResultView
+      chartId={stored.id}
+      chart={chartForView}
+      freeProfile={freeProfile}
+      accountEmail={actor.userId ? actor.email : null}
+    />
+  );
 }

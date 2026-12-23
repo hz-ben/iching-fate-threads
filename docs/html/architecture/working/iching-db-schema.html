@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IChingNames · 数据库 Schema 明细与架构讲解（17 表全量基线）</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px;font-variant-numeric:tabular-nums}
+body{margin:0;background:#f6f4ee;color:#213933;font:15.5px/1.75 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:#156357;text-underline-offset:4px}
+a:hover{color:#a43d27}
+header{background:#103d36;color:#fffaf0}
+header>div,main,footer,nav{width:min(1180px,92%);margin:auto}
+header>div{padding:38px 0;position:relative}
+header p{max-width:860px;color:#e0ede6}
+header small{color:#e7cb9c}
+h1,h2,h3,h4{font-family:"Songti SC",STSong,serif;line-height:1.35;margin:12px 0}
+h1{font-size:clamp(28px,4vw,42px)}
+h2{font-size:26px}
+h3{font-size:19.5px;margin-top:24px}
+p{margin:8px 0}
+small,.tag,button,.badge{font:650 12px/1.6 system-ui;letter-spacing:.06em}
+.gua{position:absolute;right:3%;top:10%;color:#dcc18e;font:128px/1.2 serif;opacity:.82}
+nav{display:flex;flex-wrap:wrap;gap:10px 16px;padding:16px 0;align-items:center;font-size:13.8px}
+button{margin-left:auto;background:transparent;border:1px solid #9db5a9;color:#13554b;padding:6px 12px;border-radius:4px;cursor:pointer}
+section{padding:26px 0;border-top:1px solid #c8d2c9}
+h2 span{color:#aa572f;font:italic 22px Georgia;margin-right:10px}
+.verdict{background:#e4ede5;border-left:4px solid #156357;padding:14px 18px;margin:16px 0;color:#143e35}
+.verdict b{color:#934625}
+aside{border-left:4px solid #b86035;background:#f5e9d8;padding:14px 18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0}
+article,.box{background:#fffefa;border:1px solid #dbe0d7;border-radius:8px;padding:16px 20px}
+article p,.box p{font-size:14.5px}
+article h3,.box h3{margin-top:4px}
+.tag{color:#196358;text-transform:uppercase}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;margin-right:6px}
+.b-pk{background:#d7ece2;color:#104d40}
+.b-fk{background:#dce6f2;color:#1d4570}
+.b-uq{background:#efe5cf;color:#7a4d12}
+.b-chk{background:#f4dcd5;color:#8e2f1b}
+table{width:100%;border-collapse:collapse;background:#fffefa;font-size:13.8px;margin:12px 0 22px}
+td,th{padding:8px 11px;text-align:left;vertical-align:top;border-bottom:1px solid #dce3db}
+th{background:#1b5147;color:#fff;font-weight:600}
+td:first-child{font-weight:650;width:22%}
+td:nth-child(2){width:18%}
+td:nth-child(3){width:22%}
+td{overflow-wrap:anywhere}
+code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:#e7efe7;color:#23483f;padding:2px 5px;border-radius:3px}
+pre{background:#1c2e2a;color:#e6f0ec;padding:14px 18px;border-radius:6px;overflow-x:auto;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:12px 0}
+strong{color:#934625}
+ul,ol{padding-left:22px}
+li{margin:6px 0}
+.meta{font-size:13.5px;color:#49675d;margin-bottom:8px}
+footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49675d}
+@media(max-width:970px){.gua{display:none}.grid3{grid-template-columns:1fr}}
+@media(max-width:760px){
+  .grid{grid-template-columns:1fr}
+  button{margin:0}
+  table,tbody,tr,td{display:block}
+  thead{display:none}
+  td{padding:6px 12px;border:0}
+  td:first-child,td:nth-child(2),td:nth-child(3){width:100%}
+  td:first-child{background:#dde9e1}
+  tr{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #dce3db}
+  h2{font-size:22px}
+}
+@page{size:A4;margin:14mm}
+@media print{
+  body{font-size:11px;background:#fff}
+  nav,.gua{display:none}
+  main,header>div,footer{width:100%}
+  header{background:#fff;color:#153e35}
+  header small,header p{color:#15574a}
+  header>div,section{padding:8px 0}
+  article,tr,aside,.verdict,.box,pre{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  th{color:#143c34;background:#e0ebe4}
+  .grid,.grid3{display:block}
+  article,.box{margin:7px 0;padding:8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="gua">☷</div>
+    <small>ARCHITECTURE · POSTGRESQL SCHEMA · 2026-12-23</small>
+    <h1>IChingNames · 数据库 Schema 明细与架构讲解</h1>
+    <p>基于 <code>apps/web/src/db/schema.ts</code> 与 <code>apps/web/drizzle/0001–0003</code> 迁移脚本整理。全库共 <strong>17 张 PostgreSQL 业务表</strong>，覆盖用户认证、八字命盘与个人档案、双产品订单与并发履约、Paddle/Creem/Stripe 多渠道支付账本、易经问答及 LLM 成本核算。</p>
+  </div>
+</header>
+
+<nav>
+  <a href="#overview">01 全局概览</a>
+  <a href="#auth">02 用户与认证（4表）</a>
+  <a href="#charts">03 命盘与档案（3表）</a>
+  <a href="#orders">04 订单与履约（4表）</a>
+  <a href="#payments">05 支付与退款账本（3表）</a>
+  <a href="#iching">06 易经问答（1表）</a>
+  <a href="#ops">07 成本与埋点（2表）</a>
+  <a href="#migrations">08 关键设计 &amp; 迁移</a>
+  <button type="button" onclick="window.print()">打印 / 导出 PDF</button>
+</nav>
+
+<main>
+  <section id="overview">
+    <h2><span>01</span>全局概览与表关系</h2>
+    <div class="verdict">
+      <b>核心设计原则：</b>
+      (1) <b>PII 与计算缓存解耦</b>：用户输入（出生日期/地点）严格留在 <code>bazi_charts</code>，而 <code>free_profiles</code> 仅按 <code>(chart_fingerprint, prompt_version)</code> 缓存且零 PII；
+      (2) <b>支付 / 权益 / 删除三态正交</b>：<code>orders</code> 分离 <code>payment_status</code>、<code>entitlement_status</code> 与 <code>deleted_at</code>；
+      (3) <b>并发安全与乱序一致</b>：使用 Fencing Token（<code>lease_epoch</code>）、部分唯一索引、<code>payment_webhook_events</code> 去重队列与 <code>payment_refunds</code> 退款账本。
+    </div>
+
+    <div class="grid3">
+      <div class="box">
+        <div class="tag">01 · Auth &amp; Identity（4表）</div>
+        <p><code>users</code>、<code>auth_identities</code>、<code>auth_sessions</code>、<code>email_otp_challenges</code>。支撑邮箱 OTP 无密码登录、会话吊销与账号注销。</p>
+      </div>
+      <div class="box">
+        <div class="tag">02 · Charts &amp; Profiles（3表）</div>
+        <p><code>bazi_charts</code>、<code>profiles</code>、<code>free_profiles</code>。支撑匿名试算、登录后认领、多亲友档案及免费画像缓存。</p>
+      </div>
+      <div class="box">
+        <div class="tag">03 · Orders &amp; Delivery（4表）</div>
+        <p><code>orders</code>、<code>report_jobs</code>、<code>report_access_tokens</code>、<code>email_deliveries</code>。支撑双产品下单、断点续跑与邮件找回。</p>
+      </div>
+      <div class="box">
+        <div class="tag">04 · Payment Ledger（3表）</div>
+        <p><code>payment_webhook_events</code>、<code>payment_refunds</code>、<code>stripe_events</code>（历史兼容）。支撑 Paddle/Creem/Stripe 幂等回调。</p>
+      </div>
+      <div class="box">
+        <div class="tag">05 · I Ching（1表）</div>
+        <p><code>iching_readings</code>。创建即落盘 6 爻防刷，支持逐爻揭晓与幂等重试。</p>
+      </div>
+      <div class="box">
+        <div class="tag">06 · Accounting &amp; Funnel（2表）</div>
+        <p><code>llm_call_logs</code>、<code>analytics_events</code>。记录每次 LLM 调用成本（含失败/质检拦截）与无 PII 漏斗事件。</p>
+      </div>
+    </div>
+
+    <pre>users (1) ──┬── (N) auth_identities / auth_sessions
+            ├── (N) profiles (每人至多 1 个未删除 is_primary=true)
+            ├── (N) bazi_charts (也可仅凭 visitor_token_hash 匿名存在，登录后认领)
+            ├── (N) iching_readings
+            └── (N) orders ──┬── (1) report_jobs (lease_epoch + section_checkpoints)
+                             ├── (N) report_access_tokens (browser / email SHA-256 令牌)
+                             ├── (N) email_deliveries (claim_expires_at 原子锁)
+                             └── (N) payment_refunds (provider + provider_refund_id 去重)</pre>
+  </section>
+
+  <section id="auth">
+    <h2><span>02</span>用户与认证域（4 张表）</h2>
+
+    <h3>2.1 <code>users</code> — 用户主表</h3>
+    <p class="meta">邮箱 OTP 首次验证成功时自动创建，支持软删除标志 <code>deleted_at</code> 与整号注销清理。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>用户全局唯一主键</td></tr>
+        <tr><td><code>email</code></td><td><code>text</code></td><td><span class="badge b-uq">UNIQUE</span></td><td>归一化小写邮箱</td></tr>
+        <tr><td><code>display_name</code></td><td><code>text</code></td><td>nullable</td><td>用户昵称</td></tr>
+        <tr><td><code>avatar_url</code></td><td><code>text</code></td><td>nullable</td><td>头像 URL</td></tr>
+        <tr><td><code>role</code></td><td><code>text</code> / <code>'user'</code></td><td><code>NOT NULL</code></td><td><code>'user' | 'admin'</code></td></tr>
+        <tr><td><code>locale</code></td><td><code>text</code> / <code>'en'</code></td><td><code>NOT NULL</code></td><td>偏好语言 <code>'en' | 'zh'</code></td></tr>
+        <tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>软删除时间戳</td></tr>
+        <tr><td><code>created_at / updated_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>创建与更新时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>2.2 <code>auth_identities</code> — 多登录渠道绑定</h3>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>主键</td></tr>
+        <tr><td><code>user_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → users.id</span></td><td>所属用户</td></tr>
+        <tr><td><code>provider</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td><code>'email_otp' | 'google' | 'apple'</code></td></tr>
+        <tr><td><code>provider_subject</code></td><td><code>text</code></td><td><span class="badge b-uq">UQ(provider, provider_subject)</span></td><td>第三方/邮箱主体标识</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>绑定时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>2.3 <code>auth_sessions</code> — 登录会话表</h3>
+    <p class="meta">Cookie 中保存随机原始 Token，库中仅存加盐哈希 <code>token_hash</code>，支持随时吊销。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>会话 ID</td></tr>
+        <tr><td><code>user_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → users.id</span> · <code>auth_sessions_user_idx</code></td><td>所属用户</td></tr>
+        <tr><td><code>token_hash</code></td><td><code>text</code></td><td><span class="badge b-uq">UNIQUE</span></td><td>会话令牌哈希</td></tr>
+        <tr><td><code>expires_at</code></td><td><code>timestamptz</code></td><td><code>NOT NULL</code></td><td>过期时间</td></tr>
+        <tr><td><code>revoked_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>登出或注销时写入吊销时间</td></tr>
+        <tr><td><code>last_seen_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>最近活跃时间</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>签发时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>2.4 <code>email_otp_challenges</code> — 邮箱一次性验证码</h3>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>挑战 ID</td></tr>
+        <tr><td><code>email</code></td><td><code>text</code></td><td><code>IDX(email, created_at)</code></td><td>目标邮箱（用于限流与检索）</td></tr>
+        <tr><td><code>code_hash</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>结合 <code>AUTH_OTP_PEPPER</code> 的验证码哈希</td></tr>
+        <tr><td><code>attempts</code></td><td><code>smallint</code> / <code>0</code></td><td><code>NOT NULL</code></td><td>已尝试校验次数（防爆破）</td></tr>
+        <tr><td><code>expires_at</code></td><td><code>timestamptz</code></td><td><code>NOT NULL</code></td><td>验证码有效期</td></tr>
+        <tr><td><code>consumed_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>核销时间（防重放）</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>发送时间</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="charts">
+    <h2><span>03</span>命盘与个人档案域（3 张表）</h2>
+
+    <h3>3.1 <code>bazi_charts</code> — 不可变排盘快照表</h3>
+    <p class="meta">每次提交生成独立不可变行；通过 <code>chart_fingerprint</code> 复用无 PII 的 <code>free_profiles</code>，同时严格隔离用户的原始输入。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>命盘 ID</td></tr>
+        <tr><td><code>user_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → users.id</span> · <code>IDX</code></td><td>归属用户（匿名试算时为 <code>NULL</code>）</td></tr>
+        <tr><td><code>profile_id</code></td><td><code>uuid</code></td><td><code>IDX</code></td><td>关联个人档案 ID</td></tr>
+        <tr><td><code>visitor_token_hash</code></td><td><code>text</code></td><td><code>IDX</code></td><td>匿名访客 Cookie 哈希，用于归属与认领</td></tr>
+        <tr><td><code>chart_fingerprint</code></td><td><code>text</code></td><td><code>IDX</code></td><td>确定性命盘指纹（关联免费画像缓存）</td></tr>
+        <tr><td><code>input_snapshot</code></td><td><code>jsonb</code></td><td>nullable</td><td>原始出生日期/时间/地点输入（含 PII）</td></tr>
+        <tr><td><code>basis_snapshot</code></td><td><code>jsonb</code></td><td>nullable</td><td>真太阳时/经纬度/子时换日计算依据</td></tr>
+        <tr><td><code>chart_snapshot</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td>四柱/三柱干支、十神、藏干、纳音等确定性结果</td></tr>
+        <tr><td><code>evidence_snapshot</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td>Ch1–Ch7 解读可追溯证据包</td></tr>
+        <tr><td><code>sellability</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>可售性判定（如 <code>PREVIEW_ONLY_BLOCKED</code> 禁购）</td></tr>
+        <tr><td><code>ruleset_version</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>排盘规则版本号</td></tr>
+        <tr><td><code>lib_versions</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td><code>tyme4ts</code> 等核心库版本记录</td></tr>
+        <tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>软删除时间（用户自助删除）</td></tr>
+        <tr><td><code>expires_at</code></td><td><code>timestamptz</code></td><td><code>NOT NULL</code></td><td>匿名记录过期时间</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>创建时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>3.2 <code>profiles</code> — 多亲友档案表</h3>
+    <p class="meta">已登录用户可维护本人及伴侣/家人/朋友档案；通过部分唯一索引确保每人最多仅有一个未删除的主档案。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>档案 ID</td></tr>
+        <tr><td><code>owner_user_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → users.id</span> · <code>IDX</code></td><td>档案所属用户</td></tr>
+        <tr><td><code>label</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>档案显示名（1–60 字符）</td></tr>
+        <tr><td><code>relation_type</code></td><td><code>text</code> / <code>'self'</code></td><td><code>NOT NULL</code></td><td><code>'self' | 'partner' | 'family' | 'friend'</code></td></tr>
+        <tr><td><code>gender</code></td><td><code>text</code></td><td>nullable</td><td><code>'male' | 'female' | 'unspecified' | null</code></td></tr>
+        <tr><td><code>is_primary</code></td><td><code>boolean</code> / <code>false</code></td><td><span class="badge b-uq">PARTIAL UQ(owner_user_id)</span></td><td>条件：<code>WHERE is_primary = true AND deleted_at IS NULL</code></td></tr>
+        <tr><td><code>latest_chart_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → bazi_charts.id</span></td><td>最近关联命盘</td></tr>
+        <tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>软删除时间</td></tr>
+        <tr><td><code>created_at / updated_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>创建与更新时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>3.3 <code>free_profiles</code> — 免费画像与样章缓存（零 PII）</h3>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>缓存 ID</td></tr>
+        <tr><td><code>chart_fingerprint</code></td><td><code>text</code></td><td><span class="badge b-uq">UQ(chart_fingerprint, prompt_version)</span></td><td>命盘结构指纹</td></tr>
+        <tr><td><code>prompt_version</code></td><td><code>text</code></td><td>复合唯一键</td><td>含语言隔离（如 <code>free-v1.0.0:en</code> / <code>:zh</code>）</td></tr>
+        <tr><td><code>profile_content</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td>免费五行画像结构化文本</td></tr>
+        <tr><td><code>sample_chapter</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td>购前个人试读样章（下单时锁定 <code>free_profile_id</code>）</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>生成时间</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="orders">
+    <h2><span>04</span>订单与履约域（4 张表）</h2>
+
+    <h3>4.1 <code>orders</code> — 商业订单主表</h3>
+    <p class="meta">支持双产品（<code>natal_blueprint</code> $19.99 / <code>timing_almanac</code> $12.99）与多支付商，严控购买来源与渠道合法性。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>订单 ID</td></tr>
+        <tr><td><code>user_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → users.id</span> · <code>IDX</code></td><td>归属用户（访客下单可为 <code>NULL</code>）</td></tr>
+        <tr><td><code>chart_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → bazi_charts.id</span></td><td>关联命盘</td></tr>
+        <tr><td><code>free_profile_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → free_profiles.id</span></td><td>购前锁定的免费样章快照</td></tr>
+        <tr><td><code>email</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>买家收件与找回邮箱</td></tr>
+        <tr><td><code>order_session_hash</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>结账浏览器临时会话 Cookie 哈希</td></tr>
+        <tr><td><code>order_source</code></td><td><code>text</code> / <code>'purchase'</code></td><td><span class="badge b-chk">CHK</span></td><td><code>'purchase' | 'redeem'</code></td></tr>
+        <tr><td><code>product_type</code></td><td><code>text</code> / <code>'natal_blueprint'</code></td><td><code>IDX(user_id, chart_id, product_type)</code></td><td><code>'natal_blueprint' | 'timing_almanac'</code></td></tr>
+        <tr><td><code>payment_provider</code></td><td><code>text</code></td><td><span class="badge b-chk">orders_source_provider_chk</span></td><td><code>'paddle' | 'creem' | 'stripe' | 'demo'</code>（<code>redeem</code> 时为 <code>NULL</code>）</td></tr>
+        <tr><td><code>provider_checkout_id</code></td><td><code>text</code></td><td><span class="badge b-uq">PARTIAL UQ(provider, id)</span></td><td>如 Paddle Transaction ID（<code>txn_...</code>）</td></tr>
+        <tr><td><code>provider_payment_id</code></td><td><code>text</code></td><td><span class="badge b-uq">PARTIAL UQ(provider, id)</span></td><td>支付平台付款流水 ID</td></tr>
+        <tr><td><code>stripe_session_id / stripe_payment_intent_id</code></td><td><code>text</code></td><td><span class="badge b-uq">UNIQUE</span></td><td>历史 Stripe 兼容字段</td></tr>
+        <tr><td><code>amount_cents / refunded_cents</code></td><td><code>integer</code> / <code>refunded=0</code></td><td><code>NOT NULL</code></td><td>订单金额与单调累加已退金额（美分）</td></tr>
+        <tr><td><code>currency</code></td><td><code>text</code> / <code>'usd'</code></td><td><code>NOT NULL</code></td><td>结算币种</td></tr>
+        <tr><td><code>payment_status</code></td><td><code>text</code> / <code>'unpaid'</code></td><td><code>NOT NULL</code></td><td>支付状态（<code>unpaid | paid | partially_refunded | fully_refunded | refund_requested | disputed</code>）</td></tr>
+        <tr><td><code>entitlement_status</code></td><td><code>text</code> / <code>'inactive'</code></td><td><code>NOT NULL</code></td><td>权益状态（<code>inactive | active | revoked_refund | revoked_dispute</code>）</td></tr>
+        <tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>隐私删除标记（删除后阻断访问与邮件重发）</td></tr>
+        <tr><td><code>attribution</code></td><td><code>jsonb</code></td><td>nullable</td><td>UTM 来源、referrer 与落地页归因</td></tr>
+        <tr><td><code>created_at / updated_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>创建与更新时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>4.2 <code>report_jobs</code> — 付费报告异步生成与租约表</h3>
+    <p class="meta">每个订单严格对应一条生成任务；通过递增 <code>lease_epoch</code> 防止并发 Worker 脑裂覆盖已完成章节。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>任务 ID</td></tr>
+        <tr><td><code>order_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → orders.id</span> · <span class="badge b-uq">UQ(order_id)</span></td><td>一对一关联订单</td></tr>
+        <tr><td><code>status</code></td><td><code>text</code> / <code>'pending'</code></td><td><code>NOT NULL</code></td><td><code>pending | running | ready | failed_retryable | failed_terminal</code></td></tr>
+        <tr><td><code>lease_owner</code></td><td><code>text</code></td><td>nullable</td><td>当前持有租约的 Worker 标识</td></tr>
+        <tr><td><code>lease_epoch</code></td><td><code>bigint</code> / <code>0</code></td><td><code>NOT NULL</code></td><td>Fencing Token，每次抢占递增</td></tr>
+        <tr><td><code>lease_expires_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>租约过期时间（45s 心跳续期）</td></tr>
+        <tr><td><code>next_retry_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>退避重试调度时间</td></tr>
+        <tr><td><code>attempt_count</code></td><td><code>integer</code> / <code>0</code></td><td><code>NOT NULL</code></td><td>已尝试次数</td></tr>
+        <tr><td><code>section_checkpoints</code></td><td><code>jsonb</code> / <code>{}</code></td><td><code>NOT NULL</code></td><td>已完成章节断点缓存，支持失败从断点续跑</td></tr>
+        <tr><td><code>report_content</code></td><td><code>jsonb</code></td><td>nullable</td><td>最终装配完整的出版级报告 JSON</td></tr>
+        <tr><td><code>last_error</code></td><td><code>text</code></td><td>nullable</td><td>最近失败原因（前端脱敏展示）</td></tr>
+        <tr><td><code>created_at / updated_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>创建与更新时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>4.3 <code>report_access_tokens</code> — 报告访问令牌表</h3>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>令牌 ID</td></tr>
+        <tr><td><code>order_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → orders.id</span></td><td>对应订单</td></tr>
+        <tr><td><code>token_hash</code></td><td><code>text</code></td><td><span class="badge b-uq">UNIQUE</span></td><td>SHA-256 令牌哈希</td></tr>
+        <tr><td><code>channel</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td><code>'browser' | 'email'</code>（浏览器凭证 vs 邮件 Magic Link）</td></tr>
+        <tr><td><code>expires_at</code></td><td><code>timestamptz</code></td><td><code>NOT NULL</code></td><td>过期时间</td></tr>
+        <tr><td><code>revoked_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>注销/退款时吊销</td></tr>
+        <tr><td><code>last_accessed_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>最近阅读时间</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>签发时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>4.4 <code>email_deliveries</code> — 邮件投递与原子认领锁</h3>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>投递 ID</td></tr>
+        <tr><td><code>order_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → orders.id</span></td><td>对应订单</td></tr>
+        <tr><td><code>kind</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td><code>'report_ready' | 'magic_recovery'</code></td></tr>
+        <tr><td><code>to_email</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>收件人邮箱</td></tr>
+        <tr><td><code>status</code></td><td><code>text</code> / <code>'pending'</code></td><td><code>NOT NULL</code></td><td><code>pending | sending | sent | bounced | failed | cancelled</code></td></tr>
+        <tr><td><code>claim_expires_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td><code>sending</code> 原子认领锁过期时间，防并发重发</td></tr>
+        <tr><td><code>provider_message_id</code></td><td><code>text</code></td><td>nullable</td><td>Resend 返回的消息 ID</td></tr>
+        <tr><td><code>attempt_count</code></td><td><code>integer</code> / <code>0</code></td><td><code>NOT NULL</code></td><td>发送尝试次数</td></tr>
+        <tr><td><code>created_at / updated_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>创建与更新时间</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="payments">
+    <h2><span>05</span>多渠道支付与退款账本（3 张表）</h2>
+
+    <h3>5.1 <code>payment_webhook_events</code> — 多渠道 Webhook 幂等与乱序队列</h3>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>provider</code></td><td><code>text</code></td><td><span class="badge b-pk">PK(provider, event_id)</span></td><td><code>'paddle' | 'creem' | 'stripe' | 'demo'</code></td></tr>
+        <tr><td><code>event_id</code></td><td><code>text</code></td><td>复合主键</td><td>支付商事件唯一 ID（如 Paddle <code>evt_...</code>）</td></tr>
+        <tr><td><code>event_type</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>事件类型（如 <code>transaction.completed</code>）</td></tr>
+        <tr><td><code>provider_payment_id</code></td><td><code>text</code></td><td><code>IDX(provider, provider_payment_id)</code></td><td>支付流水 ID（用于匹配订单）</td></tr>
+        <tr><td><code>order_id_hint</code></td><td><code>uuid</code></td><td>nullable</td><td>从 <code>custom_data.order_id</code> 提取的提示 ID</td></tr>
+        <tr><td><code>status</code></td><td><code>text</code> / <code>'processed'</code></td><td><code>IDX(provider, status)</code></td><td><code>processed | unmatched_retry | ignored | needs_review | dead_letter</code></td></tr>
+        <tr><td><code>payload</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td>归一化事件载荷快照</td></tr>
+        <tr><td><code>received_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>接收时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>5.2 <code>payment_refunds</code> — 已确认退款明细账本</h3>
+    <p class="meta">防止同一笔退款 Webhook 重试或部分退款事件造成 <code>orders.refunded_cents</code> 重复累加。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>退款流水主键</td></tr>
+        <tr><td><code>order_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → orders.id</span> · <code>IDX</code></td><td>关联订单</td></tr>
+        <tr><td><code>provider</code></td><td><code>text</code></td><td><span class="badge b-uq">UQ(provider, provider_refund_id)</span></td><td>支付通道名</td></tr>
+        <tr><td><code>provider_refund_id</code></td><td><code>text</code></td><td>复合唯一键</td><td>支付商退款/调整 ID（如 Paddle <code>adj_...</code>）</td></tr>
+        <tr><td><code>amount_cents</code></td><td><code>integer</code></td><td><code>NOT NULL</code></td><td>本次确认退款金额（美分）</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>入账时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>5.3 <code>stripe_events</code> — 历史 Stripe 事件兼容表</h3>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>event_id</code></td><td><code>text</code></td><td><span class="badge b-pk">PK</span></td><td>Stripe 事件 ID</td></tr>
+        <tr><td><code>event_type</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>事件类型</td></tr>
+        <tr><td><code>status</code></td><td><code>text</code> / <code>'processed'</code></td><td><code>NOT NULL</code></td><td><code>processed | unmatched_retry | ignored</code></td></tr>
+        <tr><td><code>payload</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td>原始载荷</td></tr>
+        <tr><td><code>received_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>接收时间</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="iching">
+    <h2><span>06</span>易经问答域（1 张表）</h2>
+
+    <h3>6.1 <code>iching_readings</code> — 易经起卦与解读会话表</h3>
+    <p class="meta">创建会话时即生成并持久化 6 爻（<code>raw_lines</code>）防止刷卦，通过条件唯一索引保证同用户/同访客 <code>idempotency_key</code> 幂等创建。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>起卦会话 ID</td></tr>
+        <tr><td><code>user_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → users.id</span> · <code>IDX</code></td><td>归属用户（匿名起卦时为 <code>NULL</code>）</td></tr>
+        <tr><td><code>visitor_token_hash</code></td><td><code>text</code></td><td><code>IDX</code></td><td>访客 Cookie 哈希</td></tr>
+        <tr><td><code>idempotency_key</code></td><td><code>text</code></td><td><span class="badge b-uq">PARTIAL UQ(user/visitor, idempotency_key)</span></td><td>仅对未删除记录生效，防并发重复建卦</td></tr>
+        <tr><td><code>question_text</code></td><td><code>text</code></td><td>nullable</td><td>用户所问事项</td></tr>
+        <tr><td><code>status</code></td><td><code>text</code> / <code>'casting'</code></td><td><code>NOT NULL</code></td><td><code>casting | casted | interpreting | ready | failed</code></td></tr>
+        <tr><td><code>revealed_count</code></td><td><code>smallint</code> / <code>0</code></td><td><code>NOT NULL</code></td><td>已逐爻揭晓数（0–6）</td></tr>
+        <tr><td><code>raw_lines</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td>6 爻原始铜钱结果数组</td></tr>
+        <tr><td><code>cast_snapshot</code></td><td><code>jsonb</code></td><td>nullable</td><td>本卦、变卦、动爻与朱熹取辞规则快照</td></tr>
+        <tr><td><code>interpretation</code></td><td><code>jsonb</code></td><td>nullable</td><td>AI 文化自省解读结果</td></tr>
+        <tr><td><code>ruleset_version</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>取辞规则版本</td></tr>
+        <tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>nullable</td><td>软删除时间</td></tr>
+        <tr><td><code>expires_at</code></td><td><code>timestamptz</code></td><td><code>NOT NULL</code></td><td>匿名会话过期时间</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>创建时间</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="ops">
+    <h2><span>07</span>成本核算与商业漏斗域（2 张表）</h2>
+
+    <h3>7.1 <code>llm_call_logs</code> — LLM 单次调用成本账本</h3>
+    <p class="meta">全量记录免费画像、付费报告与易经解读的每次模型调用（含失败与质检打回），用于控制 <code>FREE_LLM_DAILY_BUDGET_USD</code> 日预算熔断。</p>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>日志 ID</td></tr>
+        <tr><td><code>ref_type</code></td><td><code>text</code></td><td><code>IDX(ref_type, created_at)</code></td><td><code>'free' | 'paid' | 'iching'</code></td></tr>
+        <tr><td><code>ref_id</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>关联命盘 / 订单 / 卦象 ID</td></tr>
+        <tr><td><code>section</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>调用模块或章节标识</td></tr>
+        <tr><td><code>model</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>实际调用的模型名称</td></tr>
+        <tr><td><code>prompt_tokens / completion_tokens</code></td><td><code>integer</code> / <code>0</code></td><td><code>NOT NULL</code></td><td>输入与输出 Token 消耗</td></tr>
+        <tr><td><code>cost_micros</code></td><td><code>integer</code> / <code>0</code></td><td><code>NOT NULL</code></td><td>微美元计费成本（1 USD = 1,000,000 micros）</td></tr>
+        <tr><td><code>status</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td><code>'ok' | 'error' | 'val_failed' | 'fallback'</code></td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>调用时间</td></tr>
+      </tbody>
+    </table>
+
+    <h3>7.2 <code>analytics_events</code> — 无 PII 商业漏斗埋点表</h3>
+    <table>
+      <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>事件 ID</td></tr>
+        <tr><td><code>event_name</code></td><td><code>text</code></td><td><code>IDX(event_name, created_at)</code></td><td>漏斗事件名</td></tr>
+        <tr><td><code>visitor_anon_id</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>匿名访客统计标识（无 PII）</td></tr>
+        <tr><td><code>chart_id</code></td><td><code>uuid</code></td><td>nullable</td><td>关联命盘 ID</td></tr>
+        <tr><td><code>properties</code></td><td><code>jsonb</code> / <code>{}</code></td><td><code>NOT NULL</code></td><td>事件扩展属性</td></tr>
+        <tr><td><code>created_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>上报时间</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="migrations">
+    <h2><span>08</span>关键约束、并发机制与迁移脚本</h2>
+    <div class="grid">
+      <article>
+        <h3>1. 迁移文件演进（<code>apps/web/drizzle/</code>）</h3>
+        <ul>
+          <li><code>0001_phase1_3_backfill_and_constraints.sql</code>：幂等创建 <code>users</code>、<code>auth_*</code>、<code>profiles</code>、<code>payment_webhook_events</code>、<code>payment_refunds</code>，补全多渠道字段并回填历史 Stripe/Demo 订单。</li>
+          <li><code>0002_p2_hardening.sql</code>：新增 <code>orders.product_type</code>（回填 <code>timing_almanac</code>）、<code>orders_user_chart_product_idx</code> 及 <code>iching_readings</code> 条件幂等唯一索引。</li>
+          <li><code>0003_paddle_provider_chk.sql</code>：重建 <code>orders_source_provider_chk</code> 约束，将 <code>'paddle'</code> 纳入合法支付通道（已于 2026-12-22 在 Railway Postgres 执行）。</li>
+        </ul>
+      </article>
+      <article>
+        <h3>2. 线上执行方式（<code>scripts/db-migrate.mjs</code>）</h3>
+        <p>Docker 运行镜像仅启动 <code>node apps/web/server.js</code>，<strong>不会自动执行迁移</strong>。新增 SQL 迁移文件后，需按如下流程执行：</p>
+        <ol>
+          <li>在 Railway Postgres 临时开启 Public Networking（TCP Proxy）。</li>
+          <li>本地运行：<code>DATABASE_URL="&lt;Public_URL&gt;" node scripts/db-migrate.mjs</code>。</li>
+          <li>确认全部 SQL 幂等执行成功后，立即关闭并移除 TCP Proxy 恢复内网隔离。</li>
+        </ol>
+      </article>
+    </div>
+
+    <aside>
+      <strong>CHECK 约束核心规则（<code>orders_source_provider_chk</code>）：</strong>
+      当 <code>order_source = 'purchase'</code> 时，<code>payment_provider</code> 必须为 <code>('paddle', 'creem', 'stripe', 'demo')</code> 之一；当 <code>order_source = 'redeem'</code> 时，<code>payment_provider</code> 必须为 <code>NULL</code>。任何越界写入都会被数据库直接拒绝。
+    </aside>
+  </section>
+</main>
+
+<footer>
+  <p>文档源码基线：<code>apps/web/src/db/schema.ts</code> · <code>apps/web/drizzle/0001–0003</code> · <code>scripts/db-migrate.mjs</code> · 更新于 2026-12-23</p>
+</footer>
+</body>
+</html>

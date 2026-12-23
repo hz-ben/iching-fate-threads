@@ -783,6 +783,12 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
               })}
             </div>
           )}
+          <p className="text-xs text-[#667c75] pt-2 border-t border-[#e7ece7]">
+            {isZh ? '找不到未登录时购买的报告？' : 'Missing a report purchased before signing in?'}{' '}
+            <Link href="/recover" className="text-[#156357] underline underline-offset-2 hover:text-[#103d36]">
+              {isZh ? '通过购买邮箱找回' : 'Recover via purchase email'}
+            </Link>
+          </p>
         </section>
       )}
 

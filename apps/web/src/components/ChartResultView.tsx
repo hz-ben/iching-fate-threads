@@ -15,20 +15,128 @@ export function ChartResultView({
   chartId,
   chart,
   freeProfile,
+  accountEmail = null,
 }: {
   chartId: string;
   chart: BaziChartResult;
   freeProfile: StoredFreeProfile | null;
+  accountEmail?: string | null;
 }) {
   const router = useRouter();
   const { locale, dict } = useLocale();
   const [showAppendix, setShowAppendix] = useState(false);
   const [retryingWindow, setRetryingWindow] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<ReportProductType>('natal_blueprint');
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(accountEmail);
   const [checkoutEmail, setCheckoutEmail] = useState('');
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [threePillarConfirmed, setThreePillarConfirmed] = useState(chart.pillarCount === 4);
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [modalStep, setModalStep] = useState<'choose' | 'otp'>('choose');
+  const [otpCode, setOtpCode] = useState('');
+  const [modalBusy, setModalBusy] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [modalNotice, setModalNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSignedInEmail(accountEmail ?? null);
+  }, [accountEmail]);
+
+  async function startCheckout(emailToUse?: string) {
+    setCheckoutError(null);
+    setCheckoutLoading(true);
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chartId,
+          ...(emailToUse ? { email: emailToUse } : {}),
+          locale,
+          productType: selectedProduct,
+          threePillarAcknowledged: threePillarConfirmed,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCheckoutError(data.error ?? dict.chart.checkoutErrFailed);
+        return;
+      }
+      window.location.href = data.checkoutUrl;
+    } catch {
+      setCheckoutError(dict.chart.checkoutErrNetwork);
+    } finally {
+      setCheckoutLoading(false);
+    }
+  }
+
+  async function requestCheckoutOtp() {
+    const email = checkoutEmail.trim();
+    setModalError(null);
+    setModalNotice(null);
+    setModalBusy(true);
+    try {
+      const res = await fetch('/api/auth/otp/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, locale }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setModalError(data.error ?? (locale === 'zh' ? '验证码发送失败，请稍后重试。' : 'Failed to send verification code.'));
+        return;
+      }
+      setModalStep('otp');
+      setModalNotice(
+        locale === 'zh'
+          ? `验证码已发送至 ${email}，请查收邮箱。`
+          : `Verification code sent to ${email}.`,
+      );
+    } catch {
+      setModalError(dict.chart.checkoutErrNetwork);
+    } finally {
+      setModalBusy(false);
+    }
+  }
+
+  async function verifyCheckoutOtpAndContinue() {
+    const email = checkoutEmail.trim();
+    const code = otpCode.trim();
+    if (!code) {
+      setModalError(locale === 'zh' ? '请输入邮箱验证码。' : 'Please enter the verification code.');
+      return;
+    }
+    setModalError(null);
+    setModalBusy(true);
+    try {
+      const res = await fetch('/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code, locale }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setModalError(data.error ?? (locale === 'zh' ? '验证码无效或已过期。' : 'Invalid or expired verification code.'));
+        return;
+      }
+      await fetch('/api/auth/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'claim', chartIds: [chartId] }),
+      }).catch(() => {});
+
+      const verifiedEmail = data.user?.email ?? email;
+      setSignedInEmail(verifiedEmail);
+      setShowCheckoutModal(false);
+      router.refresh();
+      await startCheckout();
+    } catch {
+      setModalError(dict.chart.checkoutErrNetwork);
+    } finally {
+      setModalBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -482,46 +590,40 @@ export function ChartResultView({
                           ? '当前选择：《本命典》($19.99)'
                           : 'Selected: The Natal Blueprint ($19.99)'}
                     </div>
-                    <input
-                      type="email"
-                      value={checkoutEmail}
-                      onChange={(e) => setCheckoutEmail(e.target.value)}
-                      placeholder={dict.chart.emailPlaceholder}
-                      className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
-                    />
+                    {signedInEmail ? (
+                      <div className="rounded-lg border border-[#c8d8ce] bg-[#f1f6f2] px-3.5 py-2.5 text-xs space-y-1">
+                        <div className="text-[#49675d]">
+                          {locale === 'zh' ? '已登录账号邮箱（自动关联报告）' : 'Signed-in account email'}
+                        </div>
+                        <div className="font-mono font-semibold text-[#103d36] break-all">{signedInEmail}</div>
+                      </div>
+                    ) : (
+                      <input
+                        type="email"
+                        value={checkoutEmail}
+                        onChange={(e) => setCheckoutEmail(e.target.value)}
+                        placeholder={dict.chart.emailPlaceholder}
+                        className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
+                      />
+                    )}
                     <button
                       type="button"
                       disabled={!threePillarConfirmed || checkoutLoading}
                       onClick={async () => {
                         setCheckoutError(null);
+                        if (signedInEmail) {
+                          await startCheckout();
+                          return;
+                        }
                         if (!checkoutEmail.includes('@')) {
                           setCheckoutError(dict.chart.checkoutErrEmail);
                           return;
                         }
-                        setCheckoutLoading(true);
-                        try {
-                          const res = await fetch('/api/checkout', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              chartId,
-                              email: checkoutEmail.trim(),
-                              locale,
-                              productType: selectedProduct,
-                              threePillarAcknowledged: threePillarConfirmed,
-                            }),
-                          });
-                          const data = await res.json();
-                          if (!res.ok) {
-                            setCheckoutError(data.error ?? dict.chart.checkoutErrFailed);
-                            return;
-                          }
-                          window.location.href = data.checkoutUrl;
-                        } catch {
-                          setCheckoutError(dict.chart.checkoutErrNetwork);
-                        } finally {
-                          setCheckoutLoading(false);
-                        }
+                        setModalStep('choose');
+                        setOtpCode('');
+                        setModalError(null);
+                        setModalNotice(null);
+                        setShowCheckoutModal(true);
                       }}
                       className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#a43d27] text-white px-5 py-3 text-sm font-semibold hover:bg-[#8c321f] disabled:opacity-50 transition cursor-pointer"
                     >
@@ -602,6 +704,133 @@ export function ChartResultView({
           </div>
         )}
       </div>
+      {showCheckoutModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#d6ded7] bg-[#fffefa] p-6 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#156357]">
+                  {locale === 'zh' ? '下单前确认' : 'Before Checkout'}
+                </div>
+                <h3 className="font-serif-editorial text-xl font-bold text-[#103d36] mt-0.5">
+                  {modalStep === 'choose'
+                    ? locale === 'zh'
+                      ? '登录关联账户，或继续匿名购买？'
+                      : 'Sign in to save to your account, or continue as guest?'
+                    : locale === 'zh'
+                      ? '输入邮箱验证码'
+                      : 'Enter verification code'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={modalBusy}
+                onClick={() => setShowCheckoutModal(false)}
+                className="text-xs text-[#667c75] hover:text-[#103d36] px-2 py-1 cursor-pointer"
+              >
+                {locale === 'zh' ? '关闭' : 'Close'}
+              </button>
+            </div>
+
+            <div className="rounded-lg bg-[#f4f0e5] px-3.5 py-2 text-xs text-[#49675d]">
+              {locale === 'zh' ? '当前邮箱：' : 'Email: '}
+              <span className="font-mono font-semibold text-[#103d36]">{checkoutEmail.trim()}</span>
+            </div>
+
+            {modalStep === 'choose' ? (
+              <>
+                <p className="text-sm text-[#4e665f] leading-relaxed">
+                  {locale === 'zh'
+                    ? '先用此邮箱验证码登录，购买后的报告将自动保存在您的账户中，随时可在「账号与档案」管理与阅读；您也可以不登录，仅凭邮件链接与找回页面访问。'
+                    : 'Signing in with a one-time email code saves this report directly under your account for easy access anytime. Or you can continue as a guest and access it via email link.'}
+                </p>
+
+                {modalError && <p className="text-xs text-[#8e2f1b]">{modalError}</p>}
+
+                <div className="space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={modalBusy}
+                    onClick={requestCheckoutOtp}
+                    className="w-full rounded-lg bg-[#103d36] text-[#fffaf0] px-4 py-2.5 text-sm font-semibold hover:bg-[#17554b] disabled:opacity-50 cursor-pointer"
+                  >
+                    {modalBusy
+                      ? locale === 'zh'
+                        ? '正在发送验证码...'
+                        : 'Sending code...'
+                      : locale === 'zh'
+                        ? '先登录并关联到账户（推荐）'
+                        : 'Sign in & Save to Account (Recommended)'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={modalBusy}
+                    onClick={() => {
+                      setShowCheckoutModal(false);
+                      void startCheckout(checkoutEmail.trim());
+                    }}
+                    className="w-full rounded-lg border border-[#c6d1c8] bg-white text-[#213933] px-4 py-2.5 text-sm font-medium hover:bg-[#f4f0e5] disabled:opacity-50 cursor-pointer"
+                  >
+                    {locale === 'zh' ? '不登录，继续匿名生成报告' : 'Continue as Guest Without Signing In'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                {modalNotice && <p className="text-xs text-[#156357]">{modalNotice}</p>}
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder={locale === 'zh' ? '请输入 6 位邮箱验证码' : 'Enter 6-digit email code'}
+                  className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-[#156357]"
+                />
+                {modalError && <p className="text-xs text-[#8e2f1b]">{modalError}</p>}
+                <button
+                  type="button"
+                  disabled={modalBusy}
+                  onClick={verifyCheckoutOtpAndContinue}
+                  className="w-full rounded-lg bg-[#a43d27] text-white px-4 py-2.5 text-sm font-semibold hover:bg-[#8c321f] disabled:opacity-50 cursor-pointer"
+                >
+                  {modalBusy
+                    ? locale === 'zh'
+                      ? '正在验证并跳转支付...'
+                      : 'Verifying & continuing...'
+                    : locale === 'zh'
+                      ? '验证登录并继续付款'
+                      : 'Verify & Continue to Checkout'}
+                </button>
+                <div className="flex items-center justify-between text-xs text-[#536962]">
+                  <button
+                    type="button"
+                    disabled={modalBusy}
+                    onClick={() => {
+                      setModalStep('choose');
+                      setModalError(null);
+                    }}
+                    className="underline hover:text-[#103d36] cursor-pointer"
+                  >
+                    {locale === 'zh' ? '返回上一步' : 'Back'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={modalBusy}
+                    onClick={requestCheckoutOtp}
+                    className="underline hover:text-[#103d36] cursor-pointer"
+                  >
+                    {locale === 'zh' ? '重新发送验证码' : 'Resend code'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

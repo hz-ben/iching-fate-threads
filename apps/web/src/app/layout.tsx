@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { LocaleProvider } from '@/components/LocaleProvider';
+import { resolveActorFromNextCookies } from '@/lib/access/actor';
 import { getDictionary } from '@/lib/dict';
 import { getServerLocale } from '@/lib/i18n';
 import './globals.css';
@@ -16,8 +17,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const locale = await getServerLocale();
+  const [locale, actor] = await Promise.all([getServerLocale(), resolveActorFromNextCookies()]);
   const dict = getDictionary(locale);
+  const isLoggedIn = Boolean(actor.userId);
 
   return (
     <html lang={locale === 'zh' ? 'zh-CN' : 'en'}>
@@ -39,7 +41,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <nav className="flex items-center gap-4 sm:gap-5 text-xs sm:text-sm text-[#e0ede6]">
                 <Link href="/" className="hover:text-[#e7cb9c]">{dict.nav.bazi}</Link>
                 <Link href="/iching" className="hover:text-[#e7cb9c]">{dict.nav.iching}</Link>
-                <Link href="/recover" className="hover:text-[#e7cb9c]">{dict.nav.recover}</Link>
+                {!isLoggedIn && (
+                  <Link href="/recover" className="hover:text-[#e7cb9c]">{dict.nav.recover}</Link>
+                )}
                 <Link href="/setting" className="hover:text-[#e7cb9c]">{dict.nav.account}</Link>
                 <Link href="/privacy" className="hidden sm:inline hover:text-[#e7cb9c]">{dict.nav.privacy}</Link>
                 <LanguageToggle />

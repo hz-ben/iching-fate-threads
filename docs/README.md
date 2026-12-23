@@ -1,15 +1,14 @@
 # 易经与五行研究进度与文档索引
 
-更新于 2026-12-18 · M0–M4、双语支持、报告版式 v2（《本命典》）与 P1《岁时历》（流年与滚动 12 月）全量完成 · 42 项自动化测试与 Next.js 生产构建全通过
+更新于 2026-12-22 · M0–M4、双语支持、报告版式 v2（《本命典》）、P1《岁时历》与 **Paddle Billing Sandbox 线上全链路** 全部跑通
 
-**首版（P0）全部开发里程碑（M0–M4）、全站中/英双语切换（`EN | 中文`）、本地 PostgreSQL 17 + 兼容网关适配、《本命典》v2 出版级报告升级以及 P1 独立产品《岁时历》（$12.99 流年与滚动 12 节气流月指南）已建设完成，并经 `tsc --noEmit`、Vitest 全量验收（`core` 16 项 + `web` 26 项，共 42 项测试）与 `next build`（0 错误）验证通过。**
+**首版（P0）全部开发里程碑（M0–M4）、全站中/英双语切换（`EN | 中文`）、《本命典》（$19.99）与《岁时历》（$12.99）双产品交付、公开合规页面（`/terms`、`/privacy`、`/refund`），以及 Railway + PostgreSQL + Paddle Billing Sandbox 端到端结账与 7 章报告生成链路已上线验证通过。**
 
-## 当前下一步工作（环境就绪与小范围上线验证）
+## 当前下一步工作（正式收款前最后准备）
 
-1. **云端生产环境配置（上线前必配）**：
-   - **数据库（Neon PostgreSQL）**：创建 Neon 数据库并填入 `DATABASE_URL`，在 `apps/web/` 运行 `npx drizzle-kit push` 同步 10 张核心表。
-   - **AI 与邮件与支付**：配置 `AI_GATEWAY_API_KEY`（Vercel AI Gateway）、`STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`（监听 `checkout.session.completed`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`）、`RESEND_API_KEY` + 已验证发信域名 `RESEND_FROM_EMAIL`、`CRON_SECRET`、`OPS_ADMIN_SECRET` 及 `APP_BASE_URL`。
-2. **线上门禁前最后两项人工核验**：
+1. **Paddle Billing Live 切换**：在 `https://vendors.paddle.com` 完成正式账户 KYC 与 `https://app.ichingnames.com` 域名审核，创建 Live 商品/Webhook 并将 Railway 环境变量由 `sandbox` 切换为 `production`。
+2. **运维兜底与配额升级**：配置 `/api/cron/sweeper` 定时任务（每 2–5 分钟携 `CRON_SECRET` 巡检），并将 Railway 账户升级为 Hobby（\$5/月）。
+3. **内容与体验人工核验**：
    - 将[英文样章试读包](html/research/working/iching-m0-english-samples.html)发给英语母语/非华裔读者完成复述理解度访谈；
    - 在 M4 面向大众推广前，独立完成 `iching-kit` 64 卦经文版本与三动爻权重（0.7）的经典校勘，并将 `iching-interpret.ts` 的英文锚点补充完整公版（James Legge 1882）经文引用。
 
@@ -31,6 +30,9 @@
 
 | 想了解什么 | 原文 | 阅读提示 |
 | --- | --- | --- |
+| 线上部署与 Paddle 接入进度 | [`DEPLOYMENT-PAYMENT-TODO.md`](DEPLOYMENT-PAYMENT-TODO.md) | Railway 部署、Postgres 迁移（`0003_paddle_provider_chk.sql`）、Paddle Billing Sandbox 已完成配置与 Live 切换清单。 |
+| 充值支付与用户管理手册 | [`PAYMENT-AND-USER-MANAGEMENT.md`](PAYMENT-AND-USER-MANAGEMENT.md) | 汇总双产品定价、Paddle 结账/Webhook/退款链路，以及邮箱 OTP 登录、匿名资产认领、多档案管理、订单找回与账号注销机制。 |
+| 数据库 Schema 明细与讲解（HTML） | [IChingNames · 数据库 Schema 明细与架构讲解](html/architecture/working/iching-db-schema.html) | 17 张 PostgreSQL 业务表全字段、约束、部分唯一索引、Fencing Token 租约及 `0001–0003` 迁移脚本讲解（支持打印/导出 PDF）。 |
 | M2–M4 Web 应用（全栈交付与易经） | [`@iching/web`](../apps/web/package.json) | 含路径 A 免费画像/样章、中英双语切换、Stripe 三态机与 7 章断点报告、2m Cron 兜底、找回/删除、路径 B 易经问答、`/dev/sandbox` 本地模拟台，以及 22 项全流程测试。 |
 | M1 核心领域包（八字/易经/GeoNames） | [`@iching/core`](../packages/iching-core/src/index.ts) | 纯 TS 零 DB/网络依赖；含 34,294 城市离线检索与 14 项 Vitest 验收（覆盖 AC-01~04, 06, 09~12, 20, 26~27）。 |
 | M0 25,550 样本可售率与 NOAA 972 点验证 | [M0 关键假设量化验证报告](html/research/working/iching-m0-validation-report.html) | 10 城 × 7 年代可售率明细（含高偏经度城市深夜分化）、NOAA 均时差误差（最大 3.50s）与 3 位 Persona 实跑摘要。 |
