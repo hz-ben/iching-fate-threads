@@ -23,20 +23,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang={locale === 'zh' ? 'zh-CN' : 'en'}>
-      <body className="min-h-screen flex flex-col bg-[#f6f4ee] text-[#213933] antialiased">
+      <body className="min-h-screen flex flex-col bg-white text-[#111111] antialiased">
         <LocaleProvider initialLocale={locale}>
-          <header className="bg-[#103d36] text-[#fffaf0] border-b border-[#1c5249] print:hidden">
-            <div className="max-w-5xl mx-auto px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
-              <Link href="/" className="flex items-center gap-3 hover:opacity-90">
-                <span className="text-2xl text-[#dcc18e]" aria-hidden="true">䷊</span>
-                <div>
-                  <div className="text-xs uppercase tracking-[0.18em] text-[#e7cb9c] font-semibold">
-                    {dict.nav.brand}
-                  </div>
-                  <div className="font-serif-editorial text-lg font-semibold leading-tight">
-                    {locale === 'zh' ? '真太阳时五行历法 & 易经智慧' : 'True-Solar Five Elements & I Ching'}
-                  </div>
-                </div>
+          <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs text-[#111111] border-b border-black/10 print:hidden">
+            <div className="max-w-5xl mx-auto px-6 sm:px-10 h-16 flex items-center justify-between gap-4">
+              <Link href="/" className="flex items-center gap-2.5 hover:opacity-75 transition-opacity">
+                <span className="text-lg text-black" aria-hidden="true">☯</span>
+                <span className="font-serif-editorial text-lg sm:text-xl font-normal tracking-tight text-black">
+                  {dict.nav.brand}
+                </span>
               </Link>
               <HeaderNav initialIsLoggedIn={isLoggedIn} />
             </div>
@@ -44,36 +39,41 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
           <main className="flex-1">{children}</main>
 
-          <footer className="border-t border-[#d6ddd6] bg-[#efece3] text-[#536962] text-xs mt-16 print:hidden">
-            <div className="max-w-5xl mx-auto px-5 py-6 space-y-3">
-              <div className="flex flex-col sm:flex-row justify-between gap-3 items-start sm:items-center">
-                <p>{dict.footer.tagline}</p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 shrink-0">
-                  <Link href="/terms" className="hover:text-[#103d36] underline underline-offset-2">
+          <footer className="border-t border-white/15 bg-[#0e0f12] text-white/55 text-xs print:hidden">
+            <div className="max-w-5xl mx-auto px-6 sm:px-10 py-10 space-y-4">
+              <div className="flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center">
+                <p className="text-white/70">{dict.footer.tagline}</p>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 shrink-0 text-[11px] font-mono uppercase tracking-[0.12em]">
+                  <Link href="/terms" className="hover:text-white underline underline-offset-4">
                     {dict.footer.termsLink}
                   </Link>
-                  <Link href="/privacy" className="hover:text-[#103d36] underline underline-offset-2">
+                  <Link href="/privacy" className="hover:text-white underline underline-offset-4">
                     {dict.footer.privacyPolicyLink}
                   </Link>
-                  <Link href="/refund" className="hover:text-[#103d36] underline underline-offset-2">
+                  <Link href="/refund" className="hover:text-white underline underline-offset-4">
                     {dict.footer.refundLink}
                   </Link>
-                  <Link href="/privacy/delete" className="hover:text-[#103d36] underline underline-offset-2">
+                  <Link href="/privacy/delete" className="hover:text-white underline underline-offset-4">
                     {dict.footer.privacyLink}
                   </Link>
-                  <Link href="/recover" className="hover:text-[#103d36] underline underline-offset-2">
+                  <Link href="/recover" className="hover:text-white underline underline-offset-4">
                     {dict.footer.recoverLink}
                   </Link>
                   {process.env.NODE_ENV !== 'production' && (
-                    <Link href="/dev/sandbox" className="hover:text-[#103d36] underline underline-offset-2 font-medium text-[#156357]">
-                      {locale === 'zh' ? '本地模拟台' : 'Dev Sandbox'}
-                    </Link>
+                    <>
+                      <Link href="/dev/sandbox" className="hover:text-white underline underline-offset-4 text-white/80">
+                        {locale === 'zh' ? '本地模拟台' : 'Dev Sandbox'}
+                      </Link>
+                      <Link href="/dev/storybook" className="hover:text-white underline underline-offset-4 text-white/80">
+                        Storybook
+                      </Link>
+                    </>
                   )}
                 </div>
               </div>
-              <div className="flex flex-col sm:flex-row justify-between gap-2 text-[11px] text-[#667c75] border-t border-[#dde2dc] pt-3">
-                <p>{dict.footer.disclaimer}</p>
-                <a href="mailto:support@ichingnames.com" className="shrink-0 hover:text-[#103d36] underline underline-offset-2">
+              <div className="flex flex-col sm:flex-row justify-between gap-3 text-[11px] text-white/45 border-t border-white/10 pt-4">
+                <p className="leading-relaxed">{dict.footer.disclaimer}</p>
+                <a href="mailto:support@ichingnames.com" className="shrink-0 hover:text-white underline underline-offset-4">
                   support@ichingnames.com
                 </a>
               </div>

@@ -1,15 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --bg-paper: #f6f4ee;
-  --ink-primary: #213933;
-  --brand-forest: #103d36;
+  --bg-paper: #ffffff;
+  --ink-primary: #111111;
+  --surface-black: #0e0f12;
+  --brand-forest: #111111;
   --accent-terracotta: #a43d27;
 }
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 24px;
+  scroll-padding-top: 72px;
 }
 
 body {
@@ -21,6 +22,13 @@ body {
 
 h1, h2, h3, .font-serif-editorial {
   font-family: Georgia, "Songti SC", "STSong", "Times New Roman", serif;
+}
+
+.bg-editorial-grid {
+  background-image:
+    linear-gradient(to right, rgba(17, 17, 17, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
 @page {

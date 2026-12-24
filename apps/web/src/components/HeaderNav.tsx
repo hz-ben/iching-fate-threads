@@ -33,14 +33,21 @@ export function HeaderNav({ initialIsLoggedIn }: { initialIsLoggedIn: boolean })
   }, []);
 
   return (
-    <nav className="flex items-center gap-4 sm:gap-5 text-xs sm:text-sm text-[#e0ede6]">
-      <Link href="/" className="hover:text-[#e7cb9c]">{dict.nav.bazi}</Link>
-      <Link href="/iching" className="hover:text-[#e7cb9c]">{dict.nav.iching}</Link>
+    <nav className="flex items-center gap-4 sm:gap-6 text-[11px] font-mono uppercase tracking-[0.14em] text-black/70">
+      <Link href="/" className="hover:text-black transition-colors">
+        {dict.nav.bazi}
+      </Link>
+      <Link href="/iching" className="hover:text-black transition-colors">
+        {dict.nav.iching}
+      </Link>
       {!isLoggedIn && (
-        <Link href="/recover" className="hover:text-[#e7cb9c]">{dict.nav.recover}</Link>
+        <Link href="/recover" className="hover:text-black transition-colors">
+          {dict.nav.recover}
+        </Link>
       )}
-      <Link href="/setting" className="hover:text-[#e7cb9c]">{dict.nav.account}</Link>
-      <Link href="/privacy" className="hidden sm:inline hover:text-[#e7cb9c]">{dict.nav.privacy}</Link>
+      <Link href="/setting" className="hover:text-black transition-colors">
+        {dict.nav.account}
+      </Link>
       <LanguageToggle />
     </nav>
   );

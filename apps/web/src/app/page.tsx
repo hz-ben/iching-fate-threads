@@ -1,116 +1,220 @@
 import Link from 'next/link';
 import { BirthChartForm } from '@/components/BirthChartForm';
-import { getDictionary } from '@/lib/dict';
+import { HomeDossierPreview } from '@/components/HomeDossierPreview';
+import { HomeTaijiHero } from '@/components/HomeTaijiHero';
 import { getServerLocale } from '@/lib/i18n';
-import { REPORT_PRODUCTS } from '@/lib/products';
 
 export default async function HomePage() {
   const locale = await getServerLocale();
-  const dict = getDictionary(locale);
-  const isZh = locale === 'zh';
-  const natal = REPORT_PRODUCTS.natal_blueprint;
-  const almanac = REPORT_PRODUCTS.timing_almanac;
+  const zh = locale === 'zh';
 
   return (
-    <div className="max-w-5xl mx-auto px-5 py-10 sm:py-14 space-y-12">
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-5 space-y-5">
-          <div className="inline-block text-xs uppercase tracking-[0.16em] text-[#a43d27] font-semibold">
-            {dict.home.badge}
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-[#103d36] leading-tight">
-            {dict.home.headline}
-          </h1>
-          <p className="text-[#35514a] leading-relaxed">
-            {dict.home.subtitle}
-          </p>
+    <div className="flex flex-col">
+      {/* 1. Spacious WHITE Hero + Clickable Taiji & 60s Philosophy Primer */}
+      <HomeTaijiHero />
 
-          <div className="bg-[#e4ede5] border-l-4 border-[#156357] p-4 rounded-r-lg space-y-3 text-sm">
-            {dict.home.highlights.map((item) => (
-              <div key={item.title}>
-                <div className="font-semibold text-[#103d36]">{item.title}</div>
-                <p className="text-xs text-[#294941] mt-0.5">{item.desc}</p>
-              </div>
-            ))}
+      {/* 2. Stark BLACK Manifesto Band ("WHAT IS THIS") */}
+      <section className="bg-[#0e0f12] text-white pt-36 sm:pt-40 pb-20 sm:pb-24 px-6 sm:px-10">
+        <div className="max-w-5xl mx-auto space-y-12">
+          <div className="text-center text-[11px] font-mono uppercase tracking-[0.24em] text-white/45">
+            {zh ? 'WHAT IS THIS · 我们的方式' : 'WHAT IS THIS'}
           </div>
-        </div>
 
-        <div className="lg:col-span-7">
-          <BirthChartForm />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-10 sm:gap-12 text-center md:text-left">
+            <div className="space-y-3 border-t border-white/15 pt-6">
+              <div className="text-2xl text-white/90" aria-hidden="true">☉</div>
+              <h2 className="font-serif-editorial text-xl font-normal">
+                {zh ? '确定性真太阳时算法' : 'Deterministic Solar Math'}
+              </h2>
+              <p className="text-sm text-white/60 leading-[1.8]">
+                {zh
+                  ? '拒绝模糊估算。先以出生地经度校正真太阳时与节气时刻，确保四柱与流年证据完全可追溯。'
+                  : 'Every chart starts with exact longitude-calibrated solar time and seasonal boundaries—never generic guesses.'}
+              </p>
+            </div>
+
+            <div className="space-y-3 border-t border-white/15 pt-6">
+              <div className="text-2xl text-white/90" aria-hidden="true">☯</div>
+              <h2 className="font-serif-editorial text-xl font-normal">
+                {zh ? '阴阳平衡与现代心理学' : 'Yin-Yang as Psychology'}
+              </h2>
+              <p className="text-sm text-white/60 leading-[1.8]">
+                {zh
+                  ? '我们把五行生克看作性格与精力的动态平衡，而非“好坏”的标签。看见偏颇，便有了调节的自由。'
+                  : 'We view the Five Elements not as fixed labels, but as dynamic rhythms in how you spend energy, relate, and decide.'}
+              </p>
+            </div>
+
+            <div className="space-y-3 border-t border-white/15 pt-6">
+              <div className="text-2xl text-white/90" aria-hidden="true">䷀</div>
+              <h2 className="font-serif-editorial text-xl font-normal">
+                {zh ? '一事一问，回到当下' : 'Ritual for the Present'}
+              </h2>
+              <p className="text-sm text-white/60 leading-[1.8]">
+                {zh
+                  ? '重大选择前，用三枚铜钱慢下来。卦象不替你承担选择，而是帮你听见自己内心真正的倾向。'
+                  : 'Six coin tosses slow down a noisy mind. A hexagram does not decide for you; it sharpens your own reflection.'}
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section className="border-t border-[#d8dfd8] pt-10 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div className="space-y-1">
-            <div className="text-xs uppercase tracking-[0.16em] text-[#156357] font-semibold">
-              {isZh ? '自动化数字软件 · 透明一次性定价' : 'Automated Digital Software · Transparent Pricing'}
+      {/* 3. White Editorial Teaching & Dialogue Sections */}
+      <div className="bg-white bg-editorial-grid text-[#111111]">
+        {/* 01 · Teaching BaZi */}
+        <section className="max-w-5xl mx-auto px-6 sm:px-10 py-24 sm:py-32 grid grid-cols-1 md:grid-cols-12 gap-12 md:gap-16 items-center">
+          <div className="md:col-span-6 relative">
+            <div className="border border-black/15 bg-white p-8 space-y-6">
+              <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.16em] text-black/45">
+                <span>FOUR PILLARS · {zh ? '真太阳时排盘' : 'TRUE SOLAR TIME'}</span>
+                <span>UTC+8 · 121.47°E</span>
+              </div>
+              <div className="grid grid-cols-4 gap-3 text-center">
+                {[
+                  { p: zh ? '年柱' : 'YEAR', stem: '甲', branch: '戌', el: zh ? '木 / 土' : 'Wood/Earth' },
+                  { p: zh ? '月柱' : 'MONTH', stem: '庚', branch: '午', el: zh ? '金 / 火' : 'Metal/Fire' },
+                  { p: zh ? '日主' : 'DAY ★', stem: '己', branch: '酉', el: zh ? '阴土 · 本我' : 'Yin Earth', highlight: true },
+                  { p: zh ? '时柱' : 'HOUR', stem: '辛', branch: '未', el: zh ? '金 / 土' : 'Metal/Earth' },
+                ].map((col) => (
+                  <div
+                    key={col.p}
+                    className={`py-4 px-2 border ${
+                      col.highlight ? 'border-black bg-black text-white' : 'border-black/15 bg-white'
+                    }`}
+                  >
+                    <div className={`text-[10px] font-mono mb-2 ${col.highlight ? 'text-white/65' : 'text-black/45'}`}>
+                      {col.p}
+                    </div>
+                    <div className="font-serif-editorial text-2xl leading-snug">{col.stem}</div>
+                    <div className="font-serif-editorial text-2xl leading-snug">{col.branch}</div>
+                    <div className={`text-[10px] mt-2 ${col.highlight ? 'text-white/70' : 'text-black/50'}`}>
+                      {col.el}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="border border-black bg-white p-4 -mb-12 sm:ml-10 shadow-sm">
+                <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-black/50 mb-1">
+                  {zh ? '日主原型 · 己土' : 'DAY MASTER · YIN EARTH'}
+                </div>
+                <p className="font-serif-editorial text-sm leading-relaxed text-black/85">
+                  {zh
+                    ? '“你习惯在沉默中承托秩序，而不是靠喧哗证明自己。真正的内耗，往往来自把不属于你的责任也揽入怀中。”'
+                    : '“You hold structure quietly rather than commanding attention. Your fatigue rarely comes from weakness—it comes from carrying what was never yours.”'}
+                </p>
+              </div>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#103d36]">
-              {isZh ? '可选付费深度报告（一次性买断，无订阅）' : 'Optional Digital Dossiers (One-Time Purchase)'}
+          </div>
+
+          <div className="md:col-span-6 space-y-6 pt-6 md:pt-0">
+            <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-black/45">
+              {zh ? '01 · 什么是八字五行' : '01 · UNDERSTAND YOUR BIRTH CHART'}
+            </div>
+            <h2 className="font-serif-editorial text-3xl sm:text-4xl font-normal leading-tight text-black">
+              {zh ? '不是宿命判决，而是你的出厂能量说明书' : 'Not a fixed script. A map of your elemental temperament.'}
             </h2>
-          </div>
-          <div className="text-xs text-[#536962]">
-            {isZh
-              ? '交付方式：在线阅读 + 可打印 A4 PDF + 邮箱找回链接'
-              : 'Delivery: Instant web reader + A4 PDF print + email Magic Link'}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-3 shadow-xs">
-            <div className="flex items-baseline justify-between gap-3">
-              <h3 className="text-lg font-bold text-[#103d36]">
-                {isZh ? natal.nameZh : natal.nameEn}
-              </h3>
-              <span className="text-lg font-bold text-[#a43d27] shrink-0">
-                {natal.priceLabel} USD
-              </span>
-            </div>
-            <p className="text-xs text-[#4e665f] leading-relaxed">
-              {dict.chart.paidCardDesc}
+            <p className="text-sm sm:text-base text-black/65 leading-[1.85]">
+              {zh
+                ? '八字（四柱）记录了你出生那一刻，太阳运行、节气更替与天地五行的瞬时切片。我们先用确定性天文历法算出可追溯的真太阳时命盘，再把晦涩的“日主、十神、五行”翻译成现代自我反思语言，帮你看清自己的天赋惯性与盲区。'
+                : 'BaZi captures the exact solar season and Five-Element balance of the moment you were born. We compute your chart deterministically using True Solar Time, then translate classical terms into grounded psychological language you can actually reflect on.'}
             </p>
-            <ul className="text-xs text-[#294941] space-y-1 list-disc pl-4">
-              {dict.chart.dossierFeatures.map((feat) => (
-                <li key={feat}>{feat}</li>
-              ))}
-            </ul>
+            <a
+              href="#birth-chart-band"
+              className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.16em] text-black border-b border-black pb-1 hover:opacity-60 transition-opacity"
+            >
+              {zh ? '前往下方免费排盘' : 'CAST YOUR FREE CHART'} →
+            </a>
           </div>
+        </section>
 
-          <div className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-3 shadow-xs">
-            <div className="flex items-baseline justify-between gap-3">
-              <h3 className="text-lg font-bold text-[#103d36]">
-                {isZh ? almanac.nameZh : almanac.nameEn}
-              </h3>
-              <span className="text-lg font-bold text-[#a43d27] shrink-0">
-                {almanac.priceLabel} USD
-              </span>
+        {/* 02 · White Dialogue & I Ching Teaching */}
+        <section className="border-t border-black/10">
+          <div className="max-w-5xl mx-auto px-6 sm:px-10 py-24 sm:py-32 grid grid-cols-1 md:grid-cols-12 gap-12 md:gap-16 items-center">
+            <div className="md:col-span-5 space-y-6 order-2 md:order-1">
+              <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-black/45">
+                {zh ? '02 · 易经六爻与心理对话' : '02 · I CHING & REFLECTIVE DIALOGUE'}
+              </div>
+              <h2 className="font-serif-editorial text-3xl sm:text-4xl font-normal leading-tight text-black">
+                {zh ? '遇到拿不准的事，和三千年前的象征系统对一次话' : 'When caught between choices, sit with a hexagram.'}
+              </h2>
+              <p className="text-sm sm:text-base text-black/65 leading-[1.85]">
+                {zh
+                  ? '《易经》不是用来替你拍板的。当你陷入决策内耗，三枚铜钱六次投掷出的“本卦”与“变卦”，像一面投射镜，把你潜意识里忽略的变量摆上台面，转化为温和、可执行的当下提问。'
+                  : 'The I Ching was never meant to strip away your agency. When you feel stuck, casting six lines surfaces the tension between where you stand (primary hexagram) and where energy is shifting (changing lines)—turning ancient imagery into calm, structured reflection.'}
+              </p>
+              <Link
+                href="/iching"
+                className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.16em] text-black border-b border-black pb-1 hover:opacity-60 transition-opacity"
+              >
+                {zh ? '进入易经六爻自省' : 'OPEN I CHING REFLECTION'} →
+              </Link>
             </div>
-            <p className="text-xs text-[#4e665f] leading-relaxed">
-              {dict.chart.almanacCardDesc}
-            </p>
-            <ul className="text-xs text-[#294941] space-y-1 list-disc pl-4">
-              {dict.chart.almanacFeatures.map((feat) => (
-                <li key={feat}>{feat}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
 
-        <div className="rounded-xl bg-[#f4f0e5] border border-[#e0dacb] px-4 py-3 text-xs text-[#49675d] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <p>
-            {isZh
-              ? '说明：以上报告均由自动化历法计算与软件流程生成，不含人工咨询或未来结果预测，仅供个人自我反思、东方文化学习与娱乐参考。'
-              : 'Disclosure: Reports are generated automatically by deterministic astronomical calculations and software templates—no human consultation or future predictions. For personal reflection, cultural education, and entertainment purposes only.'}
-          </p>
-          <div className="flex items-center gap-3 shrink-0 font-medium text-[#103d36]">
-            <Link href="/refund" className="underline underline-offset-2">
-              {dict.footer.refundLink}
-            </Link>
-            <Link href="/terms" className="underline underline-offset-2">
-              {dict.footer.termsLink}
+            <div className="md:col-span-7 order-1 md:order-2">
+              <div className="border border-black/15 bg-white p-6 sm:p-8 space-y-5">
+                <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.16em] text-black/45 border-b border-black/10 pb-3">
+                  <span>{zh ? '对话示例 · 水风井 → 水天需' : 'REFLECTION SAMPLE · HEXAGRAM 48 → 5'}</span>
+                  <span>䷯ → ䷄</span>
+                </div>
+
+                <div className="flex justify-end">
+                  <div className="max-w-[85%] bg-[#f5f5f3] border border-black/10 px-4 py-3 text-sm text-black/85">
+                    {zh
+                      ? '“目前这份工作已经做了三年，很稳定但感觉停滞了，现在应该主动跳槽吗？”'
+                      : '“I have been in the same role for three years. It is stable, yet I feel stagnant. Should I leave now?”'}
+                  </div>
+                </div>
+
+                <div className="space-y-3 border-l-2 border-black pl-4 py-1">
+                  <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-black/50">
+                    {zh ? '动爻提示 · 九五「井冽，寒泉食」' : 'CHANGING LINE 5 · CLEAR COLD SPRING'}
+                  </div>
+                  <p className="font-serif-editorial text-sm sm:text-base leading-relaxed text-black/85">
+                    {zh
+                      ? '井卦象征你已经挖出了一口清冽的深井——你的专业积累已经成熟，并非没有价值；变卦为“需”，提醒你此刻不需要仓促逃离，而是带着清醒的条件去等待真正匹配的汲水之人。'
+                      : 'The Well suggests your craft is already clear and nourishing—your stagnation is not a lack of readiness. Shifting into Waiting invites you not to flee in haste, but to refine your terms and let the right timing meet you.'}
+                  </p>
+                  <p className="text-xs text-black/55">
+                    {zh
+                      ? '反思提问：如果把“离开”换成“重新谈判你的边界与角色”，会发生什么？'
+                      : 'Reflection prompt: What changes if you renegotiate your scope before walking away?'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 03 · Dossiers Preview + Transparent Pricing */}
+        <HomeDossierPreview />
+      </div>
+
+      {/* 4. Full-bleed BLACK Primary Action Band: Real BirthChartForm + I Ching Link */}
+      <section
+        id="birth-chart-band"
+        className="bg-[#0e0f12] text-white py-20 sm:py-28 px-6 sm:px-10"
+      >
+        <div className="max-w-4xl mx-auto space-y-10">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 border-b border-white/15 pb-6">
+            <div className="space-y-2">
+              <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/50">
+                {zh ? '核心入口 · 真太阳时八字排盘' : 'BEGIN · TRUE-SOLAR BIRTH CHART'}
+              </div>
+              <h2 className="font-serif-editorial text-2xl sm:text-4xl font-normal tracking-tight">
+                {zh ? '输入你的出生坐标，生成免费五行画像' : 'Enter your birth coordinates for your free Five-Elements chart.'}
+              </h2>
+            </div>
+
+            <Link
+              href="/iching"
+              className="inline-flex items-center gap-2 border border-white/25 px-4 py-2.5 text-[11px] font-mono uppercase tracking-[0.14em] text-white/80 hover:bg-white hover:text-black transition-colors shrink-0"
+            >
+              {zh ? '或者：去易经一事一问' : 'OR: TRY I CHING'} →
             </Link>
           </div>
+
+          <BirthChartForm variant="dark" />
         </div>
       </section>
     </div>

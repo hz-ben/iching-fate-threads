@@ -1,7 +1,7 @@
 'use client';
 
 import type { CityRecord, RangePreset } from '@iching/core';
-import { Clock, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock, MapPin, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from './LocaleProvider';
@@ -33,9 +33,11 @@ const REGION_TZ_OPTIONS = [
   { labelEn: 'Singapore (Asia/Singapore)', labelZh: '新加坡 (Asia/Singapore)', countryCode: 'SG', tz: 'Asia/Singapore' },
 ];
 
-export function BirthChartForm() {
+export function BirthChartForm({ variant = 'dark' }: { variant?: 'dark' | 'light' }) {
   const router = useRouter();
   const { locale, dict } = useLocale();
+  const isDark = variant === 'dark';
+
   const [dateStr, setDateStr] = useState('1992-05-14');
   const [timeMode, setTimeMode] = useState<'exact' | 'range' | 'unknown'>('exact');
   const [timeStr, setTimeStr] = useState('09:30');
@@ -209,43 +211,22 @@ export function BirthChartForm() {
         e.preventDefault();
         submitForm();
       }}
-      className="bg-[#fffefa] border border-[#d4dcd4] rounded-xl p-6 sm:p-8 shadow-sm space-y-6"
+      className={
+        isDark
+          ? 'space-y-9 text-white'
+          : 'bg-white border border-black/15 p-6 sm:p-8 space-y-6 text-[#111111]'
+      }
     >
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold text-[#103d36]">{dict.home.formTitle}</h2>
-        <p className="text-sm text-[#4e665f]">{dict.home.formSubtitle}</p>
-      </div>
-
-      {/* 1. Birth Date */}
-      <div>
-        <label htmlFor="birth-date" className="block text-sm font-semibold text-[#174c41] mb-1.5">
-          1. {dict.form.birthDate}
-        </label>
-        <input
-          id="birth-date"
-          type="date"
-          min="1900-01-01"
-          max="2100-12-31"
-          value={dateStr}
-          onChange={(e) => {
-            logFormStart();
-            setDateStr(e.target.value);
-            setDstCandidates(null);
-            setDstChoice(undefined);
-          }}
-          className="w-full sm:w-64 rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
-          required
-        />
-      </div>
-
-      {/* 2. Birth Time Mode */}
+      {/* 1. Birth Time Mode selector */}
       <div className="space-y-3">
-        <label className="block text-sm font-semibold text-[#174c41]">
-          2. {dict.form.timePrecision}{' '}
-          <span className="font-normal text-[#5b726b]">
-            {locale === 'zh' ? '（请按出生地当时钟表时间填写）' : '(on your birth certificate / local clock)'}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className={`text-[11px] font-mono uppercase tracking-[0.16em] ${isDark ? 'text-white/55' : 'text-black/55'}`}>
+            01 · {dict.form.timePrecision}
+          </label>
+          <span className={`text-xs ${isDark ? 'text-white/40' : 'text-black/45'}`}>
+            {locale === 'zh' ? '按出生地当时钟表时间填写' : 'Local clock time at birth'}
           </span>
-        </label>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           {[
@@ -264,33 +245,78 @@ export function BirthChartForm() {
               title: dict.form.precisionOptions.unknown,
               sub: locale === 'zh' ? '扫描全天验证三柱稳定度' : 'Check full day stability',
             },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => {
-                logFormStart();
-                setTimeMode(opt.id as 'exact' | 'range' | 'unknown');
-                setDstCandidates(null);
-                setErrorMsg(null);
-              }}
-              className={`text-left rounded-lg border px-3.5 py-2.5 transition ${
-                timeMode === opt.id
-                  ? 'border-[#156357] bg-[#e4ede5] text-[#103d36]'
-                  : 'border-[#d6ded7] bg-white hover:border-[#96b1a4]'
-              }`}
-            >
-              <div className="text-sm font-semibold">{opt.title}</div>
-              <div className="text-xs text-[#536962]">{opt.sub}</div>
-            </button>
-          ))}
+          ].map((opt) => {
+            const active = timeMode === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  logFormStart();
+                  setTimeMode(opt.id as 'exact' | 'range' | 'unknown');
+                  setDstCandidates(null);
+                  setErrorMsg(null);
+                }}
+                className={`text-left border px-4 py-3 transition-colors cursor-pointer ${
+                  isDark
+                    ? active
+                      ? 'border-white bg-white text-black'
+                      : 'border-white/20 bg-transparent text-white/80 hover:border-white/50'
+                    : active
+                      ? 'border-black bg-black text-white'
+                      : 'border-black/15 bg-white text-black/80 hover:border-black/50'
+                }`}
+              >
+                <div className="text-xs font-mono uppercase tracking-[0.1em] font-semibold">{opt.title}</div>
+                <div className={`text-[11px] mt-1 ${active ? 'opacity-70' : 'opacity-50'}`}>{opt.sub}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2. Date & Time Inputs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div className="space-y-2">
+          <label
+            htmlFor="birth-date"
+            className={`block text-[11px] font-mono uppercase tracking-[0.16em] ${isDark ? 'text-white/55' : 'text-black/55'}`}
+          >
+            02 · {dict.form.birthDate}
+          </label>
+          <input
+            id="birth-date"
+            type="date"
+            min="1900-01-01"
+            max="2100-12-31"
+            value={dateStr}
+            onChange={(e) => {
+              logFormStart();
+              setDateStr(e.target.value);
+              setDstCandidates(null);
+              setDstChoice(undefined);
+            }}
+            className={`w-full bg-transparent border-b py-2.5 text-lg font-serif-editorial focus:outline-none ${
+              isDark
+                ? 'border-white/40 focus:border-white text-white [color-scheme:dark]'
+                : 'border-black/30 focus:border-black text-black'
+            }`}
+            required
+          />
         </div>
 
         {timeMode === 'exact' && (
-          <div className="pt-1">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#156357]" />
+          <div className="space-y-2">
+            <label
+              htmlFor="birth-time"
+              className={`block text-[11px] font-mono uppercase tracking-[0.16em] ${isDark ? 'text-white/55' : 'text-black/55'}`}
+            >
+              03 · {dict.form.birthTime}
+            </label>
+            <div className="relative flex items-center">
+              <Clock className={`w-4 h-4 mr-2.5 shrink-0 ${isDark ? 'text-white/50' : 'text-black/50'}`} />
               <input
+                id="birth-time"
                 type="time"
                 value={timeStr}
                 onChange={(e) => {
@@ -298,50 +324,76 @@ export function BirthChartForm() {
                   setDstCandidates(null);
                   setDstChoice(undefined);
                 }}
-                className="rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
+                className={`w-full bg-transparent border-b py-2.5 text-lg font-serif-editorial focus:outline-none ${
+                  isDark
+                    ? 'border-white/40 focus:border-white text-white [color-scheme:dark]'
+                    : 'border-black/30 focus:border-black text-black'
+                }`}
                 required
               />
             </div>
           </div>
         )}
-
-        {timeMode === 'range' && (
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
-            {RANGE_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setRangePreset(p.id)}
-                className={`rounded-lg border px-2.5 py-2 text-center transition ${
-                  rangePreset === p.id
-                    ? 'border-[#156357] bg-[#103d36] text-[#fffaf0]'
-                    : 'border-[#d6ded7] bg-white text-[#213933] hover:border-[#96b1a4]'
-                }`}
-              >
-                <div className="text-xs font-semibold">{locale === 'zh' ? p.labelZh : p.labelEn}</div>
-                <div className={`text-[11px] ${rangePreset === p.id ? 'text-[#e7cb9c]' : 'text-[#5a7069]'}`}>{p.sub}</div>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {timeMode === 'unknown' && (
-          <p className="text-xs bg-[#f5e9d8] border-l-4 border-[#b86035] px-3 py-2 text-[#5c3c24]">
-            {locale === 'zh'
-              ? '系统将扫描当天全部民用时刻，绝不默认按中午 12:00 硬猜。由于真太阳时常在 23:00 跨日，若全天存在多个日主，缩小至“白天”或“上午”时段通常即可解锁三柱报告。'
-              : 'We scan the full 24-hour local day without guessing noon. Because True Solar Time crosses the 23:00 day boundary on most days, narrowing to even a rough window (like Daytime or Morning) usually unlocks a verified 3-Pillar profile.'}
-          </p>
-        )}
       </div>
+
+      {timeMode === 'range' && (
+        <div className="space-y-2">
+          <div className={`text-[11px] font-mono uppercase tracking-[0.16em] ${isDark ? 'text-white/55' : 'text-black/55'}`}>
+            03 · {dict.form.birthPeriod}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {RANGE_PRESETS.map((p) => {
+              const active = rangePreset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setRangePreset(p.id)}
+                  className={`border px-2.5 py-2.5 text-center transition-colors cursor-pointer ${
+                    isDark
+                      ? active
+                        ? 'border-white bg-white text-black'
+                        : 'border-white/20 text-white/75 hover:border-white/50'
+                      : active
+                        ? 'border-black bg-black text-white'
+                        : 'border-black/20 text-black/75 hover:border-black/50'
+                  }`}
+                >
+                  <div className="text-xs font-semibold">{locale === 'zh' ? p.labelZh : p.labelEn}</div>
+                  <div className={`text-[10px] font-mono mt-0.5 ${active ? 'opacity-75' : 'opacity-50'}`}>{p.sub}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {timeMode === 'unknown' && (
+        <p
+          className={`text-xs border-l-2 px-4 py-2.5 leading-relaxed ${
+            isDark
+              ? 'border-white/60 bg-white/5 text-white/75'
+              : 'border-black bg-black/5 text-black/75'
+          }`}
+        >
+          {locale === 'zh'
+            ? '系统将扫描当天全部民用时刻，绝不默认按中午 12:00 硬猜。由于真太阳时常在 23:00 跨日，若全天存在多个日主，缩小至“白天”或“上午”时段通常即可解锁三柱报告。'
+            : 'We scan the full 24-hour local day without guessing noon. Because True Solar Time crosses the 23:00 day boundary on most days, narrowing to even a rough window (like Daytime or Morning) usually unlocks a verified 3-Pillar profile.'}
+        </p>
+      )}
 
       {/* 3. Birthplace */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <label className="text-sm font-semibold text-[#174c41]">3. {dict.form.birthCity}</label>
+          <label className={`text-[11px] font-mono uppercase tracking-[0.16em] ${isDark ? 'text-white/55' : 'text-black/55'}`}>
+            {timeMode === 'unknown' ? '03' : '04'} · {dict.form.birthCity}
+          </label>
           <button
             type="button"
             onClick={() => setLocationMode(locationMode === 'city' ? 'region' : 'city')}
-            className="text-xs text-[#156357] underline underline-offset-4 hover:text-[#a43d27]"
+            className={`text-xs underline underline-offset-4 cursor-pointer ${
+              isDark ? 'text-white/65 hover:text-white' : 'text-black/65 hover:text-black'
+            }`}
           >
             {locationMode === 'city'
               ? locale === 'zh'
@@ -356,7 +408,7 @@ export function BirthChartForm() {
         {locationMode === 'city' ? (
           <div className="relative">
             <div className="relative flex items-center">
-              <MapPin className="w-4 h-4 text-[#156357] absolute left-3 pointer-events-none" />
+              <MapPin className={`w-4 h-4 mr-2.5 shrink-0 ${isDark ? 'text-white/50' : 'text-black/50'}`} />
               <input
                 type="text"
                 value={cityQuery}
@@ -368,11 +420,21 @@ export function BirthChartForm() {
                   setSelectedCity(null);
                   setShowDropdown(true);
                 }}
-                className="w-full rounded-lg border border-[#b9c9be] bg-white pl-9 pr-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
+                className={`w-full bg-transparent border-b py-2.5 text-lg font-serif-editorial focus:outline-none ${
+                  isDark
+                    ? 'border-white/40 focus:border-white text-white placeholder:text-white/30'
+                    : 'border-black/30 focus:border-black text-black placeholder:text-black/35'
+                }`}
               />
             </div>
             {showDropdown && cityResults.length > 0 && (
-              <ul className="absolute z-20 mt-1 w-full bg-white border border-[#c6d2c9] rounded-lg shadow-lg max-h-60 overflow-auto divide-y divide-[#edf1ed]">
+              <ul
+                className={`absolute z-20 mt-1 w-full border shadow-xl max-h-60 overflow-auto divide-y ${
+                  isDark
+                    ? 'bg-[#15171c] border-white/20 divide-white/10 text-white'
+                    : 'bg-white border-black/20 divide-black/10 text-black'
+                }`}
+              >
                 {cityResults.map((c) => (
                   <li key={c.geonameId}>
                     <button
@@ -382,10 +444,12 @@ export function BirthChartForm() {
                         setCityQuery(c.displayName);
                         setShowDropdown(false);
                       }}
-                      className="w-full text-left px-3.5 py-2 text-sm hover:bg-[#e8f0ea] flex justify-between items-center gap-2"
+                      className={`w-full text-left px-4 py-2.5 text-sm flex justify-between items-center gap-2 cursor-pointer ${
+                        isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                      }`}
                     >
-                      <span className="font-medium text-[#103d36]">{c.displayName}</span>
-                      <span className="text-xs text-[#5d746d]">{c.ianaTimeZone}</span>
+                      <span className="font-medium">{c.displayName}</span>
+                      <span className="text-xs font-mono opacity-55">{c.ianaTimeZone}</span>
                     </button>
                   </li>
                 ))}
@@ -397,7 +461,11 @@ export function BirthChartForm() {
             <select
               value={regionIdx}
               onChange={(e) => setRegionIdx(Number(e.target.value))}
-              className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
+              className={`w-full border-b py-2.5 text-base focus:outline-none ${
+                isDark
+                  ? 'bg-[#0e0f12] border-white/40 focus:border-white text-white'
+                  : 'bg-white border-black/30 focus:border-black text-black'
+              }`}
             >
               {REGION_TZ_OPTIONS.map((opt, idx) => (
                 <option key={opt.tz} value={idx}>
@@ -405,7 +473,7 @@ export function BirthChartForm() {
                 </option>
               ))}
             </select>
-            <p className="text-xs text-[#536962] mt-1">
+            <p className={`text-xs mt-2 ${isDark ? 'text-white/45' : 'text-black/50'}`}>
               {locale === 'zh'
                 ? '未选择具体城市经度时将按民用标准时间排盘，并在透明详情中标注。'
                 : 'Without exact city longitude, civil clock time is used and flagged in the transparency appendix.'}
@@ -416,13 +484,19 @@ export function BirthChartForm() {
 
       {/* DST Ambiguous Time Picker */}
       {dstCandidates && (
-        <div className="rounded-lg border border-[#b86035] bg-[#f5e9d8] p-4 space-y-2.5">
-          <div className="text-sm font-semibold text-[#7d3616]">
+        <div
+          className={`border p-4 space-y-2.5 ${
+            isDark
+              ? 'border-white/40 bg-white/10 text-white'
+              : 'border-black bg-black/5 text-black'
+          }`}
+        >
+          <div className="text-sm font-semibold">
             {locale === 'zh'
               ? '检测到夏令时回拨重叠时刻 — 请选择对应的发生次序'
               : 'Daylight Saving Time Overlap Detected — Choose Which Occurrence'}
           </div>
-          <p className="text-xs text-[#5c3c24]">
+          <p className="text-xs opacity-75">
             {locale === 'zh'
               ? '当天时钟回拨时该时刻重复出现了两次，请选择较早一次（夏令时）或较晚一次（标准时）：'
               : 'That clock time occurred twice when clocks fell back. Select the earlier (Daylight) or later (Standard) offset:'}
@@ -437,7 +511,9 @@ export function BirthChartForm() {
                   setDstChoice(pick);
                   submitForm(pick);
                 }}
-                className="rounded-md bg-[#103d36] text-[#fffaf0] px-3.5 py-2 text-xs font-semibold hover:bg-[#165349]"
+                className={`px-3.5 py-2 text-xs font-mono uppercase tracking-wider cursor-pointer ${
+                  isDark ? 'bg-white text-black hover:bg-white/85' : 'bg-black text-white hover:bg-black/85'
+                }`}
               >
                 {idx === 0
                   ? locale === 'zh'
@@ -455,29 +531,39 @@ export function BirthChartForm() {
       )}
 
       {errorMsg && !dstCandidates && (
-        <div className="rounded-lg border border-[#c96a56] bg-[#fbeae6] px-4 py-3 text-sm text-[#8e2f1b]">
+        <div
+          className={`border px-4 py-3 text-sm ${
+            isDark
+              ? 'border-[#e06c58] bg-[#e06c58]/15 text-[#ffd5ce]'
+              : 'border-[#c96a56] bg-[#fbeae6] text-[#8e2f1b]'
+          }`}
+        >
           {errorMsg}
         </div>
       )}
 
-      <div className="pt-1 space-y-3">
+      <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div className={`flex items-start gap-2.5 text-xs max-w-md ${isDark ? 'text-white/50' : 'text-black/55'}`}>
+          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 opacity-75" />
+          <span className="leading-relaxed">
+            {locale === 'zh'
+              ? '免注册体验。未购买的排盘记录将在 30 天后自动清除；隐私分享卡不包含出生日期、时刻与城市名称。'
+              : 'No account required. Unpurchased charts are auto-deleted after 30 days; share cards omit your birth date, time, and city.'}
+          </span>
+        </div>
+
         <button
           type="submit"
           disabled={loading}
-          className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#103d36] text-[#fffaf0] px-5 py-3 text-sm font-semibold hover:bg-[#17554b] disabled:opacity-60 transition cursor-pointer"
+          className={`inline-flex items-center justify-center gap-3 px-8 py-4 text-xs font-mono uppercase tracking-[0.16em] font-semibold disabled:opacity-60 transition-colors cursor-pointer shrink-0 ${
+            isDark
+              ? 'bg-white text-black hover:bg-white/85'
+              : 'bg-black text-white hover:bg-black/85'
+          }`}
         >
-          <Sparkles className="w-4 h-4 text-[#e7cb9c]" />
           {loading ? dict.form.submitLoading : dict.form.submitIdle}
+          <ArrowRight className="w-4 h-4" />
         </button>
-
-        <div className="flex items-start gap-2 text-xs text-[#536962]">
-          <ShieldCheck className="w-4 h-4 text-[#156357] shrink-0 mt-0.5" />
-          <span>
-            {locale === 'zh'
-              ? '未购买的排盘记录将在 30 天后自动清除；隐私分享卡不包含任何出生日期、时刻与城市名称。'
-              : 'Unpurchased birth charts are automatically deleted after 30 days. Share cards exclude your birth date, time, and city.'}
-          </span>
-        </div>
       </div>
     </form>
   );

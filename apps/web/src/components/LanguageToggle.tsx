@@ -8,7 +8,7 @@ export function LanguageToggle() {
 
   return (
     <div
-      className="inline-flex items-center rounded-full border border-[#213933]/20 bg-white/80 p-0.5 text-xs font-medium shadow-xs"
+      className="inline-flex items-center border border-black/20 bg-white text-[11px] font-mono uppercase tracking-[0.1em]"
       role="group"
       aria-label="Language toggle"
     >
@@ -16,10 +16,10 @@ export function LanguageToggle() {
         type="button"
         onClick={() => setLocale('en')}
         aria-pressed={locale === 'en'}
-        className={`rounded-full px-2.5 py-1 transition-colors ${
+        className={`px-2.5 py-1 transition-colors cursor-pointer ${
           locale === 'en'
-            ? 'bg-[#213933] text-[#f6f4ee]'
-            : 'text-[#213933]/75 hover:text-[#213933]'
+            ? 'bg-black text-white'
+            : 'text-black/65 hover:text-black'
         }`}
       >
         EN
@@ -28,10 +28,10 @@ export function LanguageToggle() {
         type="button"
         onClick={() => setLocale('zh')}
         aria-pressed={locale === 'zh'}
-        className={`rounded-full px-2.5 py-1 transition-colors ${
+        className={`px-2.5 py-1 transition-colors cursor-pointer ${
           locale === 'zh'
-            ? 'bg-[#213933] text-[#f6f4ee]'
-            : 'text-[#213933]/75 hover:text-[#213933]'
+            ? 'bg-black text-white'
+            : 'text-black/65 hover:text-black'
         }`}
       >
         中文
