@@ -31,8 +31,25 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const require = createRequire(path.join(webDir, 'package.json'));
-const { Pool } = require('pg');
+function loadPgPool() {
+  const candidates = [
+    path.join(repoRoot, 'node_modules', '.bun', 'node_modules', 'package.json'),
+    path.join(webDir, 'package.json'),
+    path.join(repoRoot, 'package.json'),
+  ];
+  for (const anchor of candidates) {
+    try {
+      const req = createRequire(anchor);
+      const mod = req('pg');
+      if (mod?.Pool) return mod.Pool;
+    } catch {
+      // try next resolution anchor
+    }
+  }
+  throw new Error('Unable to resolve pg module from standalone or workspace node_modules.');
+}
+
+const Pool = loadPgPool();
 
 const sqlFiles = fs
   .readdirSync(drizzleDir)

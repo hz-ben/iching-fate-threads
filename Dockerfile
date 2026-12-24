@@ -42,8 +42,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/
 # Ensure offline GeoNames cities15000.tsv is always resolvable from process.cwd()
 COPY --from=builder --chown=nextjs:nodejs /app/packages/iching-core/data ./packages/iching-core/data
 
+# Include idempotent DB migration script & SQL files for automatic boot-time migration
+COPY --chown=nextjs:nodejs scripts/db-migrate.mjs ./scripts/db-migrate.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/drizzle ./apps/web/drizzle
+
 USER nextjs
 
 EXPOSE 3000
 
-CMD ["node", "apps/web/server.js"]
+CMD ["sh", "-ec", "if [ -n \"$DATABASE_URL\" ]; then node scripts/db-migrate.mjs; fi; exec node apps/web/server.js"]
