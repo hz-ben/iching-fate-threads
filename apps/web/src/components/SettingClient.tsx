@@ -333,13 +333,13 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
       <div className="space-y-2">
-        <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#156357]">
+        <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#111111]">
           {isZh ? '账号与权益中心' : 'Account & Settings'}
         </div>
-        <h1 className="font-serif-editorial text-3xl font-bold text-[#103d36]">
+        <h1 className="font-serif-editorial text-3xl font-bold text-[#0e0f12]">
           {isZh ? '个人中心、档案与订单管理' : 'Account, Profiles & Orders'}
         </h1>
-        <p className="text-sm text-[#536962]">
+        <p className="text-sm text-[#5c5c5c]">
           {isZh
             ? '无需登录也可先免费排盘与起卦；邮箱登录后可跨设备查看全部历史报告与管理亲友档案。'
             : 'Explore charts and I Ching anonymously anytime; sign in with email to sync reports and manage profiles across devices.'}
@@ -347,25 +347,25 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
       </div>
 
       {error && (
-        <div className="rounded-lg border border-[#b86035]/40 bg-[#f9ece4] px-4 py-3 text-sm text-[#8e2f1b]">
+        <div className="rounded-lg border border-[#111111]/40 bg-[#f5f5f3] px-4 py-3 text-sm text-[#8e2f1b]">
           {error}
         </div>
       )}
       {notice && (
-        <div className="rounded-lg border border-[#156357]/30 bg-[#e4ede5] px-4 py-3 text-sm text-[#103d36]">
+        <div className="rounded-lg border border-[#111111]/30 bg-[#f2f2ef] px-4 py-3 text-sm text-[#0e0f12]">
           {notice}
         </div>
       )}
 
       {/* 01 Account & Sign-In */}
-      <section className="rounded-xl border border-[#d6ddd6] bg-[#fffefa] p-6 space-y-4">
+      <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-4">
         <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
           01 · {isZh ? '账户与登录' : 'Account & Sign-In'}
         </div>
 
         {!data.authenticated || !data.user ? (
           <div className="space-y-4">
-            <p className="text-sm text-[#435b54]">
+            <p className="text-sm text-[#4a4a4a]">
               {isZh
                 ? '使用邮箱验证码免密登录。若你此前用同一邮箱购买过报告，登录后将自动同步历史订单。'
                 : 'Sign in passwordlessly with an email code. Previous orders matching your verified email will sync automatically.'}
@@ -378,12 +378,12 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={isZh ? '输入你的邮箱地址' : 'you@example.com'}
-                  className="flex-1 rounded-lg border border-[#c6d1c8] bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-[#156357]"
+                  className="flex-1 rounded-lg border border-[#d4d4d2] bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-[#111111]"
                 />
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="rounded-lg bg-[#103d36] text-[#fffaf0] px-5 py-2 text-sm font-semibold hover:bg-[#17554b] disabled:opacity-50"
+                  className="rounded-lg bg-[#0e0f12] text-[#ffffff] px-5 py-2 text-sm font-semibold hover:bg-[#26282e] disabled:opacity-50"
                 >
                   {authBusy
                     ? isZh
@@ -403,12 +403,12 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value)}
                   placeholder={isZh ? '输入 6 位验证码' : 'Enter 6-digit code'}
-                  className="flex-1 rounded-lg border border-[#c6d1c8] bg-white px-3.5 py-2 text-sm tracking-widest focus:outline-none focus:border-[#156357]"
+                  className="flex-1 rounded-lg border border-[#d4d4d2] bg-white px-3.5 py-2 text-sm tracking-widest focus:outline-none focus:border-[#111111]"
                 />
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="rounded-lg bg-[#156357] text-[#fffaf0] px-5 py-2 text-sm font-semibold hover:bg-[#103d36] disabled:opacity-50"
+                  className="rounded-lg bg-[#111111] text-[#ffffff] px-5 py-2 text-sm font-semibold hover:bg-[#0e0f12] disabled:opacity-50"
                 >
                   {authBusy
                     ? isZh
@@ -421,7 +421,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 <button
                   type="button"
                   onClick={() => setOtpSent(false)}
-                  className="rounded-lg border border-[#c6d1c8] px-4 py-2 text-sm text-[#435b54] hover:bg-[#f6f4ee]"
+                  className="rounded-lg border border-[#d4d4d2] px-4 py-2 text-sm text-[#4a4a4a] hover:bg-[#f7f7f5]"
                 >
                   {isZh ? '换个邮箱' : 'Change Email'}
                 </button>
@@ -429,9 +429,9 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
             )}
 
             {pendingTotal > 0 && (
-              <div className="rounded-lg border border-[#d6ddd6] bg-[#f9faf7] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-xs text-[#435b54] space-y-1">
-                  <div className="font-semibold text-[#103d36]">
+              <div className="rounded-lg border border-[#e5e5e3] bg-[#fafaf8] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-[#4a4a4a] space-y-1">
+                  <div className="font-semibold text-[#0e0f12]">
                     {isZh
                       ? `本设备暂存 ${data.pendingAnonymous.chartCount} 份匿名排盘、${data.pendingAnonymous.readingCount} 条自省记录`
                       : `This device has ${data.pendingAnonymous.chartCount} anonymous chart(s) and ${data.pendingAnonymous.readingCount} session(s)`}
@@ -446,7 +446,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                   type="button"
                   disabled={claimBusy}
                   onClick={() => handleClaimAction('clear')}
-                  className="self-start sm:self-auto rounded-lg border border-[#c6d1c8] bg-white px-3 py-1.5 text-xs font-semibold text-[#536962] hover:bg-[#f6f4ee] disabled:opacity-50"
+                  className="self-start sm:self-auto rounded-lg border border-[#d4d4d2] bg-white px-3 py-1.5 text-xs font-semibold text-[#5c5c5c] hover:bg-[#f7f7f5] disabled:opacity-50"
                 >
                   {isZh ? '清除本设备匿名记录' : 'Clear Device Records'}
                 </button>
@@ -457,24 +457,24 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-[#103d36]">{data.user.email}</div>
-                <div className="text-xs text-[#536962]">
+                <div className="text-sm font-semibold text-[#0e0f12]">{data.user.email}</div>
+                <div className="text-xs text-[#5c5c5c]">
                   {isZh ? '已登录 · 支持跨设备访问名下排盘、起卦与报告' : 'Signed in · Cross-device access active'}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="self-start rounded-lg border border-[#c6d1c8] px-4 py-1.5 text-xs font-semibold text-[#213933] hover:bg-[#f6f4ee]"
+                className="self-start rounded-lg border border-[#d4d4d2] px-4 py-1.5 text-xs font-semibold text-[#222222] hover:bg-[#f7f7f5]"
               >
                 {isZh ? '退出登录' : 'Sign Out'}
               </button>
             </div>
 
             {pendingTotal > 0 && (
-              <div className="rounded-lg border border-[#dcc18e] bg-[#fbf5e8] p-4 space-y-3">
+              <div className="rounded-lg border border-[#111111] bg-[#f7f7f5] p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="text-xs text-[#614518] space-y-1">
+                  <div className="text-xs text-[#444444] space-y-1">
                     <div className="font-semibold">
                       {isZh
                         ? `检测到本设备有 ${data.pendingAnonymous.chartCount} 份未保存排盘、${data.pendingAnonymous.readingCount} 条自省记录`
@@ -494,7 +494,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                         selectedPendingChartIds.length + selectedPendingReadingIds.length === 0
                       }
                       onClick={() => handleClaimAction('claim')}
-                      className="rounded-lg bg-[#156357] text-[#fffaf0] px-3 py-1.5 text-xs font-semibold hover:bg-[#103d36] disabled:opacity-50"
+                      className="rounded-lg bg-[#111111] text-[#ffffff] px-3 py-1.5 text-xs font-semibold hover:bg-[#0e0f12] disabled:opacity-50"
                     >
                       {isZh ? '保存所选至账号' : 'Save Selected'}
                     </button>
@@ -502,7 +502,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                       type="button"
                       disabled={claimBusy}
                       onClick={() => handleClaimAction('clear')}
-                      className="rounded-lg border border-[#c6d1c8] bg-white px-3 py-1.5 text-xs font-semibold text-[#536962] hover:bg-[#f6f4ee] disabled:opacity-50"
+                      className="rounded-lg border border-[#d4d4d2] bg-white px-3 py-1.5 text-xs font-semibold text-[#5c5c5c] hover:bg-[#f7f7f5] disabled:opacity-50"
                     >
                       {isZh ? '清除设备记录' : 'Clear Device'}
                     </button>
@@ -513,18 +513,18 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                   {data.pendingAnonymous.charts.map((c) => (
                     <label
                       key={c.id}
-                      className="flex items-center gap-2 rounded border border-[#e3d2ab] bg-white/80 px-2.5 py-1.5 text-xs text-[#4a3614] cursor-pointer"
+                      className="flex items-center gap-2 rounded border border-[#dededc] bg-white/80 px-2.5 py-1.5 text-xs text-[#333333] cursor-pointer"
                     >
                       <input
                         type="checkbox"
                         checked={selectedPendingChartIds.includes(c.id)}
                         onChange={() => togglePendingChart(c.id)}
-                        className="rounded border-[#c6d1c8]"
+                        className="rounded border-[#d4d4d2]"
                       />
                       <span className="font-mono text-[11px]">
                         {isZh ? '排盘' : 'Chart'} #{c.id.slice(0, 8)}
                       </span>
-                      <span className="text-[11px] text-[#7c6233]">
+                      <span className="text-[11px] text-[#555555]">
                         · {c.sellability} · {new Date(c.createdAt).toLocaleDateString()}
                       </span>
                     </label>
@@ -532,18 +532,18 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                   {data.pendingAnonymous.readings.map((r) => (
                     <label
                       key={r.id}
-                      className="flex items-center gap-2 rounded border border-[#e3d2ab] bg-white/80 px-2.5 py-1.5 text-xs text-[#4a3614] cursor-pointer"
+                      className="flex items-center gap-2 rounded border border-[#dededc] bg-white/80 px-2.5 py-1.5 text-xs text-[#333333] cursor-pointer"
                     >
                       <input
                         type="checkbox"
                         checked={selectedPendingReadingIds.includes(r.id)}
                         onChange={() => togglePendingReading(r.id)}
-                        className="rounded border-[#c6d1c8]"
+                        className="rounded border-[#d4d4d2]"
                       />
                       <span className="font-mono text-[11px]">
                         {isZh ? '易经' : 'Session'} #{r.id.slice(0, 8)}
                       </span>
-                      <span className="text-[11px] text-[#7c6233]">
+                      <span className="text-[11px] text-[#555555]">
                         · {r.status} · {new Date(r.createdAt).toLocaleDateString()}
                       </span>
                     </label>
@@ -557,17 +557,17 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
 
       {/* 02 My Profiles & Library */}
       {data.authenticated && (
-        <section className="rounded-xl border border-[#d6ddd6] bg-[#fffefa] p-6 space-y-6">
+        <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-6">
           <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
             02 · {isZh ? '我的档案与历史记录' : 'My Profiles & Library'}
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-base font-bold text-[#103d36]">
+            <h2 className="text-base font-bold text-[#0e0f12]">
               {isZh ? '个人与亲友档案' : 'Saved Profiles'}
             </h2>
             {data.profiles.length === 0 ? (
-              <p className="text-sm text-[#536962]">
+              <p className="text-sm text-[#5c5c5c]">
                 {isZh
                   ? '还没有创建档案。你可以先排盘，或在下方新增本人/亲友档案。'
                   : 'No profiles yet. Create one below or start from a BaZi chart.'}
@@ -577,18 +577,18 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 {data.profiles.map((p) => (
                   <div
                     key={p.id}
-                    className="rounded-lg border border-[#dce3db] bg-[#f9faf7] p-4 flex flex-col justify-between gap-3"
+                    className="rounded-lg border border-[#e5e5e3] bg-[#fafaf8] p-4 flex flex-col justify-between gap-3"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm text-[#103d36]">{p.label}</span>
+                        <span className="font-semibold text-sm text-[#0e0f12]">{p.label}</span>
                         {p.isPrimary && (
-                          <span className="rounded bg-[#d7ece2] px-2 py-0.5 text-[11px] font-semibold text-[#104d40]">
+                          <span className="rounded bg-[#ededeb] px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
                             {isZh ? '本人主档案' : 'Primary'}
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-[#536962]">
+                      <div className="text-xs text-[#5c5c5c]">
                         {p.relationType}
                         {p.chartSummary
                           ? ` · ${isZh ? p.chartSummary.dayMasterStemZh : p.chartSummary.dayMasterStemEn} · ${p.chartSummary.pillarCount}${isZh ? '柱' : 'P'}`
@@ -599,7 +599,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                       {p.latestChartId && (
                         <Link
                           href={`/chart/${encodeURIComponent(p.latestChartId)}`}
-                          className="font-semibold text-[#156357] hover:underline"
+                          className="font-semibold text-[#111111] hover:underline"
                         >
                           {isZh ? '查看命盘 →' : 'View Chart →'}
                         </Link>
@@ -609,7 +609,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                           <button
                             type="button"
                             onClick={() => handleSetPrimary(p.id)}
-                            className="text-[#435b54] hover:text-[#103d36] underline"
+                            className="text-[#4a4a4a] hover:text-[#0e0f12] underline"
                           >
                             {isZh ? '设为主档案' : 'Set Primary'}
                           </button>
@@ -630,7 +630,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
 
             <form
               onSubmit={handleCreateProfile}
-              className="rounded-lg border border-dashed border-[#c6d1c8] p-4 grid gap-3 sm:grid-cols-2"
+              className="rounded-lg border border-dashed border-[#d4d4d2] p-4 grid gap-3 sm:grid-cols-2"
             >
               <input
                 type="text"
@@ -638,13 +638,13 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder={isZh ? '档案昵称（如：本人 / 伴侣）' : 'Profile label (e.g. Me / Partner)'}
-                className="rounded-lg border border-[#c6d1c8] bg-white px-3 py-2 text-sm"
+                className="rounded-lg border border-[#d4d4d2] bg-white px-3 py-2 text-sm"
               />
               <div className="flex gap-2">
                 <select
                   value={relationType}
                   onChange={(e) => setRelationType(e.target.value as typeof relationType)}
-                  className="flex-1 rounded-lg border border-[#c6d1c8] bg-white px-3 py-2 text-sm"
+                  className="flex-1 rounded-lg border border-[#d4d4d2] bg-white px-3 py-2 text-sm"
                 >
                   <option value="self">{isZh ? '本人' : 'Self'}</option>
                   <option value="partner">{isZh ? '伴侣' : 'Partner'}</option>
@@ -654,7 +654,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 <select
                   value={gender}
                   onChange={(e) => setGender(e.target.value as typeof gender)}
-                  className="flex-1 rounded-lg border border-[#c6d1c8] bg-white px-3 py-2 text-sm"
+                  className="flex-1 rounded-lg border border-[#d4d4d2] bg-white px-3 py-2 text-sm"
                 >
                   <option value="unspecified">{isZh ? '性别不限' : 'Unspecified'}</option>
                   <option value="female">{isZh ? '女（阴）' : 'Female'}</option>
@@ -665,7 +665,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 <select
                   value={selectedChartId}
                   onChange={(e) => setSelectedChartId(e.target.value)}
-                  className="sm:col-span-2 rounded-lg border border-[#c6d1c8] bg-white px-3 py-2 text-xs"
+                  className="sm:col-span-2 rounded-lg border border-[#d4d4d2] bg-white px-3 py-2 text-xs"
                 >
                   <option value="">{isZh ? '暂不绑定命盘' : 'Do not link a chart yet'}</option>
                   {data.charts.map((c) => (
@@ -676,7 +676,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 </select>
               )}
               <div className="sm:col-span-2 flex items-center justify-between gap-3">
-                <label className="flex items-center gap-2 text-xs text-[#435b54]">
+                <label className="flex items-center gap-2 text-xs text-[#4a4a4a]">
                   <input
                     type="checkbox"
                     checked={isPrimary}
@@ -687,7 +687,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 <button
                   type="submit"
                   disabled={profileBusy}
-                  className="rounded-lg bg-[#103d36] text-[#fffaf0] px-4 py-1.5 text-xs font-semibold hover:bg-[#17554b]"
+                  className="rounded-lg bg-[#0e0f12] text-[#ffffff] px-4 py-1.5 text-xs font-semibold hover:bg-[#26282e]"
                 >
                   {isZh ? '新增档案' : 'Add Profile'}
                 </button>
@@ -695,18 +695,18 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
             </form>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 border-t border-[#e5ebe4] pt-4">
+          <div className="grid gap-4 sm:grid-cols-2 border-t border-[#eaeae8] pt-4">
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-[#103d36]">
+              <h3 className="text-sm font-bold text-[#0e0f12]">
                 {isZh ? '名下排盘记录' : 'My BaZi Charts'} ({data.charts.length})
               </h3>
               <ul className="space-y-1.5 text-xs">
                 {data.charts.slice(0, 5).map((c) => (
                   <li key={c.id} className="flex items-center justify-between gap-2">
-                    <span className="text-[#435b54]">
+                    <span className="text-[#4a4a4a]">
                       {isZh ? `${c.dayMasterStemZh}日主 · ${c.pillarCount}柱` : `${c.dayMasterStemEn} · ${c.pillarCount}P`}
                     </span>
-                    <Link href={`/chart/${encodeURIComponent(c.id)}`} className="text-[#156357] font-semibold hover:underline">
+                    <Link href={`/chart/${encodeURIComponent(c.id)}`} className="text-[#111111] font-semibold hover:underline">
                       {isZh ? '打开 →' : 'Open →'}
                     </Link>
                   </li>
@@ -714,16 +714,16 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
               </ul>
             </div>
             <div className="space-y-2">
-              <h3 className="text-sm font-bold text-[#103d36]">
+              <h3 className="text-sm font-bold text-[#0e0f12]">
                 {isZh ? '易经自省记录' : 'I Ching Sessions'} ({data.readings.length})
               </h3>
               <ul className="space-y-1.5 text-xs">
                 {data.readings.slice(0, 5).map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-2">
-                    <span className="text-[#435b54] truncate max-w-[220px]">
+                    <span className="text-[#4a4a4a] truncate max-w-[220px]">
                       {r.questionText ?? r.id.slice(0, 8)}
                     </span>
-                    <span className="text-[#6b7f78]">{r.status}</span>
+                    <span className="text-[#6e6e6e]">{r.status}</span>
                   </li>
                 ))}
               </ul>
@@ -734,12 +734,12 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
 
       {/* 03 Orders & Refunds */}
       {data.authenticated && (
-        <section className="rounded-xl border border-[#d6ddd6] bg-[#fffefa] p-6 space-y-4">
+        <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
             03 · {isZh ? '订单与报告' : 'Orders & Reports'}
           </div>
           {data.orders.length === 0 ? (
-            <p className="text-sm text-[#536962]">
+            <p className="text-sm text-[#5c5c5c]">
               {isZh ? '暂无订单记录。' : 'No orders yet.'}
             </p>
           ) : (
@@ -749,14 +749,14 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                 return (
                   <div
                     key={o.id}
-                    className="rounded-lg border border-[#dce3db] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    className="rounded-lg border border-[#e5e5e3] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                   >
                     <div className="space-y-1">
-                      <div className="font-bold text-sm text-[#103d36]">
+                      <div className="font-bold text-sm text-[#0e0f12]">
                         {isZh ? productMeta.shortNameZh : productMeta.shortNameEn} · US$
                         {(o.amountCents / 100).toFixed(2)}
                       </div>
-                      <div className="text-[#536962]">
+                      <div className="text-[#5c5c5c]">
                         {o.paymentProvider ?? o.orderSource} · {o.paymentStatus} · {o.entitlementStatus}
                         {o.jobStatus ? ` · job: ${o.jobStatus}` : ''}
                       </div>
@@ -765,7 +765,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                       {o.canReadReport && (
                         <Link
                           href={`/report/${encodeURIComponent(o.id)}`}
-                          className="rounded-lg bg-[#156357] text-[#fffaf0] px-3 py-1.5 font-semibold hover:bg-[#103d36]"
+                          className="rounded-lg bg-[#111111] text-[#ffffff] px-3 py-1.5 font-semibold hover:bg-[#0e0f12]"
                         >
                           {isZh ? '阅读报告' : 'Read Report'}
                         </Link>
@@ -775,7 +775,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                           type="button"
                           disabled={refundBusyOrderId === o.id}
                           onClick={() => handleSelfRefund(o.id)}
-                          className="rounded-lg border border-[#b86035] px-3 py-1.5 font-semibold text-[#8e2f1b] hover:bg-[#f9ece4] disabled:opacity-50"
+                          className="rounded-lg border border-[#111111] px-3 py-1.5 font-semibold text-[#8e2f1b] hover:bg-[#f5f5f3] disabled:opacity-50"
                         >
                           {refundBusyOrderId === o.id
                             ? isZh
@@ -792,9 +792,9 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
               })}
             </div>
           )}
-          <p className="text-xs text-[#667c75] pt-2 border-t border-[#e7ece7]">
+          <p className="text-xs text-[#6b6b6b] pt-2 border-t border-[#eaeae8]">
             {isZh ? '找不到未登录时购买的报告？' : 'Missing a report purchased before signing in?'}{' '}
-            <Link href="/recover" className="text-[#156357] underline underline-offset-2 hover:text-[#103d36]">
+            <Link href="/recover" className="text-[#111111] underline underline-offset-2 hover:text-[#0e0f12]">
               {isZh ? '通过购买邮箱找回' : 'Recover via purchase email'}
             </Link>
           </p>
@@ -802,20 +802,20 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
       )}
 
       {/* 04 Preferences & Danger Zone */}
-      <section className="rounded-xl border border-[#d6ddd6] bg-[#fffefa] p-6 space-y-5">
+      <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-5">
         <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
           04 · {isZh ? '偏好与账号注销' : 'Preferences & Danger Zone'}
         </div>
 
         <div className="flex items-center justify-between gap-4">
-          <div className="text-sm text-[#213933]">
+          <div className="text-sm text-[#222222]">
             {isZh ? '界面语言偏好' : 'Interface Language'}
           </div>
           <LanguageToggle />
         </div>
 
         {data.authenticated ? (
-          <details className="rounded-lg border border-[#b86035]/30 bg-[#fdf7f3] p-4">
+          <details className="rounded-lg border border-[#111111]/30 bg-[#f9f9f7] p-4">
             <summary className="cursor-pointer text-sm font-semibold text-[#8e2f1b]">
               {isZh ? '注销账号与永久删除个人资料' : 'Delete Account & Purge Personal Data'}
             </summary>
@@ -851,9 +851,9 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
             </form>
           </details>
         ) : (
-          <div className="text-xs text-[#536962]">
+          <div className="text-xs text-[#5c5c5c]">
             {isZh ? '未登录用户可通过 ' : 'Anonymous checkout users can purge order data via '}
-            <Link href="/privacy/delete" className="underline text-[#156357]">
+            <Link href="/privacy/delete" className="underline text-[#111111]">
               {isZh ? '隐私数据删除页' : 'Privacy Data Deletion'}
             </Link>
             {isZh ? ' 提交邮箱删除请求。' : '.'}

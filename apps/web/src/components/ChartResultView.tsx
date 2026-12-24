@@ -204,37 +204,37 @@ export function ChartResultView({
     const cs = chart.candidateSummary;
     return (
       <div className="max-w-3xl mx-auto px-5 py-10 space-y-6">
-        <div className="bg-[#f5e9d8] border-l-4 border-[#b86035] rounded-r-xl p-6 space-y-3">
+        <div className="bg-[#f7f7f5] border-l-4 border-[#111111] rounded-none p-6 space-y-3">
           <div className="flex items-center gap-2 text-[#8e2f1b] font-semibold">
             <AlertTriangle className="w-5 h-5" />
             {dict.chart.sellableBlocked}
           </div>
-          <p className="text-sm text-[#4e3422]">
+          <p className="text-sm text-[#333333]">
             {cs?.blockedReason ?? dict.chart.blockedPurchaseDesc}
           </p>
           {cs && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
-              <div className="bg-white/80 rounded-lg p-3 border border-[#e2ceb5]">
-                <div className="text-[#6a513e] font-semibold">{dict.chart.yearStemBranch}</div>
-                <div className="text-base font-bold text-[#103d36] mt-1">{cs.candidateYears.join(' / ')}</div>
+              <div className="bg-white/80 rounded-lg p-3 border border-[#dededc]">
+                <div className="text-[#555555] font-semibold">{dict.chart.yearStemBranch}</div>
+                <div className="text-base font-bold text-[#0e0f12] mt-1">{cs.candidateYears.join(' / ')}</div>
               </div>
-              <div className="bg-white/80 rounded-lg p-3 border border-[#e2ceb5]">
-                <div className="text-[#6a513e] font-semibold">{dict.chart.monthStemBranch}</div>
-                <div className="text-base font-bold text-[#103d36] mt-1">{cs.candidateMonths.join(' / ')}</div>
+              <div className="bg-white/80 rounded-lg p-3 border border-[#dededc]">
+                <div className="text-[#555555] font-semibold">{dict.chart.monthStemBranch}</div>
+                <div className="text-base font-bold text-[#0e0f12] mt-1">{cs.candidateMonths.join(' / ')}</div>
               </div>
-              <div className="bg-white/80 rounded-lg p-3 border border-[#e2ceb5]">
-                <div className="text-[#6a513e] font-semibold">{dict.chart.candidateDayMasters}</div>
+              <div className="bg-white/80 rounded-lg p-3 border border-[#dededc]">
+                <div className="text-[#555555] font-semibold">{dict.chart.candidateDayMasters}</div>
                 <div className="text-base font-bold text-[#a43d27] mt-1">{cs.candidateDays.join(' / ')}</div>
               </div>
             </div>
           )}
         </div>
 
-        <div className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-4">
-          <h2 className="text-xl font-bold text-[#103d36]">
+        <div className="bg-[#ffffff] border border-[#e5e5e3] rounded-none p-6 space-y-4">
+          <h2 className="text-xl font-bold text-[#0e0f12]">
             {locale === 'zh' ? '能否缩小大致出生时段？' : 'Can You Narrow Down the Birth Time?'}
           </h2>
-          <p className="text-sm text-[#49675d]">
+          <p className="text-sm text-[#525252]">
             {locale === 'zh'
               ? '无需盲目猜正午 12:00。只要大致知道白天、上午或下午，即可点击下方快速重算：'
               : 'Rather than guessing noon, pick a rough daytime window if known—or return to refine your exact birth place and clock time:'}
@@ -244,7 +244,7 @@ export function ChartResultView({
               type="button"
               disabled={retryingWindow}
               onClick={() => retryWithWindow('daytime', 6, 21)}
-              className="rounded-lg bg-[#103d36] text-[#fffaf0] px-4 py-2 text-sm font-semibold hover:bg-[#17554b] cursor-pointer"
+              className="rounded-lg bg-[#0e0f12] text-[#ffffff] px-4 py-2 text-sm font-semibold hover:bg-[#26282e] cursor-pointer"
             >
               {locale === 'zh' ? '尝试白天 (06:00–21:00)' : 'Try Daytime (06:00–21:00)'}
             </button>
@@ -252,7 +252,7 @@ export function ChartResultView({
               type="button"
               disabled={retryingWindow}
               onClick={() => retryWithWindow('morning', 6, 12)}
-              className="rounded-lg border border-[#156357] text-[#156357] px-4 py-2 text-sm font-semibold hover:bg-[#e4ede5] cursor-pointer"
+              className="rounded-lg border border-[#111111] text-[#111111] px-4 py-2 text-sm font-semibold hover:bg-[#f2f2ef] cursor-pointer"
             >
               {dict.form.rangeOptions.morning}
             </button>
@@ -260,13 +260,13 @@ export function ChartResultView({
               type="button"
               disabled={retryingWindow}
               onClick={() => retryWithWindow('afternoon', 12, 18)}
-              className="rounded-lg border border-[#156357] text-[#156357] px-4 py-2 text-sm font-semibold hover:bg-[#e4ede5] cursor-pointer"
+              className="rounded-lg border border-[#111111] text-[#111111] px-4 py-2 text-sm font-semibold hover:bg-[#f2f2ef] cursor-pointer"
             >
               {dict.form.rangeOptions.afternoon}
             </button>
             <Link
               href="/"
-              className="rounded-lg border border-[#c6d1c8] text-[#49675d] px-4 py-2 text-sm font-medium hover:bg-[#efece3]"
+              className="rounded-lg border border-[#d4d4d2] text-[#525252] px-4 py-2 text-sm font-medium hover:bg-[#f2f2ef]"
             >
               {dict.chart.backHome}
             </Link>
@@ -283,21 +283,21 @@ export function ChartResultView({
       {/* Header & Zodiac clarification */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-xs uppercase tracking-[0.16em] font-semibold text-[#156357]">
+          <span className="text-xs uppercase tracking-[0.16em] font-semibold text-[#111111]">
             {isThreePillar ? dict.chart.sellableThreePillar : dict.chart.sellableReady}
           </span>
-          <Link href="/" className="text-xs text-[#49675d] underline underline-offset-4 hover:text-[#103d36]">
+          <Link href="/" className="text-xs text-[#525252] underline underline-offset-4 hover:text-[#0e0f12]">
             {dict.chart.backHome}
           </Link>
         </div>
-        <h1 className="text-3xl font-bold text-[#103d36]">{freeProfile?.profileContent.headline}</h1>
-        <p className="text-sm text-[#4e665f]">
+        <h1 className="text-3xl font-bold text-[#0e0f12]">{freeProfile?.profileContent.headline}</h1>
+        <p className="text-sm text-[#555555]">
           {locale === 'zh' ? '春节农历生肖' : 'Lunar New Year Zodiac'}:{' '}
           <b>{formatZodiac(chart.zodiac.lunarNewYearZodiac, locale)}</b> ·{' '}
           {locale === 'zh' ? '立春太阳年支' : 'Solar LiChun Year Branch'}:{' '}
           <b>{formatZodiac(chart.zodiac.liChunYearBranchAnimal, locale)}</b>
           {!chart.zodiac.matches && (
-            <span className="ml-2 inline-block rounded bg-[#f5e9d8] px-2 py-0.5 text-xs text-[#8e2f1b]">
+            <span className="ml-2 inline-block rounded bg-[#f7f7f5] px-2 py-0.5 text-xs text-[#8e2f1b]">
               {dict.chart.zodiacDiff}
             </span>
           )}
@@ -306,7 +306,7 @@ export function ChartResultView({
 
       {/* Three-Pillar Notice */}
       {isThreePillar && (
-        <div className="bg-[#f5e9d8] border-l-4 border-[#b86035] rounded-r-xl p-4 text-sm text-[#4e3422]">
+        <div className="bg-[#f7f7f5] border-l-4 border-[#111111] rounded-none p-4 text-sm text-[#333333]">
           <b>
             {dict.chart.threePillarNoticeTitle} ({chart.visibleCharacters}{' '}
             {locale === 'zh' ? '个明面字' : 'visible chars'}):
@@ -320,8 +320,8 @@ export function ChartResultView({
 
       {/* True Solar vs Civil Clock Shift Notice */}
       {chart.pillarCount === 4 && chart.basis.civilClockComparison && (
-        <div className="bg-[#f4f0e5] border-l-4 border-[#156357] rounded-r-xl p-4 text-xs sm:text-sm text-[#294941] space-y-1">
-          <div className="font-semibold text-[#103d36]">
+        <div className="bg-[#f7f7f5] border-l-4 border-[#111111] rounded-none p-4 text-xs sm:text-sm text-[#262626] space-y-1">
+          <div className="font-semibold text-[#0e0f12]">
             {locale === 'zh'
               ? '真太阳时跨边界提示（为何与未校对经度的传统排盘不同）'
               : 'True Solar Time Shift Notice (vs. Unadjusted Clock-Time Calculators)'}
@@ -380,28 +380,28 @@ export function ChartResultView({
       {/* Free Profile & Share Card */}
       {freeProfile && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-          <div className="md:col-span-7 bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-4">
-            <div className="text-xs uppercase tracking-wider font-semibold text-[#156357]">
+          <div className="md:col-span-7 bg-[#ffffff] border border-[#e5e5e3] rounded-none p-6 space-y-4">
+            <div className="text-xs uppercase tracking-wider font-semibold text-[#111111]">
               {dict.chart.freeProfileTitle}
             </div>
-            <p className="text-sm leading-relaxed text-[#213933]">{freeProfile.profileContent.dayMasterSummary}</p>
-            <div className="border-t border-[#e7ece7] pt-3">
-              <div className="text-xs font-semibold uppercase tracking-wider text-[#156357] mb-1">
+            <p className="text-sm leading-relaxed text-[#222222]">{freeProfile.profileContent.dayMasterSummary}</p>
+            <div className="border-t border-[#eaeae8] pt-3">
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#111111] mb-1">
                 {locale === 'zh' ? '核心优势' : 'Core Strength'}
               </div>
-              <p className="text-sm text-[#2d4a42]">{freeProfile.profileContent.coreStrength}</p>
+              <p className="text-sm text-[#2c2c2c]">{freeProfile.profileContent.coreStrength}</p>
             </div>
-            <div className="border-t border-[#e7ece7] pt-3">
+            <div className="border-t border-[#eaeae8] pt-3">
               <div className="text-xs font-semibold uppercase tracking-wider text-[#a43d27] mb-1">
                 {locale === 'zh' ? '日常内在拉扯' : 'Everyday Tension'}
               </div>
-              <p className="text-sm text-[#2d4a42]">{freeProfile.profileContent.everydayTension}</p>
+              <p className="text-sm text-[#2c2c2c]">{freeProfile.profileContent.everydayTension}</p>
             </div>
           </div>
 
-          <div className="md:col-span-5 flex flex-col justify-between bg-[#103d36] text-[#fffaf0] rounded-xl p-6 space-y-4">
+          <div className="md:col-span-5 flex flex-col justify-between bg-[#0e0f12] text-[#ffffff] rounded-none p-6 space-y-4">
             <div className="space-y-3">
-              <div className="text-[11px] uppercase tracking-[0.16em] text-[#e7cb9c] font-semibold">
+              <div className="text-[11px] uppercase tracking-[0.16em] text-[#ffffff] font-semibold">
                 {dict.chart.shareCardPreviewTitle}
               </div>
               <div className="text-lg font-serif-editorial font-bold">
@@ -409,12 +409,12 @@ export function ChartResultView({
                   ? `${chart.dayMaster?.stemZh}${STEM_ELEMENT_ZH[chart.dayMaster?.stemZh ?? ''] ?? ''}日主 · 生肖${formatZodiac(chart.zodiac.lunarNewYearZodiac, 'zh')}`
                   : `${chart.dayMaster?.stemEn} · ${chart.zodiac.lunarNewYearZodiac}`}
               </div>
-              <p className="text-sm text-[#dcebe3] italic">
+              <p className="text-sm text-[#e5e5e5] italic">
                 “{freeProfile.profileContent.shareCardQuote}”
               </p>
             </div>
-            <div className="space-y-2 pt-2 border-t border-[#23594f]">
-              <p className="text-[11px] text-[#b4cdc3]">
+            <div className="space-y-2 pt-2 border-t border-[#2a2c33]">
+              <p className="text-[11px] text-[#a3a3a3]">
                 {locale === 'zh' ? '绝不包含出生日期、时刻与出生地点。' : 'Zero birth date, time, or city included.'}
               </p>
               <a
@@ -427,7 +427,7 @@ export function ChartResultView({
                     body: JSON.stringify({ eventName: 'share_card_downloaded', chartId, properties: { locale } }),
                   }).catch(() => {});
                 }}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#e7cb9c] text-[#103d36] px-4 py-2 text-xs font-bold hover:bg-[#f2dbb4]"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#ffffff] text-[#0e0f12] px-4 py-2 text-xs font-bold hover:bg-[#e5e5e5]"
               >
                 <Download className="w-3.5 h-3.5" />
                 {dict.chart.downloadSvg}
@@ -439,41 +439,41 @@ export function ChartResultView({
 
       {/* Personal Sample Excerpt + Paid Upgrade */}
       {freeProfile && (
-        <div className="bg-[#fffefa] border border-[#156357]/30 rounded-xl p-6 sm:p-7 space-y-5 shadow-sm">
+        <div className="bg-[#ffffff] border border-[#111111]/30 rounded-none p-6 sm:p-7 space-y-5 shadow-sm">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <span className="text-xs uppercase tracking-wider font-semibold text-[#a43d27]">
               {locale === 'zh' ? '个性化试读样章' : 'Personalized Sample Excerpt'}
             </span>
-            <span className="text-xs text-[#536962] rounded bg-[#e4ede5] px-2.5 py-0.5">
+            <span className="text-xs text-[#5c5c5c] rounded bg-[#f2f2ef] px-2.5 py-0.5">
               {dict.chart.snapshotBadge}
             </span>
           </div>
 
-          <h3 className="text-xl font-bold text-[#103d36]">{freeProfile.sampleChapter.title}</h3>
-          <p className="text-sm leading-relaxed text-[#213933] whitespace-pre-line">{freeProfile.sampleChapter.body}</p>
-          <p className="text-xs text-[#536962] italic">{freeProfile.sampleChapter.hypotheticalScenarioNote}</p>
+          <h3 className="text-xl font-bold text-[#0e0f12]">{freeProfile.sampleChapter.title}</h3>
+          <p className="text-sm leading-relaxed text-[#222222] whitespace-pre-line">{freeProfile.sampleChapter.body}</p>
+          <p className="text-xs text-[#5c5c5c] italic">{freeProfile.sampleChapter.hypotheticalScenarioNote}</p>
 
           {/* Dual-Product Switcher: 本命典 ($19.99) vs 岁时历 ($12.99) */}
-          <div className="border-t border-[#dce3db] pt-5 space-y-4">
+          <div className="border-t border-[#e5e5e3] pt-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="tablist" aria-label={locale === 'zh' ? '选择报告版本' : 'Choose report edition'}>
               <button
                 type="button"
                 role="tab"
                 aria-selected={selectedProduct === 'natal_blueprint'}
                 onClick={() => setSelectedProduct('natal_blueprint')}
-                className={`text-left rounded-xl border p-4 transition cursor-pointer ${
+                className={`text-left rounded-none border p-4 transition cursor-pointer ${
                   selectedProduct === 'natal_blueprint'
-                    ? 'border-[#103d36] bg-[#e9f2ec] ring-1 ring-[#103d36]'
-                    : 'border-[#d6ded7] bg-[#faf9f4] hover:border-[#9eb4a8]'
+                    ? 'border-[#0e0f12] bg-[#f2f2ef] ring-1 ring-[#0e0f12]'
+                    : 'border-[#e5e5e3] bg-[#fafaf8] hover:border-[#999999]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#156357]">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#111111]">
                     {locale === 'zh' ? '本命典 · 静态全盘' : 'The Natal Blueprint'}
                   </span>
-                  <span className="text-sm font-bold text-[#103d36]">{dict.chart.paidCardPrice}</span>
+                  <span className="text-sm font-bold text-[#0e0f12]">{dict.chart.paidCardPrice}</span>
                 </div>
-                <div className="text-xs text-[#3b574f] mt-1">
+                <div className="text-xs text-[#3a3a3a] mt-1">
                   {locale === 'zh'
                     ? '7 章深度档案：性格底色、天赋盲区、事业、财务与关系'
                     : '7-chapter lifelong dossier: core nature, strengths, career, money & relationships'}
@@ -485,10 +485,10 @@ export function ChartResultView({
                 role="tab"
                 aria-selected={selectedProduct === 'timing_almanac'}
                 onClick={() => setSelectedProduct('timing_almanac')}
-                className={`text-left rounded-xl border p-4 transition cursor-pointer ${
+                className={`text-left rounded-none border p-4 transition cursor-pointer ${
                   selectedProduct === 'timing_almanac'
-                    ? 'border-[#a43d27] bg-[#fbf3ec] ring-1 ring-[#a43d27]'
-                    : 'border-[#d6ded7] bg-[#faf9f4] hover:border-[#c99585]'
+                    ? 'border-[#a43d27] bg-[#f7f7f5] ring-1 ring-[#a43d27]'
+                    : 'border-[#e5e5e3] bg-[#fafaf8] hover:border-[#a3a3a3]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -498,9 +498,9 @@ export function ChartResultView({
                       {locale === 'zh' ? '新上线' : 'NEW'}
                     </span>
                   </span>
-                  <span className="text-sm font-bold text-[#103d36]">{dict.chart.almanacCardPrice}</span>
+                  <span className="text-sm font-bold text-[#0e0f12]">{dict.chart.almanacCardPrice}</span>
                 </div>
-                <div className="text-xs text-[#4e3422] mt-1">
+                <div className="text-xs text-[#333333] mt-1">
                   {locale === 'zh'
                     ? '本命精华 + 本年流年总纲 + 滚动 12 个节气流月重点与避坑注意事项'
                     : 'Distilled natal essence + annual cycle + 12 rolling solar-term month cards & precautions'}
@@ -525,27 +525,27 @@ export function ChartResultView({
                   <div className="md:col-span-7 space-y-3.5">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-base font-bold text-[#103d36]">
+                        <span className="text-base font-bold text-[#0e0f12]">
                           {activeTitle} ({activePrice})
                         </span>
-                        <span className="rounded bg-[#e4ede5] px-2 py-0.5 text-[11px] font-semibold text-[#156357]">
+                        <span className="rounded bg-[#f2f2ef] px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
                           {locale === 'zh' ? '支持导出 A4 PDF' : 'A4 PDF Printable'}
                         </span>
                       </div>
-                      <p className="text-xs text-[#49675d]">{activeDesc}</p>
+                      <p className="text-xs text-[#525252]">{activeDesc}</p>
                     </div>
 
-                    <div className="rounded-lg bg-[#f6f4ee] border border-[#e3e8e2] p-3 space-y-1.5">
+                    <div className="rounded-lg bg-[#f7f7f5] border border-[#e8e8e6] p-3 space-y-1.5">
                       {activeFeatures.map((feat) => (
-                        <div key={feat} className="flex items-start gap-2 text-xs text-[#213933]">
-                          <Check className="w-3.5 h-3.5 text-[#156357] shrink-0 mt-0.5" />
+                        <div key={feat} className="flex items-start gap-2 text-xs text-[#222222]">
+                          <Check className="w-3.5 h-3.5 text-[#111111] shrink-0 mt-0.5" />
                           <span>{feat}</span>
                         </div>
                       ))}
                     </div>
 
                     <div className="space-y-1.5">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#536962]">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5c5c5c]">
                         {isAlmanac
                           ? locale === 'zh'
                             ? '五大章节与 12 月节气卡片：'
@@ -556,11 +556,11 @@ export function ChartResultView({
                         {activeChapters.map((t, i) => (
                           <li
                             key={t}
-                            className="rounded-lg border border-[#e5ebe4] bg-[#faf9f4] px-3 py-2 space-y-0.5"
+                            className="rounded-lg border border-[#eaeae8] bg-[#fafaf8] px-3 py-2 space-y-0.5"
                           >
-                            <div className="font-semibold text-[#103d36]">{t}</div>
+                            <div className="font-semibold text-[#0e0f12]">{t}</div>
                             {activeChapterDescs[i] && (
-                              <div className="text-[11px] text-[#536962]">
+                              <div className="text-[11px] text-[#5c5c5c]">
                                 {activeChapterDescs[i]}
                               </div>
                             )}
@@ -582,8 +582,8 @@ export function ChartResultView({
                     )}
                   </div>
 
-                  <div className="md:col-span-5 md:sticky md:top-6 flex flex-col gap-2.5 rounded-xl border border-[#e2e7e1] bg-[#faf9f4] p-4">
-                    <div className="text-xs font-semibold text-[#103d36]">
+                  <div className="md:col-span-5 md:sticky md:top-6 flex flex-col gap-2.5 rounded-none border border-[#e5e5e3] bg-[#fafaf8] p-4">
+                    <div className="text-xs font-semibold text-[#0e0f12]">
                       {isAlmanac
                         ? locale === 'zh'
                           ? '当前选择：《岁时历》($12.99)'
@@ -593,11 +593,11 @@ export function ChartResultView({
                           : 'Selected: The Natal Blueprint ($19.99)'}
                     </div>
                     {signedInEmail ? (
-                      <div className="rounded-lg border border-[#c8d8ce] bg-[#f1f6f2] px-3.5 py-2.5 text-xs space-y-1">
-                        <div className="text-[#49675d]">
+                      <div className="rounded-lg border border-[#d4d4d2] bg-[#f5f5f3] px-3.5 py-2.5 text-xs space-y-1">
+                        <div className="text-[#525252]">
                           {locale === 'zh' ? '已登录账号邮箱（自动关联报告）' : 'Signed-in account email'}
                         </div>
-                        <div className="font-mono font-semibold text-[#103d36] break-all">{signedInEmail}</div>
+                        <div className="font-mono font-semibold text-[#0e0f12] break-all">{signedInEmail}</div>
                       </div>
                     ) : (
                       <input
@@ -605,7 +605,7 @@ export function ChartResultView({
                         value={checkoutEmail}
                         onChange={(e) => setCheckoutEmail(e.target.value)}
                         placeholder={dict.chart.emailPlaceholder}
-                        className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
+                        className="w-full rounded-lg border border-[#cccccc] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#111111]"
                       />
                     )}
                     <button
@@ -633,24 +633,24 @@ export function ChartResultView({
                       {checkoutLoading ? dict.chart.checkoutLoading : activeBtnLabel}
                     </button>
                     {checkoutError && <p className="text-xs text-[#8e2f1b] text-center">{checkoutError}</p>}
-                    <span className="text-[11px] text-center text-[#536962]">
+                    <span className="text-[11px] text-center text-[#5c5c5c]">
                       {locale === 'zh'
                         ? '单次买断 · 解锁后立即在线阅读，支持邮箱找回'
                         : 'One-time purchase · Instant web access & email recovery'}
                     </span>
-                    <div className="text-[10px] text-center text-[#667c75] leading-relaxed border-t border-[#e5eae4] pt-2">
+                    <div className="text-[10px] text-center text-[#6b6b6b] leading-relaxed border-t border-[#eaeae8] pt-2">
                       {locale === 'zh'
                         ? '自动化数字自省软件（非算命预测）· 含 14 天退款保障 · '
                         : 'Automated self-reflection software (not fortune-telling) · 14-day refund policy · '}
-                      <Link href="/terms" className="underline hover:text-[#103d36]">
+                      <Link href="/terms" className="underline hover:text-[#0e0f12]">
                         {dict.footer.termsLink}
                       </Link>
                       {' · '}
-                      <Link href="/refund" className="underline hover:text-[#103d36]">
+                      <Link href="/refund" className="underline hover:text-[#0e0f12]">
                         {dict.footer.refundLink}
                       </Link>
                       {' · '}
-                      <Link href="/privacy" className="underline hover:text-[#103d36]">
+                      <Link href="/privacy" className="underline hover:text-[#0e0f12]">
                         {dict.footer.privacyPolicyLink}
                       </Link>
                     </div>
@@ -663,17 +663,17 @@ export function ChartResultView({
       )}
 
       {/* Calculation Transparency Drawer */}
-      <div className="bg-[#efece3] border border-[#d4dcd4] rounded-xl overflow-hidden">
+      <div className="bg-[#f2f2ef] border border-[#e5e5e3] rounded-none overflow-hidden">
         <button
           type="button"
           onClick={() => setShowAppendix(!showAppendix)}
-          className="w-full px-5 py-3.5 flex items-center justify-between text-left text-sm font-semibold text-[#103d36] cursor-pointer"
+          className="w-full px-5 py-3.5 flex items-center justify-between text-left text-sm font-semibold text-[#0e0f12] cursor-pointer"
         >
           <span>{dict.chart.calcMetaTitle}</span>
           <ChevronDown className={`w-4 h-4 transition ${showAppendix ? 'rotate-180' : ''}`} />
         </button>
         {showAppendix && (
-          <div className="px-5 pb-4 text-xs text-[#3b574f] space-y-1.5 border-t border-[#d8dfd8] pt-3">
+          <div className="px-5 pb-4 text-xs text-[#3a3a3a] space-y-1.5 border-t border-[#e5e5e3] pt-3">
             <div>
               Ruleset: <code>{chart.rulesetVersion}</code> · tyme4ts {chart.libVersions.tyme4ts}, astronomy-engine{' '}
               {chart.libVersions.astronomyEngine}
@@ -712,13 +712,13 @@ export function ChartResultView({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-[#d6ded7] bg-[#fffefa] p-6 shadow-xl space-y-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#e5e5e3] bg-[#ffffff] p-6 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#156357]">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#111111]">
                   {locale === 'zh' ? '下单前确认' : 'Before Checkout'}
                 </div>
-                <h3 className="font-serif-editorial text-xl font-bold text-[#103d36] mt-0.5">
+                <h3 className="font-serif-editorial text-xl font-bold text-[#0e0f12] mt-0.5">
                   {modalStep === 'choose'
                     ? locale === 'zh'
                       ? '登录关联账户，或继续匿名购买？'
@@ -732,20 +732,20 @@ export function ChartResultView({
                 type="button"
                 disabled={modalBusy}
                 onClick={() => setShowCheckoutModal(false)}
-                className="text-xs text-[#667c75] hover:text-[#103d36] px-2 py-1 cursor-pointer"
+                className="text-xs text-[#6b6b6b] hover:text-[#0e0f12] px-2 py-1 cursor-pointer"
               >
                 {locale === 'zh' ? '关闭' : 'Close'}
               </button>
             </div>
 
-            <div className="rounded-lg bg-[#f4f0e5] px-3.5 py-2 text-xs text-[#49675d]">
+            <div className="rounded-lg bg-[#f7f7f5] px-3.5 py-2 text-xs text-[#525252]">
               {locale === 'zh' ? '当前邮箱：' : 'Email: '}
-              <span className="font-mono font-semibold text-[#103d36]">{checkoutEmail.trim()}</span>
+              <span className="font-mono font-semibold text-[#0e0f12]">{checkoutEmail.trim()}</span>
             </div>
 
             {modalStep === 'choose' ? (
               <>
-                <p className="text-sm text-[#4e665f] leading-relaxed">
+                <p className="text-sm text-[#555555] leading-relaxed">
                   {locale === 'zh'
                     ? '先用此邮箱验证码登录，购买后的报告将自动保存在您的账户中，随时可在「账号与档案」管理与阅读；您也可以不登录，仅凭邮件链接与找回页面访问。'
                     : 'Signing in with a one-time email code saves this report directly under your account for easy access anytime. Or you can continue as a guest and access it via email link.'}
@@ -758,7 +758,7 @@ export function ChartResultView({
                     type="button"
                     disabled={modalBusy}
                     onClick={requestCheckoutOtp}
-                    className="w-full rounded-lg bg-[#103d36] text-[#fffaf0] px-4 py-2.5 text-sm font-semibold hover:bg-[#17554b] disabled:opacity-50 cursor-pointer"
+                    className="w-full rounded-lg bg-[#0e0f12] text-[#ffffff] px-4 py-2.5 text-sm font-semibold hover:bg-[#26282e] disabled:opacity-50 cursor-pointer"
                   >
                     {modalBusy
                       ? locale === 'zh'
@@ -775,7 +775,7 @@ export function ChartResultView({
                       setShowCheckoutModal(false);
                       void startCheckout(checkoutEmail.trim());
                     }}
-                    className="w-full rounded-lg border border-[#c6d1c8] bg-white text-[#213933] px-4 py-2.5 text-sm font-medium hover:bg-[#f4f0e5] disabled:opacity-50 cursor-pointer"
+                    className="w-full rounded-lg border border-[#d4d4d2] bg-white text-[#222222] px-4 py-2.5 text-sm font-medium hover:bg-[#f7f7f5] disabled:opacity-50 cursor-pointer"
                   >
                     {locale === 'zh' ? '不登录，继续匿名生成报告' : 'Continue as Guest Without Signing In'}
                   </button>
@@ -783,14 +783,14 @@ export function ChartResultView({
               </>
             ) : (
               <div className="space-y-3">
-                {modalNotice && <p className="text-xs text-[#156357]">{modalNotice}</p>}
+                {modalNotice && <p className="text-xs text-[#111111]">{modalNotice}</p>}
                 <input
                   type="text"
                   inputMode="numeric"
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value)}
                   placeholder={locale === 'zh' ? '请输入 6 位邮箱验证码' : 'Enter 6-digit email code'}
-                  className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-[#156357]"
+                  className="w-full rounded-lg border border-[#cccccc] bg-white px-3.5 py-2.5 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-[#111111]"
                 />
                 {modalError && <p className="text-xs text-[#8e2f1b]">{modalError}</p>}
                 <button
@@ -807,7 +807,7 @@ export function ChartResultView({
                       ? '验证登录并继续付款'
                       : 'Verify & Continue to Checkout'}
                 </button>
-                <div className="flex items-center justify-between text-xs text-[#536962]">
+                <div className="flex items-center justify-between text-xs text-[#5c5c5c]">
                   <button
                     type="button"
                     disabled={modalBusy}
@@ -815,7 +815,7 @@ export function ChartResultView({
                       setModalStep('choose');
                       setModalError(null);
                     }}
-                    className="underline hover:text-[#103d36] cursor-pointer"
+                    className="underline hover:text-[#0e0f12] cursor-pointer"
                   >
                     {locale === 'zh' ? '返回上一步' : 'Back'}
                   </button>
@@ -823,7 +823,7 @@ export function ChartResultView({
                     type="button"
                     disabled={modalBusy}
                     onClick={requestCheckoutOtp}
-                    className="underline hover:text-[#103d36] cursor-pointer"
+                    className="underline hover:text-[#0e0f12] cursor-pointer"
                   >
                     {locale === 'zh' ? '重新发送验证码' : 'Resend code'}
                   </button>

@@ -1,10 +1,11 @@
 'use client';
 
 import type { IChingCastResult } from '@iching/core';
-import { RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowRight, RefreshCw, RotateCw, Trash2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { useLocale } from '@/components/LocaleProvider';
+import { TaijiEmblem } from '@/components/TaijiEmblem';
 import type { IChingInterpretation } from '@/lib/iching-store';
 
 interface ClientSession {
@@ -17,18 +18,18 @@ interface ClientSession {
   interpretation: IChingInterpretation | null;
 }
 
-const LINE_LABEL_EN: Record<number, { name: string; bar: string; changing: boolean }> = {
-  6: { name: 'Old Yin (6 · Changing — × —)', bar: '—  —  ×', changing: true },
-  7: { name: 'Young Yang (7 · Solid ———)', bar: '——————', changing: false },
-  8: { name: 'Young Yin (8 · Broken — —)', bar: '——  ——', changing: false },
-  9: { name: 'Old Yang (9 · Changing — ○ —)', bar: '——— ○ ———', changing: true },
+const LINE_LABEL_EN: Record<number, { name: string; yang: boolean; changing: boolean }> = {
+  6: { name: 'OLD YIN · 6 (CHANGING)', yang: false, changing: true },
+  7: { name: 'YOUNG YANG · 7', yang: true, changing: false },
+  8: { name: 'YOUNG YIN · 8', yang: false, changing: false },
+  9: { name: 'OLD YANG · 9 (CHANGING)', yang: true, changing: true },
 };
 
-const LINE_LABEL_ZH: Record<number, { name: string; bar: string; changing: boolean }> = {
-  6: { name: '老阴 (6 · 动爻 — × —)', bar: '—  —  ×', changing: true },
-  7: { name: '少阳 (7 · 静爻 ———)', bar: '——————', changing: false },
-  8: { name: '少阴 (8 · 静爻 — —)', bar: '——  ——', changing: false },
-  9: { name: '老阳 (9 · 动爻 — ○ —)', bar: '——— ○ ———', changing: true },
+const LINE_LABEL_ZH: Record<number, { name: string; yang: boolean; changing: boolean }> = {
+  6: { name: '老阴 (6 · 动爻)', yang: false, changing: true },
+  7: { name: '少阳 (7 · 静爻)', yang: true, changing: false },
+  8: { name: '少阴 (8 · 静爻)', yang: false, changing: false },
+  9: { name: '老阳 (9 · 动爻)', yang: true, changing: true },
 };
 
 function IChingReadingInner() {
@@ -36,13 +37,14 @@ function IChingReadingInner() {
   const sp = useSearchParams();
   const sessionId = sp.get('session') ?? '';
   const { locale, dict } = useLocale();
+  const zh = locale === 'zh';
 
   const [question, setQuestion] = useState('');
   const [session, setSession] = useState<ClientSession | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const lineLabels = locale === 'zh' ? LINE_LABEL_ZH : LINE_LABEL_EN;
+  const lineLabels = zh ? LINE_LABEL_ZH : LINE_LABEL_EN;
 
   useEffect(() => {
     if (!sessionId) {
@@ -132,178 +134,255 @@ function IChingReadingInner() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-5 py-10 space-y-8">
-      <div className="space-y-2">
-        <div className="text-xs uppercase tracking-[0.16em] font-semibold text-[#a43d27]">
-          {dict.iching.badge}
-        </div>
-        <h1 className="text-3xl font-bold text-[#103d36]">{dict.iching.title}</h1>
-        <p className="text-sm text-[#4e665f]">{dict.iching.subtitle}</p>
-      </div>
-
-      {!session && (
-        <form onSubmit={startSession} className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-4 shadow-sm">
-          <label className="block text-sm font-semibold text-[#174c41]">{dict.iching.questionLabel}</label>
-          <textarea
-            rows={3}
-            minLength={10}
-            maxLength={500}
-            required
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder={dict.iching.questionPlaceholder}
-            className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
-          />
-          <p className="text-xs text-[#536962]">{dict.iching.privacyTip}</p>
-          {error && <p className="text-xs text-[#8e2f1b]">{error}</p>}
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#103d36] text-[#fffaf0] px-5 py-2.5 text-sm font-semibold hover:bg-[#17554b] cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4 text-[#e7cb9c]" />
-            {loading ? dict.iching.startLoading : dict.iching.startIdle}
-          </button>
-        </form>
-      )}
-
-      {session && (
-        <div className="space-y-6">
-          <div className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-4">
-            <div className="flex justify-between items-start gap-4">
-              <div>
-                <div className="text-xs uppercase tracking-wider font-semibold text-[#156357]">
-                  {locale === 'zh' ? '您的问题（仅个人可见）' : 'Your Question (Private)'}
-                </div>
-                <p className="text-sm font-medium text-[#103d36] mt-1">{session.questionText}</p>
-              </div>
-              <button
-                type="button"
-                onClick={deleteSession}
-                className="inline-flex items-center gap-1 text-xs text-[#8e2f1b] hover:underline shrink-0 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> {locale === 'zh' ? '清除记录' : 'Delete Session'}
-              </button>
+    <div className="flex flex-col">
+      {/* White editorial header band */}
+      <section className="bg-white bg-editorial-grid border-b border-black/10 py-14 sm:py-20 px-6 sm:px-10">
+        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-8">
+          <div className="space-y-3 max-w-2xl">
+            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-black/45">
+              {dict.iching.badge}
             </div>
-
-            {/* Bottom-up hexagram stack (Line 6 at top, Line 1 at bottom) */}
-            <div className="bg-[#f4f0e5] rounded-lg p-4 space-y-2">
-              {[6, 5, 4, 3, 2, 1].map((lineNum) => {
-                const val = session.revealedLines[lineNum - 1];
-                const meta = val ? lineLabels[val] : null;
-                return (
-                  <div
-                    key={lineNum}
-                    className={`flex items-center justify-between px-3 py-1.5 rounded text-xs font-mono ${
-                      meta
-                        ? meta.changing
-                          ? 'bg-[#f5dfd6] text-[#8e2f1b] font-bold'
-                          : 'bg-white text-[#103d36]'
-                        : 'bg-white/40 text-[#869992]'
-                    }`}
-                  >
-                    <span>
-                      {dict.iching.linePrefix} {lineNum} {locale === 'zh' ? '爻' : ''}
-                    </span>
-                    <span>{meta ? meta.bar : locale === 'zh' ? '· · · 待投币 · · ·' : '· · · waiting · · ·'}</span>
-                    <span>{meta ? meta.name : ''}</span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {session.revealedCount < 6 && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={tossNextCoin}
-                className="w-full rounded-lg bg-[#103d36] text-[#fffaf0] px-5 py-3 text-sm font-semibold hover:bg-[#17554b] cursor-pointer"
-              >
-                {loading
-                  ? dict.iching.tossBtnLoading
-                  : `${dict.iching.tossBtnIdle} · ${dict.iching.progressPrefix} ${session.revealedCount + 1} ${dict.iching.progressSuffix}`}
-              </button>
-            )}
+            <h1 className="font-serif-editorial text-3xl sm:text-5xl font-normal tracking-tight text-black">
+              {dict.iching.title}
+            </h1>
+            <p className="text-sm sm:text-base text-black/60 leading-[1.8]">{dict.iching.subtitle}</p>
           </div>
+          <div className="shrink-0 hidden sm:block">
+            <TaijiEmblem
+              mode={loading ? 'casting' : 'breathing'}
+              size={112}
+              surface="light"
+              showTrigrams={false}
+            />
+          </div>
+        </div>
+      </section>
 
-          {error && (
-            <div className="rounded-lg bg-[#fbeae6] border border-[#c96a56] p-4 flex items-center justify-between gap-3">
-              <span className="text-xs text-[#8e2f1b]">{error}</span>
-              {session.revealedCount === 6 && (
-                <button
-                  type="button"
-                  onClick={() => runInterpretation(session.id)}
-                  className="inline-flex items-center gap-1 rounded bg-[#a43d27] text-white px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" /> {locale === 'zh' ? '保留原卦并重试解读' : 'Retry Same Cast'}
-                </button>
-              )}
-            </div>
-          )}
-
-          {session.castSnapshot && (
-            <div className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 space-y-4">
-              <div className="flex flex-wrap gap-4 items-center justify-between border-b border-[#e4ebe4] pb-4">
-                <div>
-                  <div className="text-xs uppercase tracking-wider text-[#156357] font-semibold">
-                    {dict.iching.primaryHexLabel}
-                  </div>
-                  <div className="text-2xl font-bold text-[#103d36]">
-                    {session.castSnapshot.primaryHexagram.pinyin} · {session.castSnapshot.primaryHexagram.name} (
-                    {session.castSnapshot.primaryHexagram.keyword})
-                  </div>
-                </div>
-                {session.castSnapshot.relatingHexagram ? (
-                  <div>
-                    <div className="text-xs uppercase tracking-wider text-[#a43d27] font-semibold">
-                      {dict.iching.relatingHexLabel}
-                    </div>
-                    <div className="text-lg font-bold text-[#103d36]">
-                      {session.castSnapshot.relatingHexagram.pinyin} · {session.castSnapshot.relatingHexagram.name}
-                    </div>
-                  </div>
-                ) : (
-                  <span className="rounded bg-[#e4ede5] px-2.5 py-1 text-xs font-semibold text-[#156357]">
-                    {dict.iching.noChangeBadge}
-                  </span>
-                )}
+      {/* Stark BLACK primary ritual & casting band */}
+      <section className="bg-[#0e0f12] text-white py-16 sm:py-20 px-6 sm:px-10">
+        <div className="max-w-4xl mx-auto space-y-8">
+          {!session ? (
+            <form onSubmit={startSession} className="space-y-6">
+              <div className="space-y-2">
+                <label className="block text-[11px] font-mono uppercase tracking-[0.18em] text-white/55">
+                  01 · {dict.iching.questionLabel}
+                </label>
+                <textarea
+                  rows={3}
+                  minLength={10}
+                  maxLength={500}
+                  required
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder={dict.iching.questionPlaceholder}
+                  className="w-full bg-transparent border border-white/25 focus:border-white px-4 py-3.5 text-base font-serif-editorial text-white placeholder:text-white/30 focus:outline-none"
+                />
               </div>
 
-              {session.interpretation && (
-                <div className="space-y-4 text-sm text-[#213933]">
-                  <p className="font-semibold text-[#103d36]">{session.interpretation.summary}</p>
-                  <p className="leading-relaxed">{session.interpretation.primaryMeaning}</p>
-                  {session.interpretation.changingGuidance && (
-                    <div className="rounded-lg bg-[#f5e9d8] border-l-4 border-[#b86035] p-3.5 text-xs text-[#4e3422]">
-                      {session.interpretation.changingGuidance}
-                    </div>
-                  )}
-                  <div className="pt-2">
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[#156357] mb-1.5">
-                      {dict.iching.actionableStepsLabel}
-                    </div>
-                    <ul className="list-disc pl-5 space-y-1 text-xs text-[#2d4a42]">
-                      {session.interpretation.realityChecks.map((rc) => (
-                        <li key={rc}>{rc}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <p className="text-[11px] text-[#536962] italic">{session.interpretation.disclaimer}</p>
-                </div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <p className="text-xs text-white/50 max-w-md leading-relaxed">{dict.iching.privacyTip}</p>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex items-center justify-center gap-3 bg-white text-black px-8 py-4 text-xs font-mono uppercase tracking-[0.16em] font-semibold hover:bg-white/85 disabled:opacity-60 transition-colors cursor-pointer shrink-0"
+                >
+                  {loading ? dict.iching.startLoading : dict.iching.startIdle}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+              {error && (
+                <p className="text-xs border border-[#e06c58] bg-[#e06c58]/15 text-[#ffd5ce] px-4 py-2.5">
+                  {error}
+                </p>
               )}
-
-              <div className="pt-2 border-t border-[#e4ebe4]">
+            </form>
+          ) : (
+            <div className="space-y-8">
+              <div className="flex justify-between items-start gap-4 border-b border-white/15 pb-5">
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-white/50">
+                    {zh ? '你的问题（仅个人可见）' : 'YOUR QUESTION (PRIVATE)'}
+                  </div>
+                  <p className="font-serif-editorial text-xl text-white">{session.questionText}</p>
+                </div>
                 <button
                   type="button"
                   onClick={deleteSession}
-                  className="text-xs text-[#156357] underline underline-offset-4 hover:text-[#103d36] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-white/55 hover:text-white shrink-0 cursor-pointer"
                 >
-                  {dict.iching.askAgainBtn}
+                  <Trash2 className="w-3.5 h-3.5" /> {zh ? '清除记录' : 'DELETE'}
                 </button>
               </div>
+
+              {/* Six-line hexagram stack (Line 6 at top, Line 1 at bottom) */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+                <div className="md:col-span-7 border border-white/15 bg-black/40 p-6 space-y-3.5">
+                  <div className="flex justify-between text-[10px] font-mono uppercase tracking-[0.16em] text-white/45 pb-2 border-b border-white/10">
+                    <span>{zh ? '自下而上成卦' : 'HEXAGRAM LINES (BOTTOM TO TOP)'}</span>
+                    <span>{session.revealedCount} / 6</span>
+                  </div>
+                  {[6, 5, 4, 3, 2, 1].map((lineNum) => {
+                    const val = session.revealedLines[lineNum - 1];
+                    const meta = val ? lineLabels[val] : null;
+                    return (
+                      <div
+                        key={lineNum}
+                        className={`flex items-center gap-4 transition-opacity ${
+                          meta ? 'opacity-100' : 'opacity-25'
+                        }`}
+                      >
+                        <span className="w-10 text-[11px] font-mono text-white/50">
+                          {dict.iching.linePrefix} {lineNum}
+                        </span>
+                        <div className="flex-1 flex items-center gap-2.5 h-2.5">
+                          {meta ? (
+                            meta.yang ? (
+                              <div
+                                className={`w-full h-2 ${meta.changing ? 'bg-[#d9534f]' : 'bg-white'}`}
+                              />
+                            ) : (
+                              <>
+                                <div
+                                  className={`w-1/2 h-2 ${meta.changing ? 'bg-[#d9534f]' : 'bg-white'}`}
+                                />
+                                <div
+                                  className={`w-1/2 h-2 ${meta.changing ? 'bg-[#d9534f]' : 'bg-white'}`}
+                                />
+                              </>
+                            )
+                          ) : (
+                            <div className="w-full h-px bg-white/30" />
+                          )}
+                        </div>
+                        <span
+                          className={`w-36 text-right text-[10px] font-mono ${
+                            meta?.changing ? 'text-[#f28b82]' : 'text-white/60'
+                          }`}
+                        >
+                          {meta ? meta.name : zh ? '待投币' : 'WAITING'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="md:col-span-5 space-y-5">
+                  <div className="flex items-center gap-3">
+                    {[1, 2, 3].map((c) => (
+                      <div
+                        key={c}
+                        className="w-12 h-12 rounded-full border border-white/45 flex items-center justify-center"
+                      >
+                        <div className="w-3.5 h-3.5 border border-white/70 rotate-45" />
+                      </div>
+                    ))}
+                  </div>
+
+                  {session.revealedCount < 6 ? (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={tossNextCoin}
+                      className="w-full inline-flex items-center justify-center gap-2.5 bg-white text-black px-6 py-4 text-xs font-mono uppercase tracking-[0.16em] font-semibold hover:bg-white/85 disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      <RotateCw className="w-4 h-4" />
+                      {loading
+                        ? dict.iching.tossBtnLoading
+                        : `${dict.iching.tossBtnIdle} · ${dict.iching.progressPrefix} ${session.revealedCount + 1} ${dict.iching.progressSuffix}`}
+                    </button>
+                  ) : (
+                    <p className="text-xs font-mono uppercase tracking-[0.14em] text-white/60">
+                      {zh ? '六爻已成 · 请在下方阅读反思解读' : 'ALL SIX LINES CAST · READ YOUR REFLECTION BELOW'}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {error && (
+                <div className="border border-[#e06c58] bg-[#e06c58]/15 p-4 flex items-center justify-between gap-3">
+                  <span className="text-xs text-[#ffd5ce]">{error}</span>
+                  {session.revealedCount === 6 && (
+                    <button
+                      type="button"
+                      onClick={() => runInterpretation(session.id)}
+                      className="inline-flex items-center gap-1.5 bg-white text-black px-3.5 py-2 text-[11px] font-mono uppercase font-semibold shrink-0 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> {zh ? '保留原卦并重试解读' : 'RETRY SAME CAST'}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
+      </section>
+
+      {/* White editorial reflection & interpretation band */}
+      {session?.castSnapshot && (
+        <section className="bg-white bg-editorial-grid py-16 sm:py-20 px-6 sm:px-10">
+          <div className="max-w-4xl mx-auto border border-black/15 bg-white p-8 sm:p-10 space-y-8">
+            <div className="flex flex-wrap gap-6 items-end justify-between border-b border-black/10 pb-6">
+              <div className="space-y-1">
+                <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-black/45">
+                  {dict.iching.primaryHexLabel}
+                </div>
+                <div className="font-serif-editorial text-2xl sm:text-3xl text-black">
+                  {session.castSnapshot.primaryHexagram.pinyin} · {session.castSnapshot.primaryHexagram.name} (
+                  {session.castSnapshot.primaryHexagram.keyword})
+                </div>
+              </div>
+              {session.castSnapshot.relatingHexagram ? (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#a43d27]">
+                    {dict.iching.relatingHexLabel}
+                  </div>
+                  <div className="font-serif-editorial text-xl text-black">
+                    {session.castSnapshot.relatingHexagram.pinyin} · {session.castSnapshot.relatingHexagram.name}
+                  </div>
+                </div>
+              ) : (
+                <span className="border border-black/20 bg-[#f7f7f5] px-3 py-1 text-[11px] font-mono uppercase tracking-wider text-black/75">
+                  {dict.iching.noChangeBadge}
+                </span>
+              )}
+            </div>
+
+            {session.interpretation && (
+              <div className="space-y-6 text-sm sm:text-base text-black/80">
+                <p className="font-serif-editorial text-lg text-black leading-relaxed">
+                  {session.interpretation.summary}
+                </p>
+                <p className="leading-[1.85]">{session.interpretation.primaryMeaning}</p>
+                {session.interpretation.changingGuidance && (
+                  <div className="border-l-2 border-black bg-[#f7f7f5] px-5 py-4 text-sm text-black/80 leading-relaxed">
+                    {session.interpretation.changingGuidance}
+                  </div>
+                )}
+                <div className="pt-2 space-y-2.5">
+                  <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-black/50">
+                    {dict.iching.actionableStepsLabel}
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1.5 text-sm text-black/75">
+                    {session.interpretation.realityChecks.map((rc) => (
+                      <li key={rc}>{rc}</li>
+                    ))}
+                  </ul>
+                </div>
+                <p className="text-xs text-black/45 italic">{session.interpretation.disclaimer}</p>
+              </div>
+            )}
+
+            <div className="pt-4 border-t border-black/10">
+              <button
+                type="button"
+                onClick={deleteSession}
+                className="text-xs font-mono uppercase tracking-[0.14em] text-black underline underline-offset-4 hover:opacity-60 cursor-pointer"
+              >
+                {dict.iching.askAgainBtn} →
+              </button>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );
@@ -311,7 +390,13 @@ function IChingReadingInner() {
 
 export default function IChingPage() {
   return (
-    <Suspense fallback={<div className="max-w-3xl mx-auto px-5 py-12 text-sm text-[#536962]">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="max-w-4xl mx-auto px-6 py-16 text-xs font-mono uppercase tracking-wider text-black/45">
+          Loading...
+        </div>
+      }
+    >
       <IChingReadingInner />
     </Suspense>
   );

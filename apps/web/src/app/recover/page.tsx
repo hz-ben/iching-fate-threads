@@ -29,27 +29,36 @@ export default function RecoverPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-5 py-12">
-      <form onSubmit={onSubmit} className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 sm:p-8 space-y-5 shadow-sm">
-        <div className="text-xs uppercase tracking-wider font-semibold text-[#156357]">{dict.recover.badge}</div>
-        <h1 className="text-2xl font-bold text-[#103d36]">{dict.recover.title}</h1>
-        <p className="text-sm text-[#4e665f]">{dict.recover.subtitle}</p>
+    <div className="bg-white bg-editorial-grid min-h-[70vh] flex items-center justify-center px-6 py-16">
+      <form
+        onSubmit={onSubmit}
+        className="w-full max-w-lg bg-white border border-black/15 p-8 sm:p-10 space-y-6"
+      >
+        <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-black/45">
+          {dict.recover.badge}
+        </div>
+        <h1 className="font-serif-editorial text-3xl font-normal text-black">{dict.recover.title}</h1>
+        <p className="text-sm text-black/60 leading-relaxed">{dict.recover.subtitle}</p>
         <input
           type="email"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder={dict.recover.emailPlaceholder}
-          className="w-full rounded-lg border border-[#b9c9be] bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#156357]"
+          className="w-full bg-transparent border-b border-black/30 focus:border-black py-2.5 text-base focus:outline-none"
         />
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-lg bg-[#103d36] text-[#fffaf0] px-5 py-2.5 text-sm font-semibold hover:bg-[#17554b] cursor-pointer"
+          className="w-full bg-black text-white px-6 py-3.5 text-xs font-mono uppercase tracking-[0.16em] font-semibold hover:bg-black/85 disabled:opacity-60 transition-colors cursor-pointer"
         >
           {loading ? dict.recover.submitLoading : dict.recover.submitIdle}
         </button>
-        {msg && <div className="rounded-lg bg-[#e4ede5] p-3 text-xs text-[#103d36]">{msg}</div>}
+        {msg && (
+          <div className="border-l-2 border-black bg-[#f7f7f5] px-4 py-3 text-xs text-black/80">
+            {msg}
+          </div>
+        )}
       </form>
     </div>
   );
