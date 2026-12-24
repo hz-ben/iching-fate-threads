@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { getCreemProductId } from '@/lib/products';
+import { getCreemCreditsProductId, getCreemProductId, REPORT_PRODUCTS } from '@/lib/products';
 import type {
   CreateCheckoutInput,
   NormalizedPaymentEvent,
@@ -53,32 +53,58 @@ export const creemPaymentProvider: PaymentProvider = {
     if (!apiKey) {
       throw new Error('CREEM_API_KEY is not configured.');
     }
-    const productId = getCreemProductId(input.productType);
+    const creditsProductId = getCreemCreditsProductId();
+    const productCatalogId = input.productType ? getCreemProductId(input.productType) : null;
+    const isDynamicAmount =
+      input.checkoutKind === 'pack' ||
+      !input.productType ||
+      input.amountCents !== REPORT_PRODUCTS[input.productType].amountCents;
+
+    const productId = isDynamicAmount
+      ? (creditsProductId ?? productCatalogId)
+      : (productCatalogId ?? creditsProductId);
+
     if (!productId) {
-      throw new Error(`Missing Creem product ID env var for ${input.productType}.`);
+      throw new Error(
+        `Missing Creem product ID env var (CREEM_CREDITS_PRODUCT_ID${input.productType ? ` or ${REPORT_PRODUCTS[input.productType].creemProductIdEnv}` : ''}).`,
+      );
     }
 
     const baseUrl = getAppBaseUrl();
     const apiBase = getCreemApiBaseUrl(apiKey);
+    const useCustomPrice = isDynamicAmount || (creditsProductId !== null && productId === creditsProductId);
+    const successUrl = input.orderId
+      ? `${baseUrl}/order/status?order_id=${encodeURIComponent(input.orderId)}`
+      : `${baseUrl}/setting?topup_order_id=${encodeURIComponent(input.topupOrderId ?? '')}`;
+
+    const metadata: Record<string, string> = {};
+    if (input.orderId) metadata.order_id = input.orderId;
+    if (input.topupOrderId) metadata.topup_order_id = input.topupOrderId;
+    if (input.chartId) metadata.chart_id = input.chartId;
+    if (input.productType) metadata.product_type = input.productType;
+    if (input.packCode) metadata.pack_code = input.packCode;
+
+    const payload: Record<string, unknown> = {
+      product_id: productId,
+      request_id: input.topupOrderId || input.orderId,
+      success_url: successUrl,
+      customer: {
+        email: input.email,
+      },
+      metadata,
+    };
+    if (useCustomPrice) {
+      payload.custom_price = input.amountCents;
+      payload.units = 1;
+    }
+
     const res = await fetch(`${apiBase}/v1/checkouts`, {
       method: 'POST',
       headers: {
         'x-api-key': apiKey,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        product_id: productId,
-        request_id: input.orderId,
-        success_url: `${baseUrl}/order/status?order_id=${encodeURIComponent(input.orderId)}`,
-        customer: {
-          email: input.email,
-        },
-        metadata: {
-          order_id: input.orderId,
-          chart_id: input.chartId,
-          product_type: input.productType,
-        },
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
@@ -126,6 +152,9 @@ export const creemPaymentProvider: PaymentProvider = {
       pickString(metadata.order_id) ??
       pickString((orderObj.metadata as Record<string, unknown> | undefined)?.order_id) ??
       pickString(obj.request_id);
+    const topupOrderIdHint =
+      pickString(metadata.topup_order_id) ??
+      pickString((orderObj.metadata as Record<string, unknown> | undefined)?.topup_order_id);
 
     const providerPaymentId =
       pickString(orderObj.transaction) ??
@@ -141,6 +170,7 @@ export const creemPaymentProvider: PaymentProvider = {
         eventType,
         kind: 'checkout_completed',
         orderIdHint,
+        topupOrderIdHint,
         providerCheckoutId: pickString(obj.id),
         providerPaymentId,
         paid,
@@ -156,6 +186,7 @@ export const creemPaymentProvider: PaymentProvider = {
         eventType,
         kind: 'refund_updated',
         orderIdHint,
+        topupOrderIdHint,
         providerPaymentId,
         providerRefundId: pickString(obj.id),
         refundDeltaCents: pickNumber(obj.refund_amount) ?? pickNumber(obj.amount),
@@ -169,6 +200,7 @@ export const creemPaymentProvider: PaymentProvider = {
         eventType,
         kind: 'dispute_opened',
         orderIdHint,
+        topupOrderIdHint,
         providerPaymentId,
         disputeStatus: 'open',
       };
@@ -194,6 +226,7 @@ export const creemPaymentProvider: PaymentProvider = {
         eventType,
         kind: 'dispute_closed',
         orderIdHint,
+        topupOrderIdHint,
         providerPaymentId,
         disputeStatus: mappedStatus,
       };

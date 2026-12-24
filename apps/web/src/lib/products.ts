@@ -3,6 +3,7 @@ export type ReportProductType = 'natal_blueprint' | 'timing_almanac';
 export interface ReportProductMeta {
   productType: ReportProductType;
   amountCents: number;
+  priceCredits: number;
   currency: 'usd';
   totalChapters: number;
   nameZh: string;
@@ -19,14 +20,15 @@ export interface ReportProductMeta {
 export const REPORT_PRODUCTS: Record<ReportProductType, ReportProductMeta> = {
   natal_blueprint: {
     productType: 'natal_blueprint',
-    amountCents: 1999,
+    amountCents: 1900,
+    priceCredits: 1900,
     currency: 'usd',
     totalChapters: 7,
     nameZh: '本命典 · 七章八字五行深度档案',
     nameEn: 'The Natal Blueprint — 7-Chapter BaZi Dossier',
     shortNameZh: '本命典',
     shortNameEn: 'The Natal Blueprint',
-    priceLabel: '$19.99',
+    priceLabel: '$19.00',
     stripeNameEn: 'The Natal Blueprint — 7-Chapter Five Elements & BaZi Dossier',
     stripeDescEn: 'Deterministic True Solar Time astronomical calculation & automated 7-chapter cultural self-reflection dossier',
     paddlePriceIdEnv: 'PADDLE_PRICE_ID_NATAL_BLUEPRINT',
@@ -34,14 +36,15 @@ export const REPORT_PRODUCTS: Record<ReportProductType, ReportProductMeta> = {
   },
   timing_almanac: {
     productType: 'timing_almanac',
-    amountCents: 1299,
+    amountCents: 1200,
+    priceCredits: 1200,
     currency: 'usd',
     totalChapters: 5,
     nameZh: '岁时历 · 流年与滚动 12 月节律指南',
     nameEn: 'The Timing Almanac — Annual & 12-Month Solar-Term Guide',
     shortNameZh: '岁时历',
     shortNameEn: 'The Timing Almanac',
-    priceLabel: '$12.99',
+    priceLabel: '$12.00',
     stripeNameEn: 'The Timing Almanac — Annual & Rolling 12-Month Solar-Term Guide',
     stripeDescEn: 'Automated natal essence paired with deterministic annual cycle & rolling 12-month solar-term cultural rhythm guide',
     paddlePriceIdEnv: 'PADDLE_PRICE_ID_TIMING_ALMANAC',
@@ -59,6 +62,14 @@ export function getCreemProductId(productType: ReportProductType): string | null
   const envName = REPORT_PRODUCTS[productType].creemProductIdEnv;
   const val = process.env[envName]?.trim();
   return val || null;
+}
+
+export function getPaddleCreditsProductId(): string | null {
+  return process.env.PADDLE_CREDITS_PRODUCT_ID?.trim() || null;
+}
+
+export function getCreemCreditsProductId(): string | null {
+  return process.env.CREEM_CREDITS_PRODUCT_ID?.trim() || null;
 }
 
 export function normalizeProductType(value: unknown): ReportProductType {

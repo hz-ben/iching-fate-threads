@@ -49,10 +49,10 @@ export default async function TermsOfServicePage() {
                   <strong>免费功能</strong>：基础天文真太阳时排盘、明面五行分布、免费五行画像与易经哲学自省工具。
                 </li>
                 <li>
-                  <strong>《本命典》七章深度档案（The Natal Blueprint）</strong>：一次性购买 <strong>$19.99 USD</strong>（无自动续费订阅）。
+                  <strong>《本命典》七章深度档案（The Natal Blueprint）</strong>：<strong>1,900 Credits（$19.00 USD）</strong>（100 Credits = $1 USD，无自动续费订阅）。
                 </li>
                 <li>
-                  <strong>《岁时历》流年与滚动 12 月节律指南（The Timing Almanac）</strong>：一次性购买 <strong>$12.99 USD</strong>（无自动续费订阅）。
+                  <strong>《岁时历》流年与滚动 12 月节律指南（The Timing Almanac）</strong>：<strong>1,200 Credits（$12.00 USD）</strong>（无自动续费订阅）。
                 </li>
                 <li>
                   <strong>交付方式</strong>：付款确认后系统自动触发生成，您可在浏览器中即时在线阅读、打印或导出 A4 PDF，并通过结账邮箱接收永久找回 Magic Link（亦可随时访问{' '}
@@ -130,11 +130,11 @@ export default async function TermsOfServicePage() {
                 </li>
                 <li>
                   <strong>The Natal Blueprint — 7-Chapter BaZi Dossier</strong>: One-time purchase of{' '}
-                  <strong>$19.99 USD</strong> (no recurring subscription).
+                  <strong>1,900 Credits ($19.00 USD)</strong> (100 Credits = $1 USD, no recurring subscription).
                 </li>
                 <li>
                   <strong>The Timing Almanac — Annual & 12-Month Solar-Term Guide</strong>: One-time purchase of{' '}
-                  <strong>$12.99 USD</strong> (no recurring subscription).
+                  <strong>1,200 Credits ($12.00 USD)</strong> (no recurring subscription).
                 </li>
                 <li>
                   <strong>Delivery</strong>: Reports are generated automatically right after payment confirmation for instant

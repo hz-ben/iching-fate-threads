@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { getPaddlePriceId } from '@/lib/products';
+import { getPaddleCreditsProductId, getPaddlePriceId, REPORT_PRODUCTS } from '@/lib/products';
 import type {
   CreateCheckoutInput,
   IssueRefundInput,
@@ -133,14 +133,67 @@ export const paddlePaymentProvider: PaymentProvider = {
     if (!apiKey) {
       throw new Error('PADDLE_API_KEY is not configured.');
     }
-    const priceId = getPaddlePriceId(input.productType);
-    if (!priceId) {
-      throw new Error(`Missing Paddle price ID env var for ${input.productType}.`);
-    }
+
+    const creditsProductId = getPaddleCreditsProductId();
+    // Prefer PADDLE_CREDITS_PRODUCT_ID inline price for all credits/pack/direct_shortfall checkouts
+    // so legacy $19.99/$12.99 catalog Price IDs never override the 1900/1200 credits pricing.
+    const catalogPriceId =
+      !creditsProductId &&
+      input.checkoutKind !== 'pack' &&
+      input.productType &&
+      input.amountCents === REPORT_PRODUCTS[input.productType].amountCents
+        ? getPaddlePriceId(input.productType)
+        : null;
+
+    const description =
+      input.description?.trim() ||
+      (input.checkoutKind === 'pack'
+        ? `IChingNames Report Credits (${input.amountCents} credits)`
+        : input.productType
+          ? `${REPORT_PRODUCTS[input.productType].shortNameEn} — Report Credits`
+          : 'IChingNames Report Generation Credits');
+
+    const item = catalogPriceId
+      ? { price_id: catalogPriceId, quantity: 1 }
+      : creditsProductId
+        ? {
+            quantity: 1,
+            price: {
+              description,
+              product_id: creditsProductId,
+              unit_price: {
+                amount: String(input.amountCents),
+                currency_code: input.currency.toUpperCase(),
+              },
+            },
+          }
+        : {
+            quantity: 1,
+            price: {
+              description,
+              unit_price: {
+                amount: String(input.amountCents),
+                currency_code: input.currency.toUpperCase(),
+              },
+              product: {
+                name: 'IChingNames Report Credits',
+                tax_category: 'standard',
+              },
+            },
+          };
 
     const baseUrl = getAppBaseUrl();
     const apiBase = getPaddleApiBaseUrl(apiKey);
-    const checkoutLandingUrl = `${baseUrl}/checkout?order_id=${encodeURIComponent(input.orderId)}`;
+    const checkoutLandingUrl = input.orderId
+      ? `${baseUrl}/checkout?order_id=${encodeURIComponent(input.orderId)}`
+      : `${baseUrl}/checkout?topup_order_id=${encodeURIComponent(input.topupOrderId ?? '')}`;
+
+    const customData: Record<string, string> = {};
+    if (input.orderId) customData.order_id = input.orderId;
+    if (input.topupOrderId) customData.topup_order_id = input.topupOrderId;
+    if (input.chartId) customData.chart_id = input.chartId;
+    if (input.productType) customData.product_type = input.productType;
+    if (input.packCode) customData.pack_code = input.packCode;
 
     const res = await fetch(`${apiBase}/transactions`, {
       method: 'POST',
@@ -149,13 +202,9 @@ export const paddlePaymentProvider: PaymentProvider = {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        items: [{ price_id: priceId, quantity: 1 }],
+        items: [item],
         collection_mode: 'automatic',
-        custom_data: {
-          order_id: input.orderId,
-          chart_id: input.chartId,
-          product_type: input.productType,
-        },
+        custom_data: customData,
         checkout: {
           url: checkoutLandingUrl,
         },
@@ -209,6 +258,7 @@ export const paddlePaymentProvider: PaymentProvider = {
 
     const customData = (data.custom_data ?? {}) as Record<string, unknown>;
     const orderIdHint = pickString(customData.order_id);
+    const topupOrderIdHint = pickString(customData.topup_order_id);
 
     if (eventType === 'transaction.completed') {
       const txnId = pickString(data.id);
@@ -229,6 +279,7 @@ export const paddlePaymentProvider: PaymentProvider = {
         eventType,
         kind: 'checkout_completed',
         orderIdHint,
+        topupOrderIdHint,
         providerCheckoutId: txnId,
         providerPaymentId: txnId,
         paid,
@@ -254,6 +305,7 @@ export const paddlePaymentProvider: PaymentProvider = {
             eventType,
             kind: 'refund_rejected',
             orderIdHint,
+            topupOrderIdHint,
             providerPaymentId: transactionId,
             providerRefundId: adjustmentId,
           };
@@ -270,6 +322,7 @@ export const paddlePaymentProvider: PaymentProvider = {
           eventType,
           kind: 'refund_updated',
           orderIdHint,
+          topupOrderIdHint,
           providerPaymentId: transactionId,
           providerRefundId: adjustmentId,
           refundDeltaCents: subtotalCents ?? totalCents,
@@ -288,6 +341,7 @@ export const paddlePaymentProvider: PaymentProvider = {
             eventType,
             kind: 'dispute_closed',
             orderIdHint,
+            topupOrderIdHint,
             providerPaymentId: transactionId,
             disputeStatus: 'won',
           };
@@ -298,6 +352,7 @@ export const paddlePaymentProvider: PaymentProvider = {
           eventType,
           kind: 'dispute_opened',
           orderIdHint,
+          topupOrderIdHint,
           providerPaymentId: transactionId,
           disputeStatus: 'open',
         };
@@ -311,6 +366,7 @@ export const paddlePaymentProvider: PaymentProvider = {
             eventType,
             kind: 'dispute_closed',
             orderIdHint,
+            topupOrderIdHint,
             providerPaymentId: transactionId,
             disputeStatus: 'won',
           };

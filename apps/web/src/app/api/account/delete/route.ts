@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { resolveActorFromRequest } from '@/lib/access/actor';
 import { deleteUserAccountCompletely } from '@/lib/auth/account-delete';
 import { clearCookieHeader, SESSION_COOKIE_NAME } from '@/lib/auth/session';
+import { hasActiveDebtOrOpenDispute } from '@/lib/credits/ledger';
 import {
   extractCookieFromRequest,
   ORDER_SESS_COOKIE,
@@ -32,6 +33,18 @@ export async function POST(req: Request) {
     );
   }
 
+  // Prevent erasing chargeback debt or open payment disputes via self-service deletion
+  if (await hasActiveDebtOrOpenDispute(actor.userId)) {
+    return NextResponse.json(
+      {
+        error:
+          'Account cannot be deleted while there is an unresolved chargeback balance or open dispute. Please contact support@ichingnames.com.',
+        code: 'ACCOUNT_IN_DEBT',
+      },
+      { status: 409 },
+    );
+  }
+
   const rtok = extractCookieFromRequest(req, REPORT_TOKEN_COOKIE);
   if (rtok) {
     const sep = rtok.indexOf(':');
@@ -44,9 +57,21 @@ export async function POST(req: Request) {
     }
   }
 
-  const summary = await deleteUserAccountCompletely(actor.userId);
+  const summary = await deleteUserAccountCompletely(actor.userId, {
+    blockIfDebtOrDispute: true,
+  });
   if (!summary) {
     return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
+  }
+  if (!summary.ok) {
+    return NextResponse.json(
+      {
+        error:
+          'Account cannot be deleted while there is an unresolved chargeback balance or open dispute. Please contact support@ichingnames.com.',
+        code: 'ACCOUNT_IN_DEBT',
+      },
+      { status: 409 },
+    );
   }
 
   const rotatedVisitorToken = createVisitorToken();

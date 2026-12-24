@@ -11,8 +11,27 @@ import {
   reportAccessTokens,
   reportJobs,
   stripeEvents,
+  users,
 } from '@/db/schema';
+import { authMem } from './auth/session';
 import type { NormalizedPaymentEvent, OrderSource, PaymentProviderName } from './payments/types';
+import {
+  clawbackTopupCredits,
+  grantCredits,
+  refundOrderCredits,
+  restoreDisputeHeldTopupCredits,
+  spendCreditsFEFO,
+} from './credits/ledger';
+import {
+  checkTopupCheckoutIdConflict,
+  checkTopupPaymentIdConflict,
+  getTopupOrderById,
+  resolveTopupOrderForPaymentEvent,
+  saveTopupOrderRow,
+  withTopupLock,
+  type StoredTopupOrder,
+} from './credits/topups';
+import { topupOrders } from '@/db/schema';
 import { getOrderProductType, normalizeProductType, type ReportProductType } from './products';
 import {
   REDACTED_CHART_SNAPSHOT,
@@ -88,6 +107,8 @@ export interface PaidReportContent {
   chapters: PaidReportChapter[];
 }
 
+export type SettlementMode = 'legacy_fiat' | 'credits';
+
 export interface StoredOrder {
   id: string;
   userId: string | null;
@@ -96,6 +117,7 @@ export interface StoredOrder {
   email: string;
   orderSessionHash: string;
   orderSource: OrderSource;
+  settlementMode: SettlementMode;
   productType: ReportProductType;
   paymentProvider: PaymentProviderName | null;
   providerCheckoutId: string | null;
@@ -103,6 +125,10 @@ export interface StoredOrder {
   stripeSessionId: string | null;
   stripePaymentIntentId: string | null;
   amountCents: number;
+  priceCredits: number | null;
+  paidCreditsUsed: number;
+  bonusCreditsUsed: number;
+  topupOrderId: string | null;
   refundedCents: number;
   currency: string;
   paymentStatus: PaymentStatus;
@@ -185,7 +211,8 @@ export interface StoredWebhookEvent {
 
 export interface StoredPaymentRefund {
   id: string;
-  orderId: string;
+  orderId: string | null;
+  topupOrderId: string | null;
   provider: PaymentProviderName;
   providerRefundId: string;
   amountCents: number;
@@ -252,9 +279,11 @@ export function __getCommercialMemorySnapshotForTests() {
 
 function mapOrderRow(row: typeof orders.$inferSelect): StoredOrder {
   const orderSource: OrderSource = (row.orderSource as OrderSource) ?? 'purchase';
+  const settlementMode: SettlementMode =
+    row.settlementMode === 'credits' ? 'credits' : 'legacy_fiat';
   const productType = normalizeProductType(row.productType ?? row.attribution?.productType);
   let paymentProvider = (row.paymentProvider as PaymentProviderName | null) ?? null;
-  if (orderSource === 'purchase' && !paymentProvider) {
+  if (orderSource === 'purchase' && settlementMode !== 'credits' && !paymentProvider) {
     paymentProvider = row.stripeSessionId?.startsWith('cs_demo_') ? 'demo' : 'stripe';
   }
   return {
@@ -265,6 +294,7 @@ function mapOrderRow(row: typeof orders.$inferSelect): StoredOrder {
     email: row.email,
     orderSessionHash: row.orderSessionHash,
     orderSource,
+    settlementMode,
     productType,
     paymentProvider,
     providerCheckoutId: row.providerCheckoutId ?? row.stripeSessionId ?? null,
@@ -272,6 +302,10 @@ function mapOrderRow(row: typeof orders.$inferSelect): StoredOrder {
     stripeSessionId: row.stripeSessionId,
     stripePaymentIntentId: row.stripePaymentIntentId,
     amountCents: row.amountCents,
+    priceCredits: row.priceCredits ?? null,
+    paidCreditsUsed: row.paidCreditsUsed ?? 0,
+    bonusCreditsUsed: row.bonusCreditsUsed ?? 0,
+    topupOrderId: row.topupOrderId ?? null,
     refundedCents: row.refundedCents,
     currency: row.currency,
     paymentStatus: row.paymentStatus as PaymentStatus,
@@ -308,20 +342,30 @@ export async function createOrder(params: {
   email: string;
   orderSessionToken: string;
   orderSource?: OrderSource;
+  settlementMode?: SettlementMode;
   productType?: ReportProductType;
   paymentProvider?: PaymentProviderName | null;
   amountCents?: number;
+  priceCredits?: number | null;
+  paidCreditsUsed?: number;
+  bonusCreditsUsed?: number;
+  topupOrderId?: string | null;
   currency?: string;
   attribution?: Record<string, unknown>;
 }): Promise<StoredOrder> {
-  const amountCents = params.amountCents ?? 1999;
+  const amountCents = params.amountCents ?? 1900;
   const currency = params.currency ?? 'usd';
   const orderSessionHash = sha256Hex(params.orderSessionToken);
   const orderSource: OrderSource = params.orderSource ?? 'purchase';
+  const settlementMode: SettlementMode = params.settlementMode ?? 'legacy_fiat';
   const productType: ReportProductType =
     params.productType ?? normalizeProductType(params.attribution?.productType);
   const paymentProvider: PaymentProviderName | null =
-    orderSource === 'redeem' ? null : (params.paymentProvider ?? 'demo');
+    orderSource === 'redeem'
+      ? null
+      : settlementMode === 'credits' && params.paymentProvider === null
+        ? null
+        : (params.paymentProvider ?? 'demo');
   const now = new Date();
   const db = getDb();
 
@@ -335,9 +379,14 @@ export async function createOrder(params: {
         email: params.email.trim().toLowerCase(),
         orderSessionHash,
         orderSource,
+        settlementMode,
         productType,
         paymentProvider,
         amountCents,
+        priceCredits: params.priceCredits ?? null,
+        paidCreditsUsed: params.paidCreditsUsed ?? 0,
+        bonusCreditsUsed: params.bonusCreditsUsed ?? 0,
+        topupOrderId: params.topupOrderId ?? null,
         currency,
         attribution: params.attribution ?? {},
       })
@@ -353,6 +402,7 @@ export async function createOrder(params: {
     email: params.email.trim().toLowerCase(),
     orderSessionHash,
     orderSource,
+    settlementMode,
     productType,
     paymentProvider,
     providerCheckoutId: null,
@@ -360,6 +410,10 @@ export async function createOrder(params: {
     stripeSessionId: null,
     stripePaymentIntentId: null,
     amountCents,
+    priceCredits: params.priceCredits ?? null,
+    paidCreditsUsed: params.paidCreditsUsed ?? 0,
+    bonusCreditsUsed: params.bonusCreditsUsed ?? 0,
+    topupOrderId: params.topupOrderId ?? null,
     refundedCents: 0,
     currency,
     paymentStatus: 'unpaid',
@@ -371,6 +425,657 @@ export async function createOrder(params: {
   };
   cmem().orders.set(order.id, order);
   return order;
+}
+
+export async function linkOrderTopupId(orderId: string, topupOrderId: string): Promise<void> {
+  const now = new Date();
+  const db = getDb();
+  if (db) {
+    await db
+      .update(orders)
+      .set({ topupOrderId, updatedAt: now })
+      .where(eq(orders.id, orderId));
+    return;
+  }
+  const o = cmem().orders.get(orderId);
+  if (o) {
+    o.topupOrderId = topupOrderId;
+    o.updatedAt = now;
+  }
+}
+
+export async function finalizeCreditsSettledOrder(params: {
+  orderId: string;
+  paidCreditsUsed: number;
+  bonusCreditsUsed: number;
+}): Promise<{ order: StoredOrder; job: StoredReportJob } | null> {
+  const now = new Date();
+  const db = getDb();
+  if (db) {
+    const out = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM orders WHERE id = ${params.orderId} FOR UPDATE`);
+      const fresh = await getOrderById(params.orderId, tx as unknown as ReturnType<typeof getDb>);
+      if (!fresh || fresh.deletedAt) return null;
+      fresh.paymentStatus = 'paid';
+      fresh.entitlementStatus = 'active';
+      fresh.paidCreditsUsed = params.paidCreditsUsed;
+      fresh.bonusCreditsUsed = params.bonusCreditsUsed;
+      fresh.updatedAt = now;
+      await saveOrderRow(fresh, tx as unknown as ReturnType<typeof getDb>);
+      const job = await ensureOrResumeReportJob(fresh.id, tx as unknown as ReturnType<typeof getDb>);
+      return { order: fresh, job };
+    });
+    if (out) {
+      await recordAnalyticsEvent({
+        eventName: 'order_paid',
+        visitorAnonId: out.order.orderSessionHash.slice(0, 16),
+        chartId: out.order.chartId,
+        properties: {
+          orderId: out.order.id,
+          amountCents: out.order.amountCents,
+          provider: 'credits',
+          paidCreditsUsed: params.paidCreditsUsed,
+          bonusCreditsUsed: params.bonusCreditsUsed,
+        },
+      });
+    }
+    return out;
+  }
+
+  return withOrderLock(params.orderId, async () => {
+    const fresh = await getOrderById(params.orderId);
+    if (!fresh || fresh.deletedAt) return null;
+    fresh.paymentStatus = 'paid';
+    fresh.entitlementStatus = 'active';
+    fresh.paidCreditsUsed = params.paidCreditsUsed;
+    fresh.bonusCreditsUsed = params.bonusCreditsUsed;
+    fresh.updatedAt = now;
+    await saveOrderRow(fresh);
+    const job = await ensureOrResumeReportJob(fresh.id);
+    await recordAnalyticsEvent({
+      eventName: 'order_paid',
+      visitorAnonId: fresh.orderSessionHash.slice(0, 16),
+      chartId: fresh.chartId,
+      properties: {
+        orderId: fresh.id,
+        amountCents: fresh.amountCents,
+        provider: 'credits',
+        paidCreditsUsed: params.paidCreditsUsed,
+        bonusCreditsUsed: params.bonusCreditsUsed,
+      },
+    });
+    return { order: fresh, job };
+  });
+}
+
+export async function syncLinkedOrderPaymentStatus(
+  orderId: string,
+  nextStatus: PaymentStatus,
+  expectedCurrent?: PaymentStatus,
+): Promise<void> {
+  const now = new Date();
+  const db = getDb();
+  if (db) {
+    const conds = [eq(orders.id, orderId), isNull(orders.deletedAt)];
+    if (expectedCurrent) {
+      conds.push(eq(orders.paymentStatus, expectedCurrent));
+    } else if (nextStatus === 'refund_requested') {
+      conds.push(inArray(orders.paymentStatus, ['paid', 'partially_refunded', 'disputed_won']));
+    }
+    await db.update(orders).set({ paymentStatus: nextStatus, updatedAt: now }).where(and(...conds));
+    return;
+  }
+  await withOrderLock(orderId, async () => {
+    const o = await getOrderById(orderId);
+    if (!o || o.deletedAt) return;
+    if (expectedCurrent && o.paymentStatus !== expectedCurrent) return;
+    if (
+      !expectedCurrent &&
+      nextStatus === 'refund_requested' &&
+      o.paymentStatus !== 'paid' &&
+      o.paymentStatus !== 'partially_refunded' &&
+      o.paymentStatus !== 'disputed_won'
+    ) {
+      return;
+    }
+    o.paymentStatus = nextStatus;
+    o.updatedAt = now;
+  });
+}
+
+/**
+ * Atomically spends credits and inserts a paid/active order + pending report job in one transaction (zero orphan orders).
+ */
+export async function createAndFinalizeCreditsOrderTx(params: {
+  userId: string;
+  chartId: string;
+  freeProfileId: string;
+  email: string;
+  orderSessionToken: string;
+  productType: ReportProductType;
+  priceCredits: number;
+  currency: string;
+  attribution?: Record<string, unknown>;
+}): Promise<
+  | { ok: true; order: StoredOrder; job: StoredReportJob; paidCreditsUsed: number; bonusCreditsUsed: number }
+  | { ok: false; reason: 'insufficient_balance' | 'account_in_debt'; availableCredits: number }
+> {
+  const orderId = randomUUID();
+  const orderSessionHash = sha256Hex(params.orderSessionToken);
+  const now = new Date();
+  const db = getDb();
+
+  if (db) {
+    const res = await db.transaction(async (txRaw) => {
+      const tx = txRaw as unknown as ReturnType<typeof getDb>;
+      const spend = await spendCreditsFEFO({
+        userId: params.userId,
+        amount: params.priceCredits,
+        idempotencyKey: `order_spend:${orderId}`,
+        refType: 'order',
+        refId: orderId,
+        metadata: { productType: params.productType, chartId: params.chartId },
+        tx,
+      });
+      if (!spend.ok) return spend;
+
+      const [row] = await txRaw
+        .insert(orders)
+        .values({
+          id: orderId,
+          userId: params.userId,
+          chartId: params.chartId,
+          freeProfileId: params.freeProfileId,
+          email: params.email.trim().toLowerCase(),
+          orderSessionHash,
+          orderSource: 'purchase',
+          settlementMode: 'credits',
+          productType: params.productType,
+          paymentProvider: null,
+          amountCents: params.priceCredits,
+          priceCredits: params.priceCredits,
+          paidCreditsUsed: spend.paidUsed,
+          bonusCreditsUsed: spend.bonusUsed,
+          currency: params.currency,
+          paymentStatus: 'paid',
+          entitlementStatus: 'active',
+          attribution: params.attribution ?? {},
+        })
+        .returning();
+      const job = await ensureOrResumeReportJob(orderId, tx);
+      return {
+        ok: true as const,
+        order: mapOrderRow(row),
+        job,
+        paidCreditsUsed: spend.paidUsed,
+        bonusCreditsUsed: spend.bonusUsed,
+      };
+    });
+    if (res.ok) {
+      await recordAnalyticsEvent({
+        eventName: 'order_paid',
+        visitorAnonId: res.order.orderSessionHash.slice(0, 16),
+        chartId: res.order.chartId,
+        properties: {
+          orderId: res.order.id,
+          amountCents: res.order.amountCents,
+          provider: 'credits',
+          paidCreditsUsed: res.paidCreditsUsed,
+          bonusCreditsUsed: res.bonusCreditsUsed,
+        },
+      });
+    }
+    return res;
+  }
+
+  return withOrderLock(orderId, async () => {
+    const spend = await spendCreditsFEFO({
+      userId: params.userId,
+      amount: params.priceCredits,
+      idempotencyKey: `order_spend:${orderId}`,
+      refType: 'order',
+      refId: orderId,
+      metadata: { productType: params.productType, chartId: params.chartId },
+    });
+    if (!spend.ok) return spend;
+
+    const order: StoredOrder = {
+      id: orderId,
+      userId: params.userId,
+      chartId: params.chartId,
+      freeProfileId: params.freeProfileId,
+      email: params.email.trim().toLowerCase(),
+      orderSessionHash,
+      orderSource: 'purchase',
+      settlementMode: 'credits',
+      productType: params.productType,
+      paymentProvider: null,
+      providerCheckoutId: null,
+      providerPaymentId: null,
+      stripeSessionId: null,
+      stripePaymentIntentId: null,
+      amountCents: params.priceCredits,
+      priceCredits: params.priceCredits,
+      paidCreditsUsed: spend.paidUsed,
+      bonusCreditsUsed: spend.bonusUsed,
+      topupOrderId: null,
+      refundedCents: 0,
+      currency: params.currency,
+      paymentStatus: 'paid',
+      entitlementStatus: 'active',
+      deletedAt: null,
+      attribution: params.attribution ?? {},
+      createdAt: now,
+      updatedAt: now,
+    };
+    cmem().orders.set(order.id, order);
+    const job = await ensureOrResumeReportJob(order.id);
+    await recordAnalyticsEvent({
+      eventName: 'order_paid',
+      visitorAnonId: order.orderSessionHash.slice(0, 16),
+      chartId: order.chartId,
+      properties: {
+        orderId: order.id,
+        amountCents: order.amountCents,
+        provider: 'credits',
+        paidCreditsUsed: spend.paidUsed,
+        bonusCreditsUsed: spend.bonusUsed,
+      },
+    });
+    return {
+      ok: true as const,
+      order,
+      job,
+      paidCreditsUsed: spend.paidUsed,
+      bonusCreditsUsed: spend.bonusUsed,
+    };
+  });
+}
+
+/**
+ * Atomically checks order & linked topup refund eligibility, refunds credits, and revokes order/tokens/job in one transaction.
+ * Strictly follows canonical lock order: topup_orders -> orders -> credit_accounts -> credit_lots.
+ */
+export async function refundCreditsOrderAtomic(params: {
+  orderId: string;
+  creditUserId: string;
+}): Promise<
+  | { ok: true; refundedPaid: number; refundedBonus: number; refundedTotal: number }
+  | { ok: false; status: number; error: string }
+> {
+  const now = new Date();
+  const initialOrder = await getOrderById(params.orderId);
+  if (!initialOrder || initialOrder.deletedAt) {
+    return { ok: false, status: 404, error: 'Not found' };
+  }
+  const topupOrderId = initialOrder.topupOrderId;
+  const db = getDb();
+
+  const isTopupBlocked = (topup: StoredTopupOrder | null): boolean =>
+    Boolean(
+      topup &&
+        (topup.paymentStatus === 'refund_requested' ||
+          topup.paymentStatus === 'fully_refunded' ||
+          topup.paymentStatus === 'partially_refunded' ||
+          topup.paymentStatus === 'disputed_open' ||
+          topup.paymentStatus === 'disputed_lost' ||
+          topup.refundedCents > 0),
+    );
+
+  if (db) {
+    type RefundResult =
+      | { ok: true; refundedPaid: number; refundedBonus: number; refundedTotal: number }
+      | { ok: false; status: number; error: string };
+    const runAttempt = async (
+      knownTopupId: string | null,
+    ): Promise<RefundResult | { retryWithTopupId: string }> =>
+      db.transaction(async (txRaw) => {
+        const tx = txRaw as unknown as ReturnType<typeof getDb>;
+        let topup: StoredTopupOrder | null = null;
+        if (knownTopupId) {
+          await txRaw.execute(sql`SELECT id FROM topup_orders WHERE id = ${knownTopupId} FOR UPDATE`);
+          topup = await getTopupOrderById(knownTopupId, tx);
+        }
+        await txRaw.execute(sql`SELECT id FROM orders WHERE id = ${params.orderId} FOR UPDATE`);
+        const fresh = await getOrderById(params.orderId, tx);
+        if (!fresh || fresh.deletedAt) {
+          return { ok: false as const, status: 404, error: 'Not found' };
+        }
+        // Never invert lock order (orders -> topup_orders); exit and retry locking topup_orders first.
+        if (!knownTopupId && fresh.topupOrderId) {
+          return { retryWithTopupId: fresh.topupOrderId };
+        }
+        if (fresh.paymentStatus === 'fully_refunded' || fresh.entitlementStatus === 'revoked_refund') {
+          return { ok: false as const, status: 409, error: 'Order is already refunded.' };
+        }
+        if (
+          fresh.paymentStatus === 'partially_refunded' ||
+          fresh.paymentStatus === 'refund_requested' ||
+          fresh.paymentStatus === 'disputed_open' ||
+          fresh.paymentStatus === 'disputed_lost' ||
+          fresh.refundedCents > 0
+        ) {
+          return { ok: false as const, status: 409, error: `Order cannot be refunded in status ${fresh.paymentStatus}.` };
+        }
+        if (isTopupBlocked(topup)) {
+          return {
+            ok: false as const,
+            status: 409,
+            error: `Linked top-up is in status ${topup!.paymentStatus} (refunded ${topup!.refundedCents} cents).`,
+          };
+        }
+        const refunded = await refundOrderCredits({
+          userId: params.creditUserId,
+          orderId: fresh.id,
+          idempotencyKey: `order_failure_refund:${fresh.id}`,
+          tx,
+        });
+        if (!refunded.ok) {
+          return { ok: false as const, status: 409, error: refunded.error };
+        }
+        fresh.paymentStatus = 'fully_refunded';
+        fresh.entitlementStatus = 'revoked_refund';
+        fresh.refundedCents = fresh.amountCents;
+        fresh.updatedAt = now;
+        await saveOrderRow(fresh, tx);
+        await revokeOrderTokens(fresh.id, tx);
+        await cancelOrderJobAndEmails(fresh.id, 'cancelled_entitlement', tx);
+        return {
+          ok: true as const,
+          refundedPaid: refunded.refundedPaid,
+          refundedBonus: refunded.refundedBonus,
+          refundedTotal: refunded.refundedTotal,
+        };
+      });
+
+    const first = await runAttempt(topupOrderId);
+    if ('retryWithTopupId' in first) {
+      const second = await runAttempt(first.retryWithTopupId);
+      if ('retryWithTopupId' in second) {
+        return { ok: false, status: 409, error: 'Order top-up link changed concurrently. Please retry.' };
+      }
+      return second;
+    }
+    return first;
+  }
+
+  type MemRefundResult =
+    | { ok: true; refundedPaid: number; refundedBonus: number; refundedTotal: number }
+    | { ok: false; status: number; error: string };
+  const runMemAttempt = async (
+    knownTopupId: string | null,
+  ): Promise<MemRefundResult | { retryWithTopupId: string }> => {
+    const inner = () =>
+      withOrderLock(params.orderId, async () => {
+        const fresh = await getOrderById(params.orderId);
+        if (!fresh || fresh.deletedAt) {
+          return { ok: false as const, status: 404, error: 'Not found' };
+        }
+        if (!knownTopupId && fresh.topupOrderId) {
+          return { retryWithTopupId: fresh.topupOrderId };
+        }
+        if (fresh.paymentStatus === 'fully_refunded' || fresh.entitlementStatus === 'revoked_refund') {
+          return { ok: false as const, status: 409, error: 'Order is already refunded.' };
+        }
+        if (
+          fresh.paymentStatus === 'partially_refunded' ||
+          fresh.paymentStatus === 'refund_requested' ||
+          fresh.paymentStatus === 'disputed_open' ||
+          fresh.paymentStatus === 'disputed_lost' ||
+          fresh.refundedCents > 0
+        ) {
+          return { ok: false as const, status: 409, error: `Order cannot be refunded in status ${fresh.paymentStatus}.` };
+        }
+        const topup = knownTopupId ? await getTopupOrderById(knownTopupId) : null;
+        if (isTopupBlocked(topup)) {
+          return {
+            ok: false as const,
+            status: 409,
+            error: `Linked top-up is in status ${topup!.paymentStatus} (refunded ${topup!.refundedCents} cents).`,
+          };
+        }
+        const refunded = await refundOrderCredits({
+          userId: params.creditUserId,
+          orderId: fresh.id,
+          idempotencyKey: `order_failure_refund:${fresh.id}`,
+        });
+        if (!refunded.ok) {
+          return { ok: false as const, status: 409, error: refunded.error };
+        }
+        fresh.paymentStatus = 'fully_refunded';
+        fresh.entitlementStatus = 'revoked_refund';
+        fresh.refundedCents = fresh.amountCents;
+        fresh.updatedAt = now;
+        await saveOrderRow(fresh);
+        await revokeOrderTokens(fresh.id);
+        await cancelOrderJobAndEmails(fresh.id, 'cancelled_entitlement');
+        return {
+          ok: true as const,
+          refundedPaid: refunded.refundedPaid,
+          refundedBonus: refunded.refundedBonus,
+          refundedTotal: refunded.refundedTotal,
+        };
+      });
+
+    if (knownTopupId) {
+      return withTopupLock(knownTopupId, inner);
+    }
+    return inner();
+  };
+
+  const firstMem = await runMemAttempt(topupOrderId);
+  if ('retryWithTopupId' in firstMem) {
+    const secondMem = await runMemAttempt(firstMem.retryWithTopupId);
+    if ('retryWithTopupId' in secondMem) {
+      return { ok: false, status: 409, error: 'Order top-up link changed concurrently. Please retry.' };
+    }
+    return secondMem;
+  }
+  return firstMem;
+}
+
+export async function tryAcquireTopupRefundAttemptAtomic(
+  topupOrderId: string,
+  opts?: { requireOrderRefundable?: boolean; orderId?: string },
+): Promise<
+  | {
+      acquired: true;
+      prevPaymentStatus: 'paid' | 'partially_refunded' | 'disputed_won';
+      prevOrderPaymentStatus: PaymentStatus | null;
+      linkedOrderId: string | null;
+      topup: StoredTopupOrder;
+    }
+  | { acquired: false; topup: StoredTopupOrder | null; orderBlocked?: boolean; orderStatus?: string }
+> {
+  const now = new Date();
+  const db = getDb();
+
+  const isTopupRefundable = (status: StoredTopupOrder['paymentStatus']) =>
+    status === 'paid' || status === 'partially_refunded' || status === 'disputed_won';
+
+  const isOrderBlocked = (order: StoredOrder | null) =>
+    !order ||
+    Boolean(order.deletedAt) ||
+    order.paymentStatus === 'fully_refunded' ||
+    order.entitlementStatus === 'revoked_refund' ||
+    order.paymentStatus === 'refund_requested' ||
+    order.paymentStatus === 'disputed_open' ||
+    order.paymentStatus === 'disputed_lost';
+
+  if (db) {
+    return db.transaction(async (txRaw) => {
+      const tx = txRaw as unknown as ReturnType<typeof getDb>;
+      await txRaw.execute(sql`SELECT id FROM topup_orders WHERE id = ${topupOrderId} FOR UPDATE`);
+      const current = await getTopupOrderById(topupOrderId, tx);
+      if (!current || !isTopupRefundable(current.paymentStatus)) {
+        return { acquired: false as const, topup: current };
+      }
+
+      const linkedOrderId = opts?.orderId ?? current.fulfilledOrderId ?? current.targetOrderId;
+      let linkedOrder: StoredOrder | null = null;
+      if (linkedOrderId) {
+        await txRaw.execute(sql`SELECT id FROM orders WHERE id = ${linkedOrderId} FOR UPDATE`);
+        linkedOrder = await getOrderById(linkedOrderId, tx);
+        if (opts?.requireOrderRefundable && isOrderBlocked(linkedOrder)) {
+          return {
+            acquired: false as const,
+            topup: current,
+            orderBlocked: true,
+            orderStatus: linkedOrder?.paymentStatus ?? 'missing',
+          };
+        }
+      }
+
+      const prevPaymentStatus = current.paymentStatus as 'paid' | 'partially_refunded' | 'disputed_won';
+      const prevOrderPaymentStatus = linkedOrder ? linkedOrder.paymentStatus : null;
+
+      const [updatedTopup] = await txRaw
+        .update(topupOrders)
+        .set({ paymentStatus: 'refund_requested', updatedAt: now })
+        .where(eq(topupOrders.id, topupOrderId))
+        .returning();
+
+      if (linkedOrder && !linkedOrder.deletedAt && linkedOrder.entitlementStatus === 'active') {
+        await txRaw
+          .update(orders)
+          .set({ paymentStatus: 'refund_requested', updatedAt: now })
+          .where(eq(orders.id, linkedOrder.id));
+      }
+
+      return {
+        acquired: true as const,
+        prevPaymentStatus,
+        prevOrderPaymentStatus,
+        linkedOrderId: linkedOrder?.id ?? null,
+        topup: {
+          ...current,
+          paymentStatus: updatedTopup.paymentStatus as StoredTopupOrder['paymentStatus'],
+          updatedAt: updatedTopup.updatedAt,
+        },
+      };
+    });
+  }
+
+  return withTopupLock(topupOrderId, async () => {
+    const current = await getTopupOrderById(topupOrderId);
+    if (!current || !isTopupRefundable(current.paymentStatus)) {
+      return { acquired: false as const, topup: current };
+    }
+    const linkedOrderId = opts?.orderId ?? current.fulfilledOrderId ?? current.targetOrderId;
+    const runOrder = async () => {
+      const linkedOrder = linkedOrderId ? await getOrderById(linkedOrderId) : null;
+      if (linkedOrderId && opts?.requireOrderRefundable && isOrderBlocked(linkedOrder)) {
+        return {
+          acquired: false as const,
+          topup: current,
+          orderBlocked: true,
+          orderStatus: linkedOrder?.paymentStatus ?? 'missing',
+        };
+      }
+      const prevPaymentStatus = current.paymentStatus as 'paid' | 'partially_refunded' | 'disputed_won';
+      const prevOrderPaymentStatus = linkedOrder ? linkedOrder.paymentStatus : null;
+      current.paymentStatus = 'refund_requested';
+      current.updatedAt = now;
+      if (linkedOrder && !linkedOrder.deletedAt && linkedOrder.entitlementStatus === 'active') {
+        linkedOrder.paymentStatus = 'refund_requested';
+        linkedOrder.updatedAt = now;
+      }
+      return {
+        acquired: true as const,
+        prevPaymentStatus,
+        prevOrderPaymentStatus,
+        linkedOrderId: linkedOrder?.id ?? null,
+        topup: { ...current },
+      };
+    };
+
+    if (linkedOrderId) {
+      return withOrderLock(linkedOrderId, runOrder);
+    }
+    return runOrder();
+  });
+}
+
+export async function revertTopupRefundAttemptAtomic(
+  topupOrderId: string,
+  prevTopupStatus: 'paid' | 'partially_refunded' | 'disputed_won',
+  linkedOrderId: string | null,
+  prevOrderStatus: PaymentStatus | null,
+): Promise<void> {
+  const now = new Date();
+  const db = getDb();
+  if (db) {
+    await db.transaction(async (txRaw) => {
+      await txRaw.execute(sql`SELECT id FROM topup_orders WHERE id = ${topupOrderId} FOR UPDATE`);
+      await txRaw
+        .update(topupOrders)
+        .set({ paymentStatus: prevTopupStatus, updatedAt: now })
+        .where(and(eq(topupOrders.id, topupOrderId), eq(topupOrders.paymentStatus, 'refund_requested')));
+      if (linkedOrderId && prevOrderStatus) {
+        await txRaw.execute(sql`SELECT id FROM orders WHERE id = ${linkedOrderId} FOR UPDATE`);
+        await txRaw
+          .update(orders)
+          .set({ paymentStatus: prevOrderStatus, updatedAt: now })
+          .where(
+            and(
+              eq(orders.id, linkedOrderId),
+              eq(orders.paymentStatus, 'refund_requested'),
+              isNull(orders.deletedAt),
+            ),
+          );
+      }
+    });
+    return;
+  }
+
+  await withTopupLock(topupOrderId, async () => {
+    const t = await getTopupOrderById(topupOrderId);
+    if (t && t.paymentStatus === 'refund_requested') {
+      t.paymentStatus = prevTopupStatus;
+      t.updatedAt = now;
+    }
+    if (linkedOrderId && prevOrderStatus) {
+      await withOrderLock(linkedOrderId, async () => {
+        const o = await getOrderById(linkedOrderId);
+        if (o && !o.deletedAt && o.paymentStatus === 'refund_requested') {
+          o.paymentStatus = prevOrderStatus;
+          o.updatedAt = now;
+        }
+      });
+    }
+  });
+}
+
+export async function markCreditsOrderRefunded(orderId: string): Promise<StoredOrder | null> {
+  const now = new Date();
+  const db = getDb();
+  if (db) {
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`);
+      const fresh = await getOrderById(orderId, tx as unknown as ReturnType<typeof getDb>);
+      if (!fresh || fresh.deletedAt) return null;
+      fresh.paymentStatus = 'fully_refunded';
+      fresh.entitlementStatus = 'revoked_refund';
+      fresh.refundedCents = fresh.amountCents;
+      fresh.updatedAt = now;
+      await saveOrderRow(fresh, tx as unknown as ReturnType<typeof getDb>);
+      await revokeOrderTokens(fresh.id, tx as unknown as ReturnType<typeof getDb>);
+      await cancelOrderJobAndEmails(fresh.id, 'cancelled_entitlement', tx as unknown as ReturnType<typeof getDb>);
+      return fresh;
+    });
+  }
+  return withOrderLock(orderId, async () => {
+    const fresh = await getOrderById(orderId);
+    if (!fresh || fresh.deletedAt) return null;
+    fresh.paymentStatus = 'fully_refunded';
+    fresh.entitlementStatus = 'revoked_refund';
+    fresh.refundedCents = fresh.amountCents;
+    fresh.updatedAt = now;
+    await saveOrderRow(fresh);
+    await revokeOrderTokens(fresh.id);
+    await cancelOrderJobAndEmails(fresh.id, 'cancelled_entitlement');
+    return fresh;
+  });
 }
 
 export async function attachProviderCheckout(orderId: string, providerCheckoutId: string): Promise<void> {
@@ -530,6 +1235,9 @@ async function saveOrderRow(o: StoredOrder, tx?: ReturnType<typeof getDb>): Prom
         providerPaymentId: o.providerPaymentId,
         stripeSessionId: o.stripeSessionId,
         stripePaymentIntentId: o.stripePaymentIntentId,
+        paidCreditsUsed: o.paidCreditsUsed,
+        bonusCreditsUsed: o.bonusCreditsUsed,
+        topupOrderId: o.topupOrderId,
         refundedCents: o.refundedCents,
         paymentStatus: o.paymentStatus,
         entitlementStatus: o.entitlementStatus,
@@ -688,6 +1396,7 @@ async function recordAndSumConfirmedRefunds(
       cmem().refunds.set(key, {
         id: randomUUID(),
         orderId,
+        topupOrderId: null,
         provider,
         providerRefundId,
         amountCents: refundDeltaCents,
@@ -816,6 +1525,7 @@ async function upsertWebhookEventStatus(
 ): Promise<void> {
   const db = tx ?? getDb();
   const orderIdHint = isUuid(ev.orderIdHint) ? ev.orderIdHint : null;
+  const topupOrderIdHint = isUuid(ev.topupOrderIdHint) ? ev.topupOrderIdHint : null;
   if (db) {
     await db
       .insert(paymentWebhookEvents)
@@ -825,6 +1535,7 @@ async function upsertWebhookEventStatus(
         eventType: ev.eventType,
         providerPaymentId: ev.providerPaymentId ?? null,
         orderIdHint,
+        topupOrderIdHint,
         status,
         payload: ev as unknown as Record<string, unknown>,
       })
@@ -834,6 +1545,7 @@ async function upsertWebhookEventStatus(
           status,
           providerPaymentId: ev.providerPaymentId ?? null,
           orderIdHint,
+          topupOrderIdHint,
         },
       });
     // Keep legacy stripeEvents updated for test snapshot compatibility
@@ -932,19 +1644,917 @@ async function findUnmatchedEventsForOrder(order: StoredOrder): Promise<Normaliz
 
 type PendingAnalytics = Parameters<typeof recordAnalyticsEvent>[0];
 
+async function recordAndSumConfirmedTopupRefunds(
+  topupOrderId: string,
+  orderId: string | null,
+  provider: PaymentProviderName,
+  providerRefundId?: string,
+  refundDeltaCents?: number,
+  tx?: ReturnType<typeof getDb>,
+): Promise<number> {
+  const db = tx ?? getDb();
+  if (db) {
+    if (providerRefundId && refundDeltaCents !== undefined && refundDeltaCents >= 0) {
+      await db
+        .insert(paymentRefunds)
+        .values({
+          orderId,
+          topupOrderId,
+          provider,
+          providerRefundId,
+          amountCents: refundDeltaCents,
+        })
+        .onConflictDoNothing();
+    }
+    const rows = await db
+      .select({ total: sql<number>`coalesce(sum(${paymentRefunds.amountCents}), 0)` })
+      .from(paymentRefunds)
+      .where(eq(paymentRefunds.topupOrderId, topupOrderId));
+    return Number(rows[0]?.total ?? 0);
+  }
+
+  const memKey = `${provider}:${providerRefundId}`;
+  if (providerRefundId && refundDeltaCents !== undefined && refundDeltaCents >= 0) {
+    if (!cmem().refunds.has(memKey)) {
+      cmem().refunds.set(memKey, {
+        id: randomUUID(),
+        orderId,
+        topupOrderId,
+        provider,
+        providerRefundId,
+        amountCents: refundDeltaCents,
+        createdAt: new Date(),
+      });
+    }
+  }
+  let sum = 0;
+  for (const r of cmem().refunds.values()) {
+    if (r.topupOrderId === topupOrderId) sum += r.amountCents;
+  }
+  return sum;
+}
+
+async function findUnmatchedEventsForTopup(topup: StoredTopupOrder): Promise<NormalizedPaymentEvent[]> {
+  const db = getDb();
+  if (db) {
+    const matchConds = [
+      eq(paymentWebhookEvents.topupOrderIdHint, topup.id),
+      eq(paymentWebhookEvents.orderIdHint, topup.id),
+    ];
+    if (topup.targetOrderId) {
+      matchConds.push(eq(paymentWebhookEvents.orderIdHint, topup.targetOrderId));
+    }
+    if (topup.providerPaymentId) {
+      matchConds.push(eq(paymentWebhookEvents.providerPaymentId, topup.providerPaymentId));
+    }
+    const rows = await db
+      .select()
+      .from(paymentWebhookEvents)
+      .where(
+        and(
+          eq(paymentWebhookEvents.status, 'unmatched_retry'),
+          eq(paymentWebhookEvents.provider, topup.paymentProvider),
+          or(...matchConds),
+        ),
+      )
+      .orderBy(asc(paymentWebhookEvents.receivedAt));
+    return rows.map((r) => r.payload as unknown as NormalizedPaymentEvent);
+  }
+
+  const out: StoredWebhookEvent[] = [];
+  for (const w of cmem().webhookEvents.values()) {
+    if (w.status !== 'unmatched_retry') continue;
+    if (w.provider !== topup.paymentProvider) continue;
+    const matchesTopupId = w.event.topupOrderIdHint === topup.id || w.orderIdHint === topup.id;
+    const matchesTarget = Boolean(topup.targetOrderId && w.orderIdHint === topup.targetOrderId);
+    const matchesPid = Boolean(w.providerPaymentId && w.providerPaymentId === topup.providerPaymentId);
+    if (matchesTopupId || matchesTarget || matchesPid) out.push(w);
+  }
+  out.sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
+  return out.map((w) => w.event);
+}
+
+async function isUserExplicitlyDeleted(userId: string, txDb?: ReturnType<typeof getDb>): Promise<boolean> {
+  const db = txDb ?? getDb();
+  if (db) {
+    const rows = await db
+      .select({ deletedAt: users.deletedAt })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    return Boolean(rows[0]?.deletedAt);
+  }
+  return Boolean(authMem().users.get(userId)?.deletedAt);
+}
+
+async function applyTopupPaymentLifecycleEvent(
+  initialTopup: StoredTopupOrder,
+  ev: NormalizedPaymentEvent,
+): Promise<{
+  outcome: 'processed' | 'duplicate' | 'ignored' | 'needs_review';
+  order?: StoredOrder;
+  topup?: StoredTopupOrder;
+  job?: StoredReportJob;
+}> {
+  const result = await withTopupLock(initialTopup.id, async () => {
+    const db = getDb();
+
+    const runInLock = async (txDb?: ReturnType<typeof getDb>): Promise<{
+      outcome: 'processed' | 'duplicate' | 'ignored' | 'needs_review';
+      topup: StoredTopupOrder;
+      order?: StoredOrder;
+      job?: StoredReportJob;
+      shouldReplayUnmatched: boolean;
+      pendingAnalytics: PendingAnalytics[];
+      needsReviewReason?: string;
+    }> => {
+      const dedupStatus = await getWebhookEventStatus(ev.provider, ev.eventId, txDb);
+      const freshTopup = (await getTopupOrderById(initialTopup.id, txDb)) ?? initialTopup;
+      if (dedupStatus === 'processed' || dedupStatus === 'needs_review') {
+        return { outcome: 'duplicate', topup: freshTopup, shouldReplayUnmatched: false, pendingAnalytics: [] };
+      }
+
+      const allowLegacyM3Demo =
+        process.env.NODE_ENV === 'test' &&
+        freshTopup.paymentProvider === 'demo' &&
+        ev.provider === 'stripe';
+      if (freshTopup.paymentProvider !== ev.provider && !allowLegacyM3Demo) {
+        await upsertWebhookEventStatus(ev, 'ignored', txDb);
+        return { outcome: 'ignored', topup: freshTopup, shouldReplayUnmatched: false, pendingAnalytics: [] };
+      }
+
+      if (ev.providerCheckoutId && !freshTopup.providerCheckoutId) {
+        const conflictId = await checkTopupCheckoutIdConflict(ev.provider, ev.providerCheckoutId, freshTopup.id, txDb);
+        if (conflictId) {
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            topup: freshTopup,
+            shouldReplayUnmatched: false,
+            pendingAnalytics: [],
+            needsReviewReason: `Conflicting providerCheckoutId ${ev.providerCheckoutId} already bound to topup ${conflictId}`,
+          };
+        }
+        // Reverse cross-table conflict check against legacy/other orders
+        let orderConflictId: string | null = null;
+        if (txDb) {
+          const ordRows = await txDb
+            .select({ id: orders.id })
+            .from(orders)
+            .where(and(eq(orders.paymentProvider, ev.provider), eq(orders.providerCheckoutId, ev.providerCheckoutId)))
+            .limit(1);
+          const hitId = ordRows[0]?.id ?? null;
+          if (hitId && hitId !== freshTopup.targetOrderId && hitId !== freshTopup.fulfilledOrderId) {
+            orderConflictId = hitId;
+          }
+        } else {
+          for (const other of cmem().orders.values()) {
+            if (
+              other.id !== freshTopup.targetOrderId &&
+              other.id !== freshTopup.fulfilledOrderId &&
+              other.paymentProvider === ev.provider &&
+              other.providerCheckoutId === ev.providerCheckoutId
+            ) {
+              orderConflictId = other.id;
+              break;
+            }
+          }
+        }
+        if (orderConflictId) {
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            topup: freshTopup,
+            shouldReplayUnmatched: false,
+            pendingAnalytics: [],
+            needsReviewReason: `Conflicting providerCheckoutId ${ev.providerCheckoutId} already bound to order ${orderConflictId}`,
+          };
+        }
+        freshTopup.providerCheckoutId = ev.providerCheckoutId;
+      }
+      if (ev.providerPaymentId && !freshTopup.providerPaymentId) {
+        const conflictId = await checkTopupPaymentIdConflict(ev.provider, ev.providerPaymentId, freshTopup.id, txDb);
+        if (conflictId) {
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            topup: freshTopup,
+            shouldReplayUnmatched: false,
+            pendingAnalytics: [],
+            needsReviewReason: `Conflicting providerPaymentId ${ev.providerPaymentId} already bound to topup ${conflictId}`,
+          };
+        }
+        // Reverse cross-table conflict check against legacy/other orders
+        let orderConflictId: string | null = null;
+        if (txDb) {
+          const ordRows = await txDb
+            .select({ id: orders.id })
+            .from(orders)
+            .where(and(eq(orders.paymentProvider, ev.provider), eq(orders.providerPaymentId, ev.providerPaymentId)))
+            .limit(1);
+          const hitId = ordRows[0]?.id ?? null;
+          if (hitId && hitId !== freshTopup.targetOrderId && hitId !== freshTopup.fulfilledOrderId) {
+            orderConflictId = hitId;
+          }
+        } else {
+          for (const other of cmem().orders.values()) {
+            if (
+              other.id !== freshTopup.targetOrderId &&
+              other.id !== freshTopup.fulfilledOrderId &&
+              other.paymentProvider === ev.provider &&
+              other.providerPaymentId === ev.providerPaymentId
+            ) {
+              orderConflictId = other.id;
+              break;
+            }
+          }
+        }
+        if (orderConflictId) {
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            topup: freshTopup,
+            shouldReplayUnmatched: false,
+            pendingAnalytics: [],
+            needsReviewReason: `Conflicting providerPaymentId ${ev.providerPaymentId} already bound to order ${orderConflictId}`,
+          };
+        }
+        freshTopup.providerPaymentId = ev.providerPaymentId;
+      }
+
+      let linkedOrder: StoredOrder | undefined;
+      let job: StoredReportJob | undefined;
+      let shouldReplayUnmatched = false;
+      const pendingAnalytics: PendingAnalytics[] = [];
+
+      // Canonical lock order: topup_orders -> orders -> credit_accounts -> credit_lots
+      const loadTargetOrderLocked = async (): Promise<StoredOrder | null> => {
+        const oid = freshTopup.fulfilledOrderId ?? freshTopup.targetOrderId;
+        if (!oid) return null;
+        if (txDb) {
+          await txDb.execute(sql`SELECT id FROM orders WHERE id = ${oid} FOR UPDATE`);
+        }
+        return getOrderById(oid, txDb);
+      };
+
+      const runTargetSection = async <T>(fn: (target: StoredOrder | null) => Promise<T>): Promise<T> => {
+        const oid = freshTopup.fulfilledOrderId ?? freshTopup.targetOrderId;
+        if (!oid || txDb) {
+          const target = await loadTargetOrderLocked();
+          return fn(target);
+        }
+        return withOrderLock(oid, async () => {
+          const target = await getOrderById(oid);
+          return fn(target);
+        });
+      };
+
+      if (ev.kind === 'checkout_completed') {
+        if (ev.paid === false) {
+          await upsertWebhookEventStatus(ev, 'ignored', txDb);
+          return { outcome: 'ignored', topup: freshTopup, shouldReplayUnmatched: false, pendingAnalytics };
+        }
+
+        const amountMismatch =
+          ev.acceptedAmountCents && ev.acceptedAmountCents.length > 0
+            ? !ev.acceptedAmountCents.includes(freshTopup.amountCents)
+            : ev.amountTotalCents !== undefined && ev.amountTotalCents !== freshTopup.amountCents;
+        const currencyMismatch =
+          ev.currency !== undefined && ev.currency.toLowerCase() !== freshTopup.currency.toLowerCase();
+
+        if (amountMismatch || currencyMismatch) {
+          await saveTopupOrderRow(freshTopup, txDb);
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            topup: freshTopup,
+            shouldReplayUnmatched: false,
+            pendingAnalytics,
+            needsReviewReason: `Amount/currency mismatch on topup event ${ev.eventId}: expected ${freshTopup.amountCents} ${freshTopup.currency}, got ${ev.amountTotalCents ?? 'n/a'} ${ev.currency ?? 'n/a'}`,
+          };
+        }
+
+        // Do not silently credit a deleted user's late payment (pack or direct_shortfall); flag for ops manual refund
+        if (await isUserExplicitlyDeleted(freshTopup.userId, txDb)) {
+          freshTopup.paymentStatus = 'paid';
+          await saveTopupOrderRow(freshTopup, txDb);
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            topup: freshTopup,
+            shouldReplayUnmatched: false,
+            pendingAnalytics,
+            needsReviewReason: `Paid ${freshTopup.kind} topup ${freshTopup.id} arrived after user account deletion; manual refund required.`,
+          };
+        }
+
+        shouldReplayUnmatched = true;
+
+        if (
+          freshTopup.refundedCents >= freshTopup.amountCents ||
+          freshTopup.paymentStatus === 'fully_refunded' ||
+          freshTopup.paymentStatus === 'disputed_lost'
+        ) {
+          await saveTopupOrderRow(freshTopup, txDb);
+        } else {
+          if (freshTopup.paymentStatus !== 'disputed_open') {
+            freshTopup.paymentStatus = freshTopup.refundedCents > 0 ? 'partially_refunded' : 'paid';
+          }
+          // Strictly acquire orders lock BEFORE credit_accounts (grantCredits/clawback/spend) to preserve global lock order!
+          await runTargetSection(async (target) => {
+            if (freshTopup.creditStatus === 'pending') {
+              await grantCredits({
+                userId: freshTopup.userId,
+                bucket: 'paid',
+                amount: freshTopup.baseCredits,
+                sourceType: 'topup_paid',
+                sourceId: freshTopup.id,
+                idempotencyKey: `topup_paid:${freshTopup.id}`,
+                entryType: 'topup_paid',
+                refType: 'topup_order',
+                refId: freshTopup.id,
+                metadata: { kind: freshTopup.kind, packCode: freshTopup.packCode, provider: ev.provider },
+                tx: txDb,
+              });
+              if (freshTopup.kind === 'pack' && freshTopup.bonusCredits > 0) {
+                const expiresAt = freshTopup.bonusExpiresInDays
+                  ? new Date(Date.now() + freshTopup.bonusExpiresInDays * 86_400_000)
+                  : null;
+                await grantCredits({
+                  userId: freshTopup.userId,
+                  bucket: 'bonus',
+                  amount: freshTopup.bonusCredits,
+                  sourceType: 'topup_bonus',
+                  sourceId: freshTopup.id,
+                  idempotencyKey: `topup_bonus:${freshTopup.id}`,
+                  entryType: 'topup_bonus',
+                  expiresAt,
+                  refType: 'topup_order',
+                  refId: freshTopup.id,
+                  metadata: { packCode: freshTopup.packCode, provider: ev.provider },
+                  tx: txDb,
+                });
+              }
+              // Out-of-order partial refund arrived BEFORE checkout_completed: immediately claw back refunded portion
+              // on pack top-ups or disputed direct_shortfall top-ups (fulfilled direct_shortfall keeps report active on partial refund).
+              if (
+                freshTopup.refundedCents > 0 &&
+                (freshTopup.kind === 'pack' || freshTopup.paymentStatus === 'disputed_open')
+              ) {
+                const cappedPreRefund = Math.min(freshTopup.baseCredits, freshTopup.refundedCents);
+                await clawbackTopupCredits({
+                  userId: freshTopup.userId,
+                  topupOrderId: freshTopup.id,
+                  paidClawbackCredits: cappedPreRefund,
+                  clawbackBonus: false,
+                  idempotencyKey: `topup_pre_refund_clawback:${freshTopup.id}`,
+                  entryType: 'topup_refund_clawback',
+                  tx: txDb,
+                });
+                freshTopup.creditStatus = 'partial_clawed_back';
+              } else {
+                freshTopup.creditStatus = 'credited';
+              }
+            }
+
+            // If dispute_opened arrived BEFORE checkout_completed, hold credits immediately upon grant!
+            if (freshTopup.paymentStatus === 'disputed_open' && freshTopup.creditStatus !== 'dispute_held') {
+              const holdAmount =
+                freshTopup.kind === 'pack' || freshTopup.creditStatus === 'partial_clawed_back'
+                  ? Math.max(0, freshTopup.baseCredits - Math.min(freshTopup.baseCredits, freshTopup.refundedCents))
+                  : freshTopup.baseCredits;
+              await clawbackTopupCredits({
+                userId: freshTopup.userId,
+                topupOrderId: freshTopup.id,
+                paidClawbackCredits: holdAmount,
+                clawbackBonus: freshTopup.kind === 'pack',
+                includeConsumedBonus: freshTopup.kind === 'pack',
+                idempotencyKey: `dispute_hold:${ev.provider}:${freshTopup.id}:${ev.eventId}`,
+                entryType: 'chargeback_clawback',
+                metadata: { refundedCentsAtHold: freshTopup.refundedCents },
+                tx: txDb,
+              });
+              freshTopup.creditStatus = 'dispute_held';
+            }
+
+            if (
+              freshTopup.kind === 'direct_shortfall' &&
+              freshTopup.targetOrderId &&
+              !freshTopup.fulfilledOrderId &&
+              freshTopup.paymentStatus !== 'disputed_open'
+            ) {
+              if (
+                target &&
+                !target.deletedAt &&
+                target.entitlementStatus === 'inactive' &&
+                (target.paymentStatus === 'unpaid' || target.paymentStatus === 'partially_refunded')
+              ) {
+                const priceCredits = target.priceCredits ?? target.amountCents;
+                const spend = await spendCreditsFEFO({
+                  userId: freshTopup.userId,
+                  amount: priceCredits,
+                  idempotencyKey: `order_spend:${target.id}`,
+                  refType: 'order',
+                  refId: target.id,
+                  restrictToSourceId: freshTopup.allowExistingBalance ? undefined : freshTopup.id,
+                  metadata: { topupOrderId: freshTopup.id, productType: target.productType },
+                  tx: txDb,
+                });
+                if (spend.ok) {
+                  target.paymentStatus =
+                    freshTopup.refundedCents > 0 ? 'partially_refunded' : 'paid';
+                  target.entitlementStatus = 'active';
+                  target.paidCreditsUsed = spend.paidUsed;
+                  target.bonusCreditsUsed = spend.bonusUsed;
+                  target.topupOrderId = freshTopup.id;
+                  if (freshTopup.providerCheckoutId && !target.providerCheckoutId) {
+                    target.providerCheckoutId = freshTopup.providerCheckoutId;
+                  }
+                  if (freshTopup.providerPaymentId && !target.providerPaymentId) {
+                    target.providerPaymentId = freshTopup.providerPaymentId;
+                  }
+                  if (ev.provider === 'stripe' || ev.provider === 'demo') {
+                    if (freshTopup.providerCheckoutId && !target.stripeSessionId) {
+                      target.stripeSessionId = freshTopup.providerCheckoutId;
+                    }
+                    if (freshTopup.providerPaymentId && !target.stripePaymentIntentId) {
+                      target.stripePaymentIntentId = freshTopup.providerPaymentId;
+                    }
+                  }
+                  await saveOrderRow(target, txDb);
+                  job = await ensureOrResumeReportJob(target.id, txDb);
+                  freshTopup.fulfilledOrderId = target.id;
+                  freshTopup.autoPurchaseError = null;
+                  linkedOrder = target;
+                  pendingAnalytics.push({
+                    eventName: 'order_paid',
+                    visitorAnonId: target.orderSessionHash.slice(0, 16),
+                    chartId: target.chartId,
+                    properties: {
+                      orderId: target.id,
+                      topupOrderId: freshTopup.id,
+                      amountCents: freshTopup.amountCents,
+                      priceCredits,
+                      paidCreditsUsed: spend.paidUsed,
+                      bonusCreditsUsed: spend.bonusUsed,
+                      provider: ev.provider,
+                    },
+                  });
+                } else {
+                  freshTopup.autoPurchaseError =
+                    spend.reason === 'account_in_debt'
+                      ? 'ACCOUNT_IN_DEBT'
+                      : 'INSUFFICIENT_BALANCE_AFTER_TOPUP';
+                  linkedOrder = target;
+                }
+              }
+            }
+
+            // If a direct_shortfall top-up could NOT fulfill its target order and an out-of-order partial refund
+            // already arrived before checkout_completed, claw back the refunded portion now so it acts as a wallet top-up.
+            if (
+              freshTopup.kind === 'direct_shortfall' &&
+              !freshTopup.fulfilledOrderId &&
+              freshTopup.refundedCents > 0 &&
+              freshTopup.creditStatus === 'credited'
+            ) {
+              const cappedPreRefund = Math.min(freshTopup.baseCredits, freshTopup.refundedCents);
+              await clawbackTopupCredits({
+                userId: freshTopup.userId,
+                topupOrderId: freshTopup.id,
+                paidClawbackCredits: cappedPreRefund,
+                clawbackBonus: false,
+                idempotencyKey: `topup_pre_refund_clawback:${freshTopup.id}`,
+                entryType: 'topup_refund_clawback',
+                tx: txDb,
+              });
+              freshTopup.creditStatus = 'partial_clawed_back';
+            }
+          });
+          await saveTopupOrderRow(freshTopup, txDb);
+        }
+      } else if (ev.kind === 'refund_updated') {
+        if (
+          (ev.refundedCentsTotal === undefined && ev.refundDeltaCents === undefined) ||
+          (ev.refundDeltaCents !== undefined && ev.refundDeltaCents < 0) ||
+          (ev.refundedCentsTotal !== undefined && ev.refundedCentsTotal < 0)
+        ) {
+          await saveTopupOrderRow(freshTopup, txDb);
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            topup: freshTopup,
+            shouldReplayUnmatched: false,
+            pendingAnalytics,
+            needsReviewReason: `Refund webhook ${ev.eventId} had invalid or missing refund amounts`,
+          };
+        }
+
+        let effectiveDeltaCents = ev.refundDeltaCents;
+        if (
+          effectiveDeltaCents !== undefined &&
+          ev.refundAltDeltaCents !== undefined &&
+          effectiveDeltaCents < freshTopup.amountCents &&
+          ev.refundAltDeltaCents >= freshTopup.amountCents
+        ) {
+          effectiveDeltaCents = freshTopup.amountCents;
+        }
+
+        await runTargetSection(async (targetOrder) => {
+          const confirmedSum = await recordAndSumConfirmedTopupRefunds(
+            freshTopup.id,
+            targetOrder?.id ?? null,
+            ev.provider,
+            ev.providerRefundId,
+            effectiveDeltaCents,
+            txDb,
+          );
+          const prevRefunded = freshTopup.refundedCents;
+          const nextRefunded = Math.max(prevRefunded, confirmedSum, ev.refundedCentsTotal ?? 0);
+          const prevCappedRefunded = Math.min(freshTopup.baseCredits, prevRefunded);
+          const nextCappedRefunded = Math.min(freshTopup.baseCredits, nextRefunded);
+          const packIncrementalClawback = Math.max(0, nextCappedRefunded - prevCappedRefunded);
+          freshTopup.refundedCents = nextRefunded;
+          const isFull = nextRefunded >= freshTopup.amountCents;
+
+          // Unwind direct_shortfall order's spent credits BEFORE clawing back top-up so legitimate fiat refund leaves net 0 balance (not -1900 debt!)
+          if (
+            isFull &&
+            freshTopup.kind === 'direct_shortfall' &&
+            targetOrder &&
+            freshTopup.fulfilledOrderId === targetOrder.id &&
+            freshTopup.creditStatus !== 'pending' &&
+            freshTopup.creditStatus !== 'clawed_back' &&
+            freshTopup.creditStatus !== 'dispute_held'
+          ) {
+            await refundOrderCredits({
+              userId: freshTopup.userId,
+              orderId: targetOrder.id,
+              idempotencyKey: `order_failure_refund:${targetOrder.id}`,
+              tx: txDb,
+            });
+          }
+
+          const actsAsWalletTopup =
+            freshTopup.kind === 'pack' ||
+            !freshTopup.fulfilledOrderId ||
+            !targetOrder ||
+            targetOrder.entitlementStatus === 'revoked_refund';
+
+          const clawbackPaidAmount =
+            actsAsWalletTopup || freshTopup.creditStatus === 'partial_clawed_back'
+              ? packIncrementalClawback
+              : freshTopup.baseCredits;
+          const shouldClawback =
+            freshTopup.creditStatus !== 'pending' &&
+            freshTopup.creditStatus !== 'clawed_back' &&
+            freshTopup.creditStatus !== 'dispute_held' &&
+            freshTopup.paymentStatus !== 'disputed_lost' &&
+            // Unfulfilled or credits-refunded direct_shortfall top-ups behave like wallet top-ups on partial refunds
+            (actsAsWalletTopup || isFull) &&
+            (clawbackPaidAmount > 0 || (isFull && freshTopup.kind === 'pack' && freshTopup.bonusCredits > 0));
+
+          if (shouldClawback) {
+            await clawbackTopupCredits({
+              userId: freshTopup.userId,
+              topupOrderId: freshTopup.id,
+              paidClawbackCredits: clawbackPaidAmount,
+              clawbackBonus: isFull && freshTopup.kind === 'pack',
+              includeConsumedBonus: isFull && freshTopup.kind === 'pack',
+              idempotencyKey: `topup_refund_clawback:${ev.provider}:${ev.providerRefundId ?? ev.eventId}`,
+              entryType: 'topup_refund_clawback',
+              tx: txDb,
+            });
+          }
+
+          if (isFull) {
+            freshTopup.paymentStatus = 'fully_refunded';
+            freshTopup.creditStatus = 'clawed_back';
+            await saveTopupOrderRow(freshTopup, txDb);
+            if (targetOrder) {
+              targetOrder.refundedCents = Math.max(targetOrder.refundedCents, freshTopup.amountCents);
+              targetOrder.paymentStatus = 'fully_refunded';
+              if (targetOrder.entitlementStatus !== 'revoked_deleted') {
+                targetOrder.entitlementStatus = 'revoked_refund';
+              }
+              await saveOrderRow(targetOrder, txDb);
+              await revokeOrderTokens(targetOrder.id, txDb);
+              await cancelOrderJobAndEmails(
+                targetOrder.id,
+                targetOrder.deletedAt ? 'cancelled_deleted' : 'cancelled_entitlement',
+                txDb,
+              );
+              linkedOrder = targetOrder;
+              pendingAnalytics.push({
+                eventName: 'order_refunded',
+                visitorAnonId: targetOrder.orderSessionHash.slice(0, 16),
+                chartId: targetOrder.chartId,
+                properties: { orderId: targetOrder.id, topupOrderId: freshTopup.id, refundedCents: nextRefunded, full: true },
+              });
+            }
+          } else {
+            if (
+              freshTopup.paymentStatus !== 'fully_refunded' &&
+              freshTopup.paymentStatus !== 'disputed_open' &&
+              freshTopup.paymentStatus !== 'disputed_lost'
+            ) {
+              freshTopup.paymentStatus = 'partially_refunded';
+            }
+            if (actsAsWalletTopup && freshTopup.creditStatus === 'credited') {
+              freshTopup.creditStatus = 'partial_clawed_back';
+            }
+            await saveTopupOrderRow(freshTopup, txDb);
+            if (targetOrder) {
+              targetOrder.refundedCents = Math.max(targetOrder.refundedCents, nextRefunded);
+              if (
+                targetOrder.paymentStatus !== 'fully_refunded' &&
+                targetOrder.paymentStatus !== 'disputed_open' &&
+                targetOrder.paymentStatus !== 'disputed_lost' &&
+                targetOrder.entitlementStatus !== 'suspended_dispute' &&
+                targetOrder.entitlementStatus !== 'revoked_refund' &&
+                targetOrder.entitlementStatus !== 'revoked_deleted'
+              ) {
+                targetOrder.paymentStatus = 'partially_refunded';
+              }
+              await saveOrderRow(targetOrder, txDb);
+              linkedOrder = targetOrder;
+            }
+          }
+        });
+      } else if (ev.kind === 'refund_rejected') {
+        if (freshTopup.paymentStatus === 'refund_requested') {
+          freshTopup.paymentStatus = freshTopup.refundedCents > 0 ? 'partially_refunded' : 'paid';
+        }
+        await saveTopupOrderRow(freshTopup, txDb);
+        await runTargetSection(async (targetOrder) => {
+          if (targetOrder && targetOrder.paymentStatus === 'refund_requested') {
+            targetOrder.paymentStatus = freshTopup.paymentStatus;
+            await saveOrderRow(targetOrder, txDb);
+            linkedOrder = targetOrder;
+          }
+        });
+      } else if (ev.kind === 'dispute_opened') {
+        if (freshTopup.paymentStatus !== 'fully_refunded' && freshTopup.paymentStatus !== 'disputed_lost') {
+          freshTopup.paymentStatus = 'disputed_open';
+        }
+        await runTargetSection(async (targetOrder) => {
+          const actsAsWalletTopup =
+            freshTopup.kind === 'pack' ||
+            !freshTopup.fulfilledOrderId ||
+            !targetOrder ||
+            targetOrder.entitlementStatus === 'revoked_refund';
+
+          if (
+            actsAsWalletTopup &&
+            (freshTopup.creditStatus === 'credited' || freshTopup.creditStatus === 'partial_clawed_back')
+          ) {
+            const holdAmount =
+              freshTopup.kind === 'pack' || freshTopup.creditStatus === 'partial_clawed_back'
+                ? Math.max(0, freshTopup.baseCredits - Math.min(freshTopup.baseCredits, freshTopup.refundedCents))
+                : freshTopup.baseCredits;
+            await clawbackTopupCredits({
+              userId: freshTopup.userId,
+              topupOrderId: freshTopup.id,
+              paidClawbackCredits: holdAmount,
+              clawbackBonus: freshTopup.kind === 'pack',
+              includeConsumedBonus: freshTopup.kind === 'pack',
+              idempotencyKey: `dispute_hold:${ev.provider}:${freshTopup.id}:${ev.eventId}`,
+              entryType: 'chargeback_clawback',
+              metadata: { refundedCentsAtHold: freshTopup.refundedCents },
+              tx: txDb,
+            });
+            freshTopup.creditStatus = 'dispute_held';
+          }
+          await saveTopupOrderRow(freshTopup, txDb);
+          if (targetOrder && freshTopup.fulfilledOrderId === targetOrder.id) {
+            if (
+              targetOrder.paymentStatus !== 'fully_refunded' &&
+              targetOrder.entitlementStatus !== 'revoked_refund' &&
+              targetOrder.entitlementStatus !== 'revoked_deleted'
+            ) {
+              targetOrder.paymentStatus = 'disputed_open';
+              targetOrder.entitlementStatus = 'suspended_dispute';
+              await saveOrderRow(targetOrder, txDb);
+              await revokeOrderTokens(targetOrder.id, txDb);
+              await cancelOrderJobAndEmails(targetOrder.id, 'paused_dispute', txDb);
+            } else {
+              await saveOrderRow(targetOrder, txDb);
+            }
+            linkedOrder = targetOrder;
+          }
+        });
+      } else if (ev.kind === 'dispute_closed') {
+        const normalizedDisputeStatus = ev.disputeStatus?.trim().toLowerCase();
+        if (normalizedDisputeStatus === 'won' || normalizedDisputeStatus === 'warning_closed') {
+          if (
+            freshTopup.refundedCents < freshTopup.amountCents &&
+            freshTopup.paymentStatus !== 'fully_refunded' &&
+            freshTopup.paymentStatus !== 'disputed_lost'
+          ) {
+            freshTopup.paymentStatus = 'disputed_won';
+          }
+          await runTargetSection(async (targetOrder) => {
+            const actsAsWalletTopup =
+              freshTopup.kind === 'pack' ||
+              !freshTopup.fulfilledOrderId ||
+              !targetOrder ||
+              targetOrder.entitlementStatus === 'revoked_refund';
+
+            if (freshTopup.creditStatus === 'dispute_held') {
+              const released = await restoreDisputeHeldTopupCredits({
+                userId: freshTopup.userId,
+                topupOrderId: freshTopup.id,
+                tx: txDb,
+              });
+              if (actsAsWalletTopup) {
+                const refundedAtHold = Number(released.holdEntryMetadata?.refundedCentsAtHold ?? 0);
+                const deltaDuringHold = Math.max(
+                  0,
+                  Math.min(freshTopup.baseCredits, freshTopup.refundedCents) -
+                    Math.min(freshTopup.baseCredits, refundedAtHold),
+                );
+                if (deltaDuringHold > 0) {
+                  await clawbackTopupCredits({
+                    userId: freshTopup.userId,
+                    topupOrderId: freshTopup.id,
+                    paidClawbackCredits: deltaDuringHold,
+                    clawbackBonus: false,
+                    idempotencyKey: `topup_post_dispute_refund_clawback:${ev.provider}:${freshTopup.id}:${ev.eventId}`,
+                    entryType: 'topup_refund_clawback',
+                    tx: txDb,
+                  });
+                }
+              }
+              freshTopup.creditStatus =
+                actsAsWalletTopup && freshTopup.refundedCents > 0
+                  ? 'partial_clawed_back'
+                  : 'credited';
+            }
+            await saveTopupOrderRow(freshTopup, txDb);
+            // ONLY reactivate targetOrder when it was actually fulfilled via spendCreditsFEFO!
+            if (targetOrder && freshTopup.fulfilledOrderId === targetOrder.id) {
+              if (
+                !targetOrder.deletedAt &&
+                targetOrder.paymentStatus !== 'fully_refunded' &&
+                targetOrder.entitlementStatus !== 'revoked_refund' &&
+                targetOrder.entitlementStatus !== 'revoked_deleted'
+              ) {
+                targetOrder.paymentStatus = 'disputed_won';
+                targetOrder.entitlementStatus = 'active';
+                await saveOrderRow(targetOrder, txDb);
+                job = await ensureOrResumeReportJob(targetOrder.id, txDb);
+              }
+              linkedOrder = targetOrder;
+            }
+          });
+        } else if (normalizedDisputeStatus === 'lost') {
+          freshTopup.paymentStatus = 'disputed_lost';
+          await runTargetSection(async (targetOrder) => {
+            if (freshTopup.creditStatus === 'dispute_held') {
+              // Already clawed back when dispute opened; finalize status without double clawback!
+              freshTopup.creditStatus = 'clawed_back';
+            } else if (freshTopup.creditStatus !== 'pending' && freshTopup.creditStatus !== 'clawed_back') {
+              if (
+                freshTopup.kind === 'direct_shortfall' &&
+                targetOrder &&
+                freshTopup.fulfilledOrderId === targetOrder.id
+              ) {
+                await refundOrderCredits({
+                  userId: freshTopup.userId,
+                  orderId: targetOrder.id,
+                  idempotencyKey: `order_failure_refund:${targetOrder.id}`,
+                  tx: txDb,
+                });
+              }
+              const remainingClawback =
+                freshTopup.kind === 'direct_shortfall' && freshTopup.creditStatus !== 'partial_clawed_back'
+                  ? freshTopup.baseCredits
+                  : Math.max(0, freshTopup.baseCredits - Math.min(freshTopup.baseCredits, freshTopup.refundedCents));
+              await clawbackTopupCredits({
+                userId: freshTopup.userId,
+                topupOrderId: freshTopup.id,
+                paidClawbackCredits: remainingClawback,
+                clawbackBonus: freshTopup.kind === 'pack',
+                includeConsumedBonus: freshTopup.kind === 'pack',
+                idempotencyKey: `chargeback_clawback:${ev.provider}:${freshTopup.id}:${ev.eventId}`,
+                entryType: 'chargeback_clawback',
+                tx: txDb,
+              });
+              freshTopup.creditStatus = 'clawed_back';
+            }
+            await saveTopupOrderRow(freshTopup, txDb);
+            if (targetOrder) {
+              targetOrder.paymentStatus = 'disputed_lost';
+              if (targetOrder.entitlementStatus !== 'revoked_deleted') {
+                targetOrder.entitlementStatus = 'revoked_refund';
+              }
+              await saveOrderRow(targetOrder, txDb);
+              await revokeOrderTokens(targetOrder.id, txDb);
+              await cancelOrderJobAndEmails(
+                targetOrder.id,
+                targetOrder.deletedAt ? 'cancelled_deleted' : 'cancelled_entitlement',
+                txDb,
+              );
+              linkedOrder = targetOrder;
+            }
+          });
+        } else {
+          await saveTopupOrderRow(freshTopup, txDb);
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            topup: freshTopup,
+            shouldReplayUnmatched: false,
+            pendingAnalytics,
+            needsReviewReason: `Unknown dispute_closed status '${ev.disputeStatus ?? 'missing'}' on event ${ev.eventId}`,
+          };
+        }
+      }
+
+      await upsertWebhookEventStatus(ev, 'processed', txDb);
+      return {
+        outcome: 'processed',
+        topup: freshTopup,
+        order: linkedOrder,
+        job,
+        shouldReplayUnmatched,
+        pendingAnalytics,
+      };
+    };
+
+    if (db) {
+      return await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT id FROM topup_orders WHERE id = ${initialTopup.id} FOR UPDATE`);
+        return await runInLock(tx as unknown as ReturnType<typeof getDb>);
+      });
+    }
+    return await runInLock();
+  });
+
+  for (const evt of result.pendingAnalytics) {
+    await recordAnalyticsEvent(evt);
+  }
+
+  if (result.outcome === 'needs_review') {
+    console.error('[payments] needs_review:', result.needsReviewReason);
+    const opsEmail =
+      process.env.OPS_NOTIFY_EMAIL?.trim() ||
+      process.env.RESEND_FROM_EMAIL?.trim() ||
+      'support@ichingnames.com';
+    const { sendTransactionalEmail } = await import('./email');
+    await sendTransactionalEmail({
+      to: opsEmail,
+      kind: 'ops_payment_review',
+      subject: `[URGENT] Top-up Payment Needs Review (${result.topup.id})`,
+      html: `<p>${result.needsReviewReason}</p><p>Provider: ${ev.provider}, Event: ${ev.eventId}</p>`,
+    }).catch(() => {});
+    return { outcome: 'needs_review', topup: result.topup, order: result.order };
+  }
+
+  if (result.outcome !== 'processed') {
+    return { outcome: result.outcome, topup: result.topup, order: result.order };
+  }
+
+  let latestTopup = result.topup;
+  let latestOrder = result.order;
+  let latestJob = result.job;
+
+  if (result.shouldReplayUnmatched) {
+    const unmatched = await findUnmatchedEventsForTopup(latestTopup);
+    for (const queuedEv of unmatched) {
+      const replayed = await applyPaymentLifecycleEvent(queuedEv);
+      if (replayed.topup) latestTopup = replayed.topup;
+      if (replayed.order) latestOrder = replayed.order;
+      if (replayed.job) latestJob = replayed.job;
+    }
+    if (latestOrder && latestOrder.entitlementStatus !== 'active') {
+      latestJob = undefined;
+    }
+  }
+
+  return { outcome: 'processed', topup: latestTopup, order: latestOrder, job: latestJob };
+}
+
 /**
- * Out-of-order resilient multi-provider payment lifecycle state machine (v2.1 Phase 2).
+ * Out-of-order resilient multi-provider payment lifecycle state machine (v2.1 Phase 2 + Credits top-ups).
  */
 export async function applyPaymentLifecycleEvent(
   ev: NormalizedPaymentEvent,
 ): Promise<{
   outcome: 'processed' | 'duplicate' | 'unmatched_retry' | 'ignored' | 'needs_review';
   order?: StoredOrder;
+  topup?: StoredTopupOrder;
   job?: StoredReportJob;
 }> {
   const prevStatus = await getWebhookEventStatus(ev.provider, ev.eventId);
   if (prevStatus === 'processed' || prevStatus === 'needs_review') {
     return { outcome: 'duplicate' };
+  }
+
+  // First try resolving a Credits topup_order (pack or direct_shortfall)
+  const initialTopup = await resolveTopupOrderForPaymentEvent(ev);
+  if (initialTopup) {
+    return applyTopupPaymentLifecycleEvent(initialTopup, ev);
   }
 
   const initialOrder = await resolveOrderForPaymentEvent(ev);
@@ -971,23 +2581,45 @@ export async function applyPaymentLifecycleEvent(
         return { outcome: 'duplicate', order: freshOrder, shouldReplayUnmatched: false, pendingAnalytics: [] };
       }
 
-      // Strict provider isolation (P2-1): reject cross-provider events except legacy M3 test demo->stripe adapter
-      const allowLegacyM3Demo =
-        process.env.NODE_ENV === 'test' &&
-        freshOrder.paymentProvider === 'demo' &&
-        ev.provider === 'stripe';
+      // Reject webhooks targeting pure wallet-credits or redeem orders (no external fiat provider)
       if (
-        freshOrder.paymentProvider &&
-        freshOrder.paymentProvider !== ev.provider &&
-        !allowLegacyM3Demo
+        freshOrder.orderSource === 'redeem' ||
+        freshOrder.settlementMode === 'credits' ||
+        !freshOrder.paymentProvider
       ) {
         await upsertWebhookEventStatus(ev, 'ignored', txDb);
         return { outcome: 'ignored', order: freshOrder, shouldReplayUnmatched: false, pendingAnalytics: [] };
       }
 
+      // Strict provider isolation (P2-1): reject cross-provider events except legacy M3 test demo->stripe adapter
+      const allowLegacyM3Demo =
+        process.env.NODE_ENV === 'test' &&
+        freshOrder.paymentProvider === 'demo' &&
+        ev.provider === 'stripe';
+      if (freshOrder.paymentProvider !== ev.provider && !allowLegacyM3Demo) {
+        await upsertWebhookEventStatus(ev, 'ignored', txDb);
+        return { outcome: 'ignored', order: freshOrder, shouldReplayUnmatched: false, pendingAnalytics: [] };
+      }
+
       if (ev.providerCheckoutId && !freshOrder.providerCheckoutId) {
-        if (db) {
-          const conflict = await db
+        const topupConflictId = await checkTopupCheckoutIdConflict(
+          ev.provider,
+          ev.providerCheckoutId,
+          freshOrder.topupOrderId,
+          txDb,
+        );
+        if (topupConflictId) {
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            order: freshOrder,
+            shouldReplayUnmatched: false,
+            pendingAnalytics: [],
+            needsReviewReason: `Conflicting providerCheckoutId ${ev.providerCheckoutId} already bound to topup ${topupConflictId}`,
+          };
+        }
+        if (txDb) {
+          const conflict = await txDb
             .select({ id: orders.id })
             .from(orders)
             .where(
@@ -1028,8 +2660,24 @@ export async function applyPaymentLifecycleEvent(
         freshOrder.providerCheckoutId = ev.providerCheckoutId;
       }
       if (ev.providerPaymentId && !freshOrder.providerPaymentId) {
-        if (db) {
-          const conflict = await db
+        const topupConflictId = await checkTopupPaymentIdConflict(
+          ev.provider,
+          ev.providerPaymentId,
+          freshOrder.topupOrderId,
+          txDb,
+        );
+        if (topupConflictId) {
+          await upsertWebhookEventStatus(ev, 'needs_review', txDb);
+          return {
+            outcome: 'needs_review',
+            order: freshOrder,
+            shouldReplayUnmatched: false,
+            pendingAnalytics: [],
+            needsReviewReason: `Conflicting providerPaymentId ${ev.providerPaymentId} already bound to topup ${topupConflictId}`,
+          };
+        }
+        if (txDb) {
+          const conflict = await txDb
             .select({ id: orders.id })
             .from(orders)
             .where(
@@ -1206,6 +2854,9 @@ export async function applyPaymentLifecycleEvent(
         } else {
           if (
             freshOrder.paymentStatus !== 'fully_refunded' &&
+            freshOrder.paymentStatus !== 'disputed_open' &&
+            freshOrder.paymentStatus !== 'disputed_lost' &&
+            freshOrder.entitlementStatus !== 'suspended_dispute' &&
             freshOrder.entitlementStatus !== 'revoked_refund' &&
             freshOrder.entitlementStatus !== 'revoked_deleted'
           ) {
@@ -1226,10 +2877,12 @@ export async function applyPaymentLifecycleEvent(
         ) {
           freshOrder.paymentStatus = 'disputed_open';
           freshOrder.entitlementStatus = 'suspended_dispute';
+          await saveOrderRow(freshOrder, txDb);
+          await revokeOrderTokens(freshOrder.id, txDb);
+          await cancelOrderJobAndEmails(freshOrder.id, 'paused_dispute', txDb);
+        } else {
+          await saveOrderRow(freshOrder, txDb);
         }
-        await saveOrderRow(freshOrder, txDb);
-        await revokeOrderTokens(freshOrder.id, txDb);
-        await cancelOrderJobAndEmails(freshOrder.id, 'paused_dispute', txDb);
       } else if (ev.kind === 'dispute_closed') {
         const normalizedDisputeStatus = ev.disputeStatus?.trim().toLowerCase();
         if (normalizedDisputeStatus === 'won' || normalizedDisputeStatus === 'warning_closed') {

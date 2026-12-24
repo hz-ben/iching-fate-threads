@@ -170,13 +170,18 @@ export const orders = pgTable(
     email: text('email').notNull(),
     orderSessionHash: text('order_session_hash').notNull(),
     orderSource: text('order_source').default('purchase').notNull(), // 'purchase' | 'redeem'
+    settlementMode: text('settlement_mode').default('legacy_fiat').notNull(), // 'legacy_fiat' | 'credits'
     productType: text('product_type').default('natal_blueprint').notNull(), // 'natal_blueprint' | 'timing_almanac'
-    paymentProvider: text('payment_provider'), // 'paddle' | 'creem' | 'stripe' | 'demo' | NULL (redeem)
+    paymentProvider: text('payment_provider'), // 'paddle' | 'creem' | 'stripe' | 'demo' | NULL (redeem / credits-only)
     providerCheckoutId: text('provider_checkout_id'),
     providerPaymentId: text('provider_payment_id'),
     stripeSessionId: text('stripe_session_id'),
     stripePaymentIntentId: text('stripe_payment_intent_id'),
     amountCents: integer('amount_cents').notNull(),
+    priceCredits: integer('price_credits'),
+    paidCreditsUsed: integer('paid_credits_used').default(0).notNull(),
+    bonusCreditsUsed: integer('bonus_credits_used').default(0).notNull(),
+    topupOrderId: uuid('topup_order_id'),
     refundedCents: integer('refunded_cents').default(0).notNull(),
     currency: text('currency').default('usd').notNull(),
     paymentStatus: text('payment_status').default('unpaid').notNull(),
@@ -197,10 +202,11 @@ export const orders = pgTable(
       .where(sql`${t.providerPaymentId} IS NOT NULL`),
     check(
       'orders_source_provider_chk',
-      sql`(${t.orderSource} = 'purchase' AND ${t.paymentProvider} IN ('paddle', 'creem', 'stripe', 'demo')) OR (${t.orderSource} = 'redeem' AND ${t.paymentProvider} IS NULL)`,
+      sql`(${t.settlementMode} = 'credits' AND ${t.paymentProvider} IS NULL) OR (${t.orderSource} = 'purchase' AND ${t.paymentProvider} IN ('paddle', 'creem', 'stripe', 'demo')) OR (${t.orderSource} = 'redeem' AND ${t.paymentProvider} IS NULL)`,
     ),
     index('orders_user_idx').on(t.userId),
     index('orders_user_chart_product_idx').on(t.userId, t.chartId, t.productType),
+    index('orders_topup_order_idx').on(t.topupOrderId),
   ],
 );
 
@@ -322,6 +328,7 @@ export const paymentWebhookEvents = pgTable(
     eventType: text('event_type').notNull(),
     providerPaymentId: text('provider_payment_id'),
     orderIdHint: uuid('order_id_hint'),
+    topupOrderIdHint: uuid('topup_order_id_hint'),
     status: text('status').default('processed').notNull(), // processed | unmatched_retry | ignored | needs_review | dead_letter
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow().notNull(),
@@ -340,9 +347,8 @@ export const paymentRefunds = pgTable(
   'payment_refunds',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    orderId: uuid('order_id')
-      .notNull()
-      .references(() => orders.id),
+    orderId: uuid('order_id').references(() => orders.id),
+    topupOrderId: uuid('topup_order_id').references(() => topupOrders.id),
     provider: text('provider').notNull(),
     providerRefundId: text('provider_refund_id').notNull(),
     amountCents: integer('amount_cents').notNull(),
@@ -351,6 +357,8 @@ export const paymentRefunds = pgTable(
   (t) => [
     uniqueIndex('payment_refunds_provider_refund_uq').on(t.provider, t.providerRefundId),
     index('payment_refunds_order_idx').on(t.orderId),
+    index('payment_refunds_topup_order_idx').on(t.topupOrderId),
+    check('payment_refunds_ref_chk', sql`${t.orderId} IS NOT NULL OR ${t.topupOrderId} IS NOT NULL`),
   ],
 );
 
@@ -389,3 +397,195 @@ export const analyticsEvents = pgTable(
   },
   (t) => [index('analytics_events_name_created_idx').on(t.eventName, t.createdAt)],
 );
+
+/**
+ * 11. Credits Accounts (1:1 per user summary & row-level lock anchor).
+ */
+export const creditAccounts = pgTable('credit_accounts', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  paidBalance: integer('paid_balance').default(0).notNull(),
+  bonusBalance: integer('bonus_balance').default(0).notNull(),
+  lifetimePurchased: integer('lifetime_purchased').default(0).notNull(),
+  lifetimeBonus: integer('lifetime_bonus').default(0).notNull(),
+  lifetimeSpent: integer('lifetime_spent').default(0).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * 12. Credits Lots (per-grant buckets enabling FEFO expiration & precise refund/chargeback clawback).
+ */
+export const creditLots = pgTable(
+  'credit_lots',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    bucket: text('bucket').notNull(), // 'paid' | 'bonus'
+    sourceType: text('source_type').notNull(), // 'topup_paid' | 'topup_bonus' | 'signup_bonus' | 'redemption_code' | 'order_refund' | 'ops_adjustment'
+    sourceId: text('source_id').notNull(),
+    initialCredits: integer('initial_credits').notNull(),
+    remainingCredits: integer('remaining_credits').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    expiredAt: timestamp('expired_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('credit_lots_user_rem_exp_idx').on(t.userId, t.remainingCredits, t.expiresAt),
+    index('credit_lots_source_idx').on(t.sourceType, t.sourceId),
+    index('credit_lots_due_expiry_idx')
+      .on(t.expiresAt)
+      .where(sql`${t.remainingCredits} > 0 AND ${t.expiresAt} IS NOT NULL`),
+    check('credit_lots_bucket_chk', sql`${t.bucket} IN ('paid', 'bonus')`),
+    check('credit_lots_initial_pos_chk', sql`${t.initialCredits} > 0`),
+    check('credit_lots_remaining_nonneg_chk', sql`${t.remainingCredits} >= 0`),
+  ],
+);
+
+/**
+ * 13. Immutable Append-Only Credits Ledger Entries.
+ */
+export const creditLedgerEntries = pgTable(
+  'credit_ledger_entries',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    entryType: text('entry_type').notNull(),
+    deltaPaid: integer('delta_paid').default(0).notNull(),
+    deltaBonus: integer('delta_bonus').default(0).notNull(),
+    paidBalanceAfter: integer('paid_balance_after').notNull(),
+    bonusBalanceAfter: integer('bonus_balance_after').notNull(),
+    refType: text('ref_type').notNull(),
+    refId: text('ref_id').notNull(),
+    lotAllocations: jsonb('lot_allocations').$type<
+      Array<{ lotId: string; bucket: 'paid' | 'bonus'; amount: number; originalExpiresAt: string | null }> | null
+    >(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('credit_ledger_idempotency_uq').on(t.idempotencyKey),
+    index('credit_ledger_user_created_idx').on(t.userId, t.createdAt),
+  ],
+);
+
+/**
+ * 14. Fiat Top-up Orders (pack top-ups & direct_shortfall auto-purchase top-ups).
+ */
+export const topupOrders = pgTable(
+  'topup_orders',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    email: text('email').notNull(),
+    kind: text('kind').notNull(), // 'pack' | 'direct_shortfall'
+    packCode: text('pack_code'),
+    paymentProvider: text('payment_provider').notNull(), // 'paddle' | 'creem' | 'stripe' | 'demo'
+    providerCheckoutId: text('provider_checkout_id'),
+    providerPaymentId: text('provider_payment_id'),
+    amountCents: integer('amount_cents').notNull(),
+    refundedCents: integer('refunded_cents').default(0).notNull(),
+    currency: text('currency').default('usd').notNull(),
+    baseCredits: integer('base_credits').notNull(),
+    bonusCredits: integer('bonus_credits').default(0).notNull(),
+    bonusExpiresInDays: integer('bonus_expires_in_days'),
+    paymentStatus: text('payment_status').default('unpaid').notNull(),
+    creditStatus: text('credit_status').default('pending').notNull(), // 'pending' | 'credited' | 'dispute_held' | 'partial_clawed_back' | 'clawed_back'
+    targetOrderId: uuid('target_order_id'),
+    fulfilledOrderId: uuid('fulfilled_order_id'),
+    allowExistingBalance: boolean('allow_existing_balance').default(false).notNull(),
+    autoPurchaseError: text('auto_purchase_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('topup_orders_provider_checkout_uq')
+      .on(t.paymentProvider, t.providerCheckoutId)
+      .where(sql`${t.providerCheckoutId} IS NOT NULL`),
+    uniqueIndex('topup_orders_provider_payment_uq')
+      .on(t.paymentProvider, t.providerPaymentId)
+      .where(sql`${t.providerPaymentId} IS NOT NULL`),
+    index('topup_orders_user_created_idx').on(t.userId, t.createdAt),
+    index('topup_orders_target_order_idx').on(t.targetOrderId),
+    check('topup_orders_kind_chk', sql`${t.kind} IN ('pack', 'direct_shortfall')`),
+    check(
+      'topup_orders_provider_chk',
+      sql`${t.paymentProvider} IN ('paddle', 'creem', 'stripe', 'demo')`,
+    ),
+  ],
+);
+
+/**
+ * 15. Redemption Code Batches, Codes & Claims.
+ */
+export const redemptionBatches = pgTable('redemption_batches', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: text('name').notNull(),
+  codeMode: text('code_mode').notNull(), // 'single_use' | 'multi_use'
+  creditsAmount: integer('credits_amount').notNull(),
+  expiresInDays: integer('expires_in_days'),
+  maxClaimsPerUser: integer('max_claims_per_user').default(1).notNull(),
+  validFrom: timestamp('valid_from', { withTimezone: true }),
+  validUntil: timestamp('valid_until', { withTimezone: true }),
+  status: text('status').default('active').notNull(), // 'active' | 'paused' | 'revoked'
+  createdBy: text('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const redemptionCodes = pgTable(
+  'redemption_codes',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => redemptionBatches.id),
+    codeNormalized: text('code_normalized').notNull(),
+    maxRedemptions: integer('max_redemptions').default(1).notNull(),
+    redeemedCount: integer('redeemed_count').default(0).notNull(),
+    status: text('status').default('active').notNull(), // 'active' | 'exhausted' | 'revoked'
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('redemption_codes_code_norm_uq').on(t.codeNormalized),
+    index('redemption_codes_batch_idx').on(t.batchId),
+  ],
+);
+
+export const redemptionClaims = pgTable(
+  'redemption_claims',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    codeId: uuid('code_id')
+      .notNull()
+      .references(() => redemptionCodes.id),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => redemptionBatches.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    creditsGranted: integer('credits_granted').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('redemption_claims_code_user_uq').on(t.codeId, t.userId),
+    index('redemption_claims_batch_user_idx').on(t.batchId, t.userId),
+  ],
+);
+
+/**
+ * 16. Signup Bonus Claims (irreversible email_hash retained across account deletion to prevent bonus farming).
+ */
+export const signupBonusClaims = pgTable('signup_bonus_claims', {
+  emailHash: text('email_hash').primaryKey(),
+  userId: uuid('user_id'),
+  creditsGranted: integer('credits_granted').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});

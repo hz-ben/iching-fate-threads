@@ -144,8 +144,21 @@ export async function findOrCreateUserByEmail(
             locale,
             role: 'user',
           })
+          .onConflictDoNothing()
           .returning();
-        userRow = inserted;
+        if (inserted) {
+          userRow = inserted;
+        } else {
+          const refetched = await tx
+            .select()
+            .from(users)
+            .where(and(eq(users.email, email), isNull(users.deletedAt)))
+            .limit(1);
+          if (!refetched[0]) {
+            throw new Error(`Unable to resolve user row for email ${email}`);
+          }
+          userRow = refetched[0];
+        }
       }
 
       await tx

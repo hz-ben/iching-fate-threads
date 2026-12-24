@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { StoredFreeProfile } from '@/lib/store';
 import { formatZodiac, STEM_ELEMENT_ZH } from '@/lib/i18n';
-import type { ReportProductType } from '@/lib/products';
+import { MIN_DIRECT_PAYMENT_CENTS } from '@/lib/credits/packs';
+import { REPORT_PRODUCTS, type ReportProductType } from '@/lib/products';
 import { BaziPillarGrid, FiveElementsBars } from './BaziChartMatrix';
 import { emitAuthChanged } from './HeaderNav';
 import { useLocale } from './LocaleProvider';
@@ -17,11 +18,15 @@ export function ChartResultView({
   chart,
   freeProfile,
   accountEmail = null,
+  initialAvailableCredits = null,
+  initialCreditsInDebt = false,
 }: {
   chartId: string;
   chart: BaziChartResult;
   freeProfile: StoredFreeProfile | null;
   accountEmail?: string | null;
+  initialAvailableCredits?: number | null;
+  initialCreditsInDebt?: boolean;
 }) {
   const router = useRouter();
   const { locale, dict } = useLocale();
@@ -29,6 +34,8 @@ export function ChartResultView({
   const [retryingWindow, setRetryingWindow] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<ReportProductType>('natal_blueprint');
   const [signedInEmail, setSignedInEmail] = useState<string | null>(accountEmail);
+  const [availableCredits, setAvailableCredits] = useState<number | null>(initialAvailableCredits);
+  const [creditsInDebt, setCreditsInDebt] = useState<boolean>(initialCreditsInDebt);
   const [checkoutEmail, setCheckoutEmail] = useState('');
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -43,6 +50,28 @@ export function ChartResultView({
   useEffect(() => {
     setSignedInEmail(accountEmail ?? null);
   }, [accountEmail]);
+
+  useEffect(() => {
+    setAvailableCredits(initialAvailableCredits);
+    setCreditsInDebt(initialCreditsInDebt);
+  }, [initialAvailableCredits, initialCreditsInDebt]);
+
+  useEffect(() => {
+    if (!signedInEmail) return;
+    const refreshBalance = () => {
+      fetch('/api/credits/me', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (json?.balance) {
+            setAvailableCredits(json.balance.availableCredits);
+            setCreditsInDebt(Boolean(json.balance.inDebt));
+          }
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('focus', refreshBalance);
+    return () => window.removeEventListener('focus', refreshBalance);
+  }, [signedInEmail]);
 
   async function startCheckout(emailToUse?: string) {
     setCheckoutError(null);
@@ -453,7 +482,7 @@ export function ChartResultView({
           <p className="text-sm leading-relaxed text-[#222222] whitespace-pre-line">{freeProfile.sampleChapter.body}</p>
           <p className="text-xs text-[#5c5c5c] italic">{freeProfile.sampleChapter.hypotheticalScenarioNote}</p>
 
-          {/* Dual-Product Switcher: 本命典 ($19.99) vs 岁时历 ($12.99) */}
+          {/* Dual-Product Switcher: 本命典 (1,900 Credits / $19.00) vs 岁时历 (1,200 Credits / $12.00) */}
           <div className="border-t border-[#e5e5e3] pt-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="tablist" aria-label={locale === 'zh' ? '选择报告版本' : 'Choose report edition'}>
               <button
@@ -586,12 +615,49 @@ export function ChartResultView({
                     <div className="text-xs font-semibold text-[#0e0f12]">
                       {isAlmanac
                         ? locale === 'zh'
-                          ? '当前选择：《岁时历》($12.99)'
-                          : 'Selected: The Timing Almanac ($12.99)'
+                          ? '当前选择：《岁时历》（1,200 Credits / $12.00）'
+                          : 'Selected: The Timing Almanac (1,200 Credits / $12.00)'
                         : locale === 'zh'
-                          ? '当前选择：《本命典》($19.99)'
-                          : 'Selected: The Natal Blueprint ($19.99)'}
+                          ? '当前选择：《本命典》（1,900 Credits / $19.00）'
+                          : 'Selected: The Natal Blueprint (1,900 Credits / $19.00)'}
                     </div>
+                    {signedInEmail && availableCredits !== null && (() => {
+                      const productPrice = REPORT_PRODUCTS[selectedProduct].priceCredits;
+                      if (creditsInDebt) {
+                        return (
+                          <div className="rounded-lg border border-[#c96a56] bg-[#fbeae6] px-3 py-2 text-[11px] text-[#8e2f1b]">
+                            {locale === 'zh'
+                              ? '当前账户存在争议/拒付欠额，暂时无法下单，请联系 support@ichingnames.com。'
+                              : 'Spending is paused due to an unresolved chargeback balance. Please contact support@ichingnames.com.'}
+                          </div>
+                        );
+                      }
+                      const usable = Math.max(0, availableCredits);
+                      const shortfall = Math.max(0, productPrice - usable);
+                      const payCents = shortfall > 0 ? Math.max(MIN_DIRECT_PAYMENT_CENTS, shortfall) : 0;
+                      return (
+                        <div className="rounded-lg border border-[#d6ded7] bg-[#f4f7f5] px-3 py-2 text-[11px] text-[#294941] space-y-0.5">
+                          <div>
+                            {locale === 'zh'
+                              ? `当前可用余额：${usable.toLocaleString()} Credits`
+                              : `Available balance: ${usable.toLocaleString()} Credits`}
+                          </div>
+                          <div className="font-semibold text-[#103d36]">
+                            {shortfall === 0
+                              ? locale === 'zh'
+                                ? `将直接扣除 ${productPrice.toLocaleString()} Credits（免跳转立即解锁）`
+                                : `Instant unlock using ${productPrice.toLocaleString()} Credits`
+                              : usable > 0
+                                ? locale === 'zh'
+                                  ? `自动抵扣 ${usable.toLocaleString()} Credits，仅需补差 $${(payCents / 100).toFixed(2)}`
+                                  : `Applies ${usable.toLocaleString()} Credits; pay $${(payCents / 100).toFixed(2)} balance`
+                                : locale === 'zh'
+                                  ? `本次支付 $${(payCents / 100).toFixed(2)}（自动入账并完成购买）`
+                                  : `Pay $${(payCents / 100).toFixed(2)} (credited & applied automatically)`}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {signedInEmail ? (
                       <div className="rounded-lg border border-[#d4d4d2] bg-[#f5f5f3] px-3.5 py-2.5 text-xs space-y-1">
                         <div className="text-[#525252]">
@@ -610,7 +676,7 @@ export function ChartResultView({
                     )}
                     <button
                       type="button"
-                      disabled={!threePillarConfirmed || checkoutLoading}
+                      disabled={!threePillarConfirmed || checkoutLoading || Boolean(signedInEmail && creditsInDebt)}
                       onClick={async () => {
                         setCheckoutError(null);
                         if (signedInEmail) {
@@ -630,7 +696,27 @@ export function ChartResultView({
                       className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#a43d27] text-white px-5 py-3 text-sm font-semibold hover:bg-[#8c321f] disabled:opacity-50 transition cursor-pointer"
                     >
                       <Lock className="w-4 h-4" />
-                      {checkoutLoading ? dict.chart.checkoutLoading : activeBtnLabel}
+                      {checkoutLoading
+                        ? dict.chart.checkoutLoading
+                        : (() => {
+                            if (signedInEmail && availableCredits !== null && !creditsInDebt) {
+                              const productPrice = REPORT_PRODUCTS[selectedProduct].priceCredits;
+                              const usable = Math.max(0, availableCredits);
+                              const shortfall = Math.max(0, productPrice - usable);
+                              if (shortfall === 0) {
+                                return locale === 'zh'
+                                  ? `立即解锁 — ${productPrice.toLocaleString()} Credits`
+                                  : `Unlock Now — ${productPrice.toLocaleString()} Credits`;
+                              }
+                              if (usable > 0) {
+                                const payCents = Math.max(MIN_DIRECT_PAYMENT_CENTS, shortfall);
+                                return locale === 'zh'
+                                  ? `抵扣 ${usable.toLocaleString()} Credits 并支付 $${(payCents / 100).toFixed(2)}`
+                                  : `Apply ${usable.toLocaleString()} Credits + Pay $${(payCents / 100).toFixed(2)}`;
+                              }
+                            }
+                            return activeBtnLabel;
+                          })()}
                     </button>
                     {checkoutError && <p className="text-xs text-[#8e2f1b] text-center">{checkoutError}</p>}
                     <span className="text-[11px] text-center text-[#5c5c5c]">

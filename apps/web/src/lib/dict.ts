@@ -419,7 +419,7 @@ const EN_DICT: UiDictionary = {
     shareCardPreviewTitle: 'PII-Free Shareable Card (Zero Birth Data)',
     downloadSvg: 'Download Share Card (SVG)',
     paidCardTitle: 'The Natal Blueprint — 7-Chapter BaZi Dossier',
-    paidCardPrice: '$19.99',
+    paidCardPrice: '1,900 Credits ($19.00)',
     paidCardDesc:
       'Your complete lifelong blueprint grounded strictly in your verified pillars, visible Five Elements, and evidence snapshot. Instant browser access plus email recovery.',
     paidCardChaptersTitle: 'What Is Inside All 7 Chapters:',
@@ -447,10 +447,10 @@ const EN_DICT: UiDictionary = {
       'Print / Save as Clean A4 PDF Booklet + Instant Web & Email Recovery',
     ],
     almanacCardTitle: 'The Timing Almanac — Annual & 12-Month Solar-Term Guide',
-    almanacCardPrice: '$12.99',
+    almanacCardPrice: '1,200 Credits ($12.00)',
     almanacCardDesc:
       'Combines the distilled essence of your natal chart with deterministic current/next solar-year themes and 12 rolling solar-term month cards (exact Jie dates, focus & precautions).',
-    almanacCheckoutBtn: 'Unlock The Timing Almanac — $12.99',
+    almanacCheckoutBtn: 'Unlock The Timing Almanac — $12.00',
     almanacChapterTitles: [
       '1. Natal Core Essence & Leverage Baseline',
       '2. Annual Cycle Theme & Year-Shift Dynamics',
@@ -482,7 +482,7 @@ const EN_DICT: UiDictionary = {
     threePillarAckLabel: 'I understand the Hour Pillar is omitted in this 3-Pillar edition.',
     emailLabel: 'Delivery Email (for report recovery)',
     emailPlaceholder: 'you@example.com',
-    checkoutBtn: 'Unlock 7-Chapter Report — $19.99',
+    checkoutBtn: 'Unlock 7-Chapter Report — $19.00',
     checkoutLoading: 'Preparing Secure Checkout...',
     checkoutErrEmail: 'Please enter a valid email address.',
     checkoutErrAck: 'Please acknowledge the 3-Pillar edition scope before checkout.',
@@ -769,7 +769,7 @@ const ZH_DICT: UiDictionary = {
     shareCardPreviewTitle: '无隐私泄露分享卡（不含出生日期与城市）',
     downloadSvg: '下载分享卡片 (SVG)',
     paidCardTitle: '本命典 · 七章八字五行深度档案',
-    paidCardPrice: '$19.99',
+    paidCardPrice: '1,900 Credits ($19.00)',
     paidCardDesc:
       '完整拆解你的静态结构底色、天赋盲区、事业财务与人际沟通，严格锚定确定性排盘快照，购买后立即阅读并支持邮箱找回。',
     paidCardChaptersTitle: '七大核心章节内容：',
@@ -797,10 +797,10 @@ const ZH_DICT: UiDictionary = {
       '支持浏览器一键打印 / 导出 A4 PDF 典藏手册 + 邮箱永久找回',
     ],
     almanacCardTitle: '岁时历 · 流年与滚动 12 月节律指南',
-    almanacCardPrice: '$12.99',
+    almanacCardPrice: '1,200 Credits ($12.00)',
     almanacCardDesc:
       '融合本命核心精华与确定性天文流年/流月推演：覆盖当前流年总纲、立春跨年衔接及自当月起滚动 12 个节气流月的发力重点与避坑注意事项。',
-    almanacCheckoutBtn: '解锁《岁时历》— $12.99',
+    almanacCheckoutBtn: '解锁《岁时历》— $12.00',
     almanacChapterTitles: [
       '1. 本命精华底色与核心杠杆',
       '2. 本年流年总纲与跨年主题',
@@ -832,7 +832,7 @@ const ZH_DICT: UiDictionary = {
     threePillarAckLabel: '我已理解本三柱版本不包含时柱相关的推断。',
     emailLabel: '接收报告找回链接的邮箱',
     emailPlaceholder: 'you@example.com',
-    checkoutBtn: '解锁七章完整报告 — $19.99',
+    checkoutBtn: '解锁七章完整报告 — $19.00',
     checkoutLoading: '正在创建安全结账通道...',
     checkoutErrEmail: '请输入有效的邮箱地址。',
     checkoutErrAck: '请先勾选确认三柱报告解析范围说明。',

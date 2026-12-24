@@ -11,6 +11,7 @@ import { GET as getReportRoute } from '../src/app/api/reports/[orderId]/route';
 import { POST as postStripeWebhookRoute } from '../src/app/api/webhooks/stripe/route';
 import { POST as postProfileRoute } from '../src/app/api/bazi/profile/route';
 import { __getEmailLogsForTests, __resetEmailLogsForTests, deliverClaimedReportEmail } from '../src/lib/email';
+import { __resetCreditsMemoryForTests } from '../src/lib/credits/ledger';
 import { __resetRateLimiterForTests } from '../src/lib/guardrails';
 import { runReportJobWorker, validatePaidChapterOutput } from '../src/lib/paid-report-gen';
 import {
@@ -88,6 +89,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
     __resetCommercialMemoryForTests();
     __resetEmailLogsForTests();
     __resetRateLimiterForTests();
+    __resetCreditsMemoryForTests();
     delete process.env.PAYMENT_PROVIDER;
     delete process.env.PADDLE_API_KEY;
     delete process.env.PADDLE_WEBHOOK_SECRET;
@@ -270,7 +272,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           orderIdHint: chk3.orderId,
           stripePaymentIntentId: `pi_3p_${chk3.orderId}`,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -320,7 +322,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           orderIdHint: buyer.orderId,
           stripePaymentIntentId: 'pi_ac18',
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -352,7 +354,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
       orderIdHint: buyer.orderId,
       stripePaymentIntentId: 'pi_ac07',
       paymentStatus: 'paid',
-      amountTotalCents: 1999,
+      amountTotalCents: 1900,
       currency: 'usd',
     });
     for (let i = 0; i < 3; i++) {
@@ -391,7 +393,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           eventType: 'checkout.session.completed',
           orderIdHint: buyer.orderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -436,7 +438,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           eventType: 'checkout.session.completed',
           orderIdHint: legacyBuyer.orderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -483,7 +485,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           eventType: 'checkout.session.completed',
           orderIdHint: buyer.orderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -533,7 +535,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           eventType: 'charge.refunded',
           orderIdHint: fullBuyer.orderId,
           stripePaymentIntentId: 'pi_ac15',
-          refundedCentsTotal: 1999,
+          refundedCentsTotal: 1900,
         }),
       }),
     );
@@ -546,7 +548,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           orderIdHint: fullBuyer.orderId,
           stripePaymentIntentId: 'pi_ac15',
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -578,7 +580,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           orderIdHint: partBuyer.orderId,
           stripePaymentIntentId: 'pi_ac21',
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -604,7 +606,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           orderIdHint: dispBuyer.orderId,
           stripePaymentIntentId: 'pi_ac22',
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -661,7 +663,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           orderIdHint: refBuyer.orderId,
           stripePaymentIntentId: 'pi_ac16',
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -678,7 +680,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
                 eventType: 'charge.refunded',
                 orderIdHint: refBuyer.orderId,
                 stripePaymentIntentId: 'pi_ac16',
-                refundedCentsTotal: 1999,
+                refundedCentsTotal: 1900,
               }),
             }),
           );
@@ -711,7 +713,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           orderIdHint: failBuyer.orderId,
           stripePaymentIntentId: 'pi_ac23',
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -738,6 +740,10 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
       { params: Promise.resolve({ orderId: failBuyer.orderId }) },
     );
     expect(refRes.status).toBe(200);
+    const refJson = await refRes.json();
+    expect(refJson.mode).toBe('automated');
+    expect(refJson.paymentStatus).toBe('fully_refunded');
+    expect(refJson.entitlementStatus).toBe('revoked_refund');
 
     // Mutex: Ops rerun cannot revive a refunded order
     const rerunAttempt = await manualRerunReportJob(failBuyer.orderId);
@@ -754,7 +760,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
           eventType: 'checkout.session.completed',
           orderIdHint: delBuyer.orderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),

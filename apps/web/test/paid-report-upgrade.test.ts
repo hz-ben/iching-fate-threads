@@ -38,6 +38,7 @@ import { GET as getOrderStatusRoute } from '../src/app/api/orders/[orderId]/stat
 import { GET as getReportRoute } from '../src/app/api/reports/[orderId]/route';
 import { POST as postStripeWebhookRoute } from '../src/app/api/webhooks/stripe/route';
 import ReportReadPage from '../src/app/report/[orderId]/page';
+import { __resetCreditsMemoryForTests } from '../src/lib/credits/ledger';
 import { __getEmailLogsForTests, __resetEmailLogsForTests } from '../src/lib/email';
 import { __resetRateLimiterForTests } from '../src/lib/guardrails';
 import {
@@ -78,6 +79,7 @@ describe('Paid Report v2 Upgrade: Strict JSON Schema, LLM Retry & SSR Rendering'
     __resetCommercialMemoryForTests();
     __resetEmailLogsForTests();
     __resetRateLimiterForTests();
+    __resetCreditsMemoryForTests();
     mockGenerateText.mockReset();
     delete process.env.PAYMENT_PROVIDER;
     delete process.env.PADDLE_API_KEY;
@@ -158,7 +160,7 @@ describe('Paid Report v2 Upgrade: Strict JSON Schema, LLM Retry & SSR Rendering'
           eventType: 'checkout.session.completed',
           orderIdHint: orderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -302,7 +304,7 @@ describe('Paid Report v2 Upgrade: Strict JSON Schema, LLM Retry & SSR Rendering'
           eventType: 'checkout.session.completed',
           orderIdHint: zhOrderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -364,7 +366,7 @@ describe('Paid Report v2 Upgrade: Strict JSON Schema, LLM Retry & SSR Rendering'
           eventType: 'checkout.session.completed',
           orderIdHint: legOrderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -458,7 +460,7 @@ describe('Paid Report v2 Upgrade: Strict JSON Schema, LLM Retry & SSR Rendering'
           eventType: 'checkout.session.completed',
           orderIdHint: chk.orderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1299,
+          amountTotalCents: 1200,
           currency: 'usd',
         }),
       }),
@@ -473,7 +475,7 @@ describe('Paid Report v2 Upgrade: Strict JSON Schema, LLM Retry & SSR Rendering'
     expect(statusRes.status).toBe(200);
     const statusJson = await statusRes.json();
     expect(statusJson.productType).toBe('timing_almanac');
-    expect(statusJson.amountCents).toBe(1299);
+    expect(statusJson.amountCents).toBe(1200);
     expect(statusJson.totalSections).toBe(5);
     expect(statusJson.completedSections).toBe(5);
     expect(statusJson.canReadReport).toBe(true);

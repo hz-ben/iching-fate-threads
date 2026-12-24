@@ -14,16 +14,30 @@ import { __getEmailLogsForTests, __resetEmailLogsForTests } from '../src/lib/ema
 import { __resetRateLimiterForTests } from '../src/lib/guardrails';
 import { createOrReuseIChingSession } from '../src/lib/iching-store';
 import { createProfile } from '../src/lib/profiles-store';
+import {
+  claimSignupBonusIfEligible,
+  getCreditBalanceSummary,
+  grantCredits,
+  hashEmailForSignupBonus,
+  spendCreditsFEFO,
+} from '../src/lib/credits/ledger';
+import { createRedemptionBatch, redeemCodeForUser } from '../src/lib/credits/redemption';
+import { createTopupOrder, getTopupOrderById } from '../src/lib/credits/topups';
 import { insertBaziChart, upsertFreeProfile } from '../src/lib/store';
 import {
   applyPaymentLifecycleEvent,
+  createAndFinalizeCreditsOrderTx,
   createOrder,
   findActiveOrderForChartProduct,
   getOrderById,
   getReportJobByOrderId,
+  linkOrderTopupId,
   markOrderRefundRequested,
+  refundCreditsOrderAtomic,
   revertRefundAttempt,
+  revertTopupRefundAttemptAtomic,
   tryAcquireRefundAttempt,
+  tryAcquireTopupRefundAttemptAtomic,
 } from '../src/lib/store-commercial';
 
 const hasRealDb = Boolean(process.env.DATABASE_URL?.trim());
@@ -49,6 +63,9 @@ describePg('Real PostgreSQL Integration Suite (P0/P1/AC Coverage)', () => {
   const createdEmails: string[] = [];
   const createdEventIds: string[] = [];
   const createdFpIds: string[] = [];
+  const createdTopupIds: string[] = [];
+  const createdBatchIds: string[] = [];
+  const createdEmailHashes: string[] = [];
 
   afterEach(async () => {
     const db = getDb();
@@ -61,12 +78,30 @@ describePg('Real PostgreSQL Integration Suite (P0/P1/AC Coverage)', () => {
       await db.delete(schema.orders).where(inArray(schema.orders.id, createdOrderIds));
       createdOrderIds.length = 0;
     }
+    if (createdTopupIds.length) {
+      await db.delete(schema.paymentRefunds).where(inArray(schema.paymentRefunds.topupOrderId, createdTopupIds));
+      await db.delete(schema.topupOrders).where(inArray(schema.topupOrders.id, createdTopupIds));
+      createdTopupIds.length = 0;
+    }
+    if (createdBatchIds.length) {
+      await db.delete(schema.redemptionClaims).where(inArray(schema.redemptionClaims.batchId, createdBatchIds));
+      await db.delete(schema.redemptionCodes).where(inArray(schema.redemptionCodes.batchId, createdBatchIds));
+      await db.delete(schema.redemptionBatches).where(inArray(schema.redemptionBatches.id, createdBatchIds));
+      createdBatchIds.length = 0;
+    }
     if (createdEventIds.length) {
       await db.delete(schema.paymentWebhookEvents).where(inArray(schema.paymentWebhookEvents.eventId, createdEventIds));
       createdEventIds.length = 0;
     }
     if (createdUserIds.length) {
+      await db.delete(schema.creditLedgerEntries).where(inArray(schema.creditLedgerEntries.userId, createdUserIds));
+      await db.delete(schema.creditLots).where(inArray(schema.creditLots.userId, createdUserIds));
+      await db.delete(schema.creditAccounts).where(inArray(schema.creditAccounts.userId, createdUserIds));
       await db.delete(schema.profiles).where(inArray(schema.profiles.ownerUserId, createdUserIds));
+    }
+    if (createdEmailHashes.length) {
+      await db.delete(schema.signupBonusClaims).where(inArray(schema.signupBonusClaims.emailHash, createdEmailHashes));
+      createdEmailHashes.length = 0;
     }
     if (createdReadingIds.length) {
       await db.delete(schema.ichingReadings).where(inArray(schema.ichingReadings.id, createdReadingIds));
@@ -467,5 +502,257 @@ describePg('Real PostgreSQL Integration Suite (P0/P1/AC Coverage)', () => {
       providerPaymentId: txnId,
     });
     expect((await getOrderById(order.id))?.paymentStatus).toBe('paid');
+  });
+
+  it('Credits PG integration: FOR UPDATE idempotency, spend race, same-batch redeem race, pure-credits CHECK, pack refund with NULL order_id, signup bonus survival', async () => {
+    const prevSignupBonus = process.env.SIGNUP_BONUS_CREDITS;
+    process.env.SIGNUP_BONUS_CREDITS = '200';
+    try {
+      const tag = `${Date.now()}_credits`;
+      const email = `pg_credits_${tag}@example.com`;
+      createdEmails.push(email);
+      createdEmailHashes.push(hashEmailForSignupBonus(email));
+
+      const user = await findOrCreateUserByEmail(email, 'en');
+      createdUserIds.push(user.id);
+      const { chart, fp } = await seedChartAndFreeProfile(user.id, tag);
+
+      // 1. Concurrent signup bonus claims -> exactly 1 granted (no 23505)
+      const bonusRace = await Promise.all(
+        Array.from({ length: 4 }, () => claimSignupBonusIfEligible({ userId: user.id, email })),
+      );
+      expect(bonusRace.filter((b) => b.granted)).toHaveLength(1);
+
+      // 2. Concurrent duplicate grantCredits with same idempotencyKey -> 1 creates, rest idempotent (no 23505!)
+      const grantRace = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          grantCredits({
+            userId: user.id,
+            bucket: 'paid',
+            amount: 1900,
+            sourceType: 'topup_paid',
+            sourceId: `src_${tag}`,
+            idempotencyKey: `idem_grant_${tag}`,
+            entryType: 'topup_paid',
+          }),
+        ),
+      );
+      expect(grantRace.filter((g) => !g.idempotent)).toHaveLength(1);
+      expect(grantRace.filter((g) => g.idempotent)).toHaveLength(3);
+
+      // 3. Atomic pure-credits order satisfies orders_source_provider_chk with payment_provider = NULL
+      const settled = await createAndFinalizeCreditsOrderTx({
+        userId: user.id,
+        chartId: chart.id,
+        freeProfileId: fp.id,
+        email,
+        orderSessionToken: `os_pg_${tag}`,
+        productType: 'natal_blueprint',
+        priceCredits: 1900,
+        currency: 'usd',
+      });
+      expect(settled.ok).toBe(true);
+      if (settled.ok) {
+        createdOrderIds.push(settled.order.id);
+        expect(settled.order.paymentProvider).toBeNull();
+        expect(settled.order.entitlementStatus).toBe('active');
+      }
+
+      // 4. Same-batch maxClaimsPerUser=1 concurrent redemption of 2 distinct single-use codes -> strictly 1 succeeds!
+      const { batch, codes } = await createRedemptionBatch({
+        name: `PG Batch ${tag}`,
+        codeMode: 'single_use',
+        creditsAmount: 300,
+        count: 2,
+        maxClaimsPerUser: 1,
+      });
+      createdBatchIds.push(batch.id);
+      const redeemRace = await Promise.all(
+        codes.map((rawCode) => redeemCodeForUser({ userId: user.id, rawCode })),
+      );
+      expect(redeemRace.filter((r) => r.ok)).toHaveLength(1);
+
+      // 5. Pack topup refund writes payment_refunds with order_id = NULL
+      const topup = await createTopupOrder({
+        userId: user.id,
+        email,
+        kind: 'pack',
+        packCode: 'pack_1200',
+        paymentProvider: 'paddle',
+        amountCents: 1200,
+        baseCredits: 1200,
+        bonusCredits: 100,
+      });
+      createdTopupIds.push(topup.id);
+      const evPaid = `evt_pg_tp_${tag}`;
+      const evRef = `evt_pg_tpref_${tag}`;
+      createdEventIds.push(evPaid, evRef);
+      const paidRes = await applyPaymentLifecycleEvent({
+        provider: 'paddle',
+        eventId: evPaid,
+        eventType: 'transaction.completed',
+        kind: 'checkout_completed',
+        topupOrderIdHint: topup.id,
+        providerPaymentId: `txn_pg_${tag}`,
+        paid: true,
+        amountTotalCents: 1200,
+        currency: 'usd',
+      });
+      expect(paidRes.outcome).toBe('processed');
+      const refRes = await applyPaymentLifecycleEvent({
+        provider: 'paddle',
+        eventId: evRef,
+        eventType: 'adjustment.updated',
+        kind: 'refund_updated',
+        topupOrderIdHint: topup.id,
+        providerPaymentId: `txn_pg_${tag}`,
+        providerRefundId: `adj_pg_${tag}`,
+        refundDeltaCents: 1200,
+      });
+      expect(refRes.outcome).toBe('processed');
+      expect(refRes.topup?.paymentStatus).toBe('fully_refunded');
+
+      const db = getDb()!;
+      const refundRows = await db
+        .select()
+        .from(schema.paymentRefunds)
+        .where(eq(schema.paymentRefunds.topupOrderId, topup.id));
+      expect(refundRows).toHaveLength(1);
+      expect(refundRows[0].orderId).toBeNull();
+      expect(refundRows[0].amountCents).toBe(1200);
+
+      // 6. Concurrent spendCreditsFEFO race -> strictly 1 succeeds for exact remaining balance (200 signup + 1900 grant - 1900 order + 300 redeem = 500)
+      const balBefore = await getCreditBalanceSummary(user.id);
+      expect(balBefore.availableCredits).toBe(500);
+      const spendRace = await Promise.all([
+        spendCreditsFEFO({ userId: user.id, amount: balBefore.availableCredits, idempotencyKey: `sp1_${tag}`, refType: 'order', refId: `o1_${tag}` }),
+        spendCreditsFEFO({ userId: user.id, amount: balBefore.availableCredits, idempotencyKey: `sp2_${tag}`, refType: 'order', refId: `o2_${tag}` }),
+      ]);
+      expect(spendRace.filter((s) => s.ok)).toHaveLength(1);
+
+      // 7. Account deletion retains signup_bonus_claims.email_hash
+      await deleteUserAccountCompletely(user.id);
+      const reUser = await findOrCreateUserByEmail(email, 'en');
+      createdUserIds.push(reUser.id);
+      const retryBonus = await claimSignupBonusIfEligible({ userId: reUser.id, email });
+      expect(retryBonus.granted).toBe(false);
+    } finally {
+      if (prevSignupBonus === undefined) delete process.env.SIGNUP_BONUS_CREDITS;
+      else process.env.SIGNUP_BONUS_CREDITS = prevSignupBonus;
+    }
+  });
+
+  it('Round 3 PG integration: dual-table FOR UPDATE lock order, atomic topup+order refund acquire/revert, concurrent credits vs fiat race, and in-tx delete block', async () => {
+    const prevSignupBonus = process.env.SIGNUP_BONUS_CREDITS;
+    process.env.SIGNUP_BONUS_CREDITS = '0';
+    try {
+      const tag = `${Date.now()}_r3pg`;
+      const email = `pg_r3_${tag}@example.com`;
+      createdEmails.push(email);
+      const user = await findOrCreateUserByEmail(email, 'en');
+      createdUserIds.push(user.id);
+      const { chart, fp } = await seedChartAndFreeProfile(user.id, tag);
+
+      const order = await createOrder({
+        userId: user.id,
+        chartId: chart.id,
+        freeProfileId: fp.id,
+        email,
+        orderSessionToken: `os_r3_${tag}`,
+        settlementMode: 'credits',
+        productType: 'natal_blueprint',
+        paymentProvider: 'paddle',
+        amountCents: 1900,
+        priceCredits: 1900,
+      });
+      createdOrderIds.push(order.id);
+      const topup = await createTopupOrder({
+        userId: user.id,
+        email,
+        kind: 'direct_shortfall',
+        paymentProvider: 'paddle',
+        amountCents: 1900,
+        baseCredits: 1900,
+        bonusCredits: 0,
+        targetOrderId: order.id,
+        allowExistingBalance: true,
+      });
+      createdTopupIds.push(topup.id);
+      await linkOrderTopupId(order.id, topup.id);
+
+      const evPaid = `evt_r3_paid_${tag}`;
+      createdEventIds.push(evPaid);
+      const paidRes = await applyPaymentLifecycleEvent({
+        provider: 'paddle',
+        eventId: evPaid,
+        eventType: 'transaction.completed',
+        kind: 'checkout_completed',
+        topupOrderIdHint: topup.id,
+        orderIdHint: order.id,
+        providerPaymentId: `txn_r3_${tag}`,
+        paid: true,
+        amountTotalCents: 1900,
+        currency: 'usd',
+      });
+      expect(paidRes.outcome).toBe('processed');
+
+      // 1. tryAcquireTopupRefundAttemptAtomic + revertTopupRefundAttemptAtomic atomically sync & revert BOTH tables
+      const acq = await tryAcquireTopupRefundAttemptAtomic(topup.id, {
+        requireOrderRefundable: true,
+        orderId: order.id,
+      });
+      expect(acq.acquired).toBe(true);
+      expect((await getTopupOrderById(topup.id))?.paymentStatus).toBe('refund_requested');
+      expect((await getOrderById(order.id))?.paymentStatus).toBe('refund_requested');
+      if (acq.acquired) {
+        await revertTopupRefundAttemptAtomic(
+          topup.id,
+          acq.prevPaymentStatus,
+          acq.linkedOrderId,
+          acq.prevOrderPaymentStatus,
+        );
+      }
+      expect((await getTopupOrderById(topup.id))?.paymentStatus).toBe('paid');
+      expect((await getOrderById(order.id))?.paymentStatus).toBe('paid');
+
+      // 2. Concurrent refundCreditsOrderAtomic vs tryAcquireTopupRefundAttemptAtomic -> strictly 1 wins, zero deadlocks!
+      const [crRes, fiatAcq] = await Promise.all([
+        refundCreditsOrderAtomic({ orderId: order.id, creditUserId: user.id }),
+        tryAcquireTopupRefundAttemptAtomic(topup.id, { requireOrderRefundable: true, orderId: order.id }),
+      ]);
+      expect(Number(crRes.ok) + Number(fiatAcq.acquired)).toBe(1);
+
+      // 3. Direct in-tx delete block with disputed_open (locks topup_orders -> credit_accounts cleanly)
+      const dispEmail = `pg_r3_disp_${tag}@example.com`;
+      createdEmails.push(dispEmail);
+      const dispUser = await findOrCreateUserByEmail(dispEmail, 'en');
+      createdUserIds.push(dispUser.id);
+      const dispTopup = await createTopupOrder({
+        userId: dispUser.id,
+        email: dispEmail,
+        kind: 'pack',
+        packCode: 'pack_500',
+        paymentProvider: 'paddle',
+        amountCents: 500,
+        baseCredits: 500,
+        bonusCredits: 0,
+      });
+      createdTopupIds.push(dispTopup.id);
+      const evDisp = `evt_r3_dopen_${tag}`;
+      createdEventIds.push(evDisp);
+      await applyPaymentLifecycleEvent({
+        provider: 'paddle',
+        eventId: evDisp,
+        eventType: 'adjustment.created',
+        kind: 'dispute_opened',
+        topupOrderIdHint: dispTopup.id,
+      });
+      const blockedDel = await deleteUserAccountCompletely(dispUser.id, { blockIfDebtOrDispute: true });
+      expect(blockedDel).toEqual({ ok: false, reason: 'account_in_debt' });
+      expect(await getTopupOrderById(dispTopup.id)).not.toBeNull();
+    } finally {
+      if (prevSignupBonus === undefined) delete process.env.SIGNUP_BONUS_CREDITS;
+      else process.env.SIGNUP_BONUS_CREDITS = prevSignupBonus;
+    }
   });
 });

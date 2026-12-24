@@ -38,7 +38,8 @@ function normalizeStripeSdkEvent(event: Stripe.Event): NormalizedPaymentEvent | 
       eventId: event.id,
       eventType: 'checkout.session.completed',
       kind: 'checkout_completed',
-      orderIdHint: s.client_reference_id ?? s.metadata?.order_id ?? undefined,
+      orderIdHint: s.metadata?.order_id ?? s.client_reference_id ?? undefined,
+      topupOrderIdHint: s.metadata?.topup_order_id ?? undefined,
       providerCheckoutId: s.id,
       providerPaymentId: typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id,
       paid: s.payment_status === 'paid',
@@ -48,13 +49,16 @@ function normalizeStripeSdkEvent(event: Stripe.Event): NormalizedPaymentEvent | 
   }
   if (event.type === 'charge.refunded') {
     const ch = event.data.object as Stripe.Charge;
+    const latestRefundId = ch.refunds?.data?.[0]?.id;
     return {
       provider: 'stripe',
       eventId: event.id,
       eventType: 'charge.refunded',
       kind: 'refund_updated',
       orderIdHint: ch.metadata?.order_id ?? undefined,
+      topupOrderIdHint: ch.metadata?.topup_order_id ?? undefined,
       providerPaymentId: typeof ch.payment_intent === 'string' ? ch.payment_intent : ch.payment_intent?.id,
+      ...(latestRefundId ? { providerRefundId: latestRefundId } : {}),
       refundedCentsTotal: ch.amount_refunded,
     };
   }
@@ -66,6 +70,7 @@ function normalizeStripeSdkEvent(event: Stripe.Event): NormalizedPaymentEvent | 
       eventType: event.type,
       kind: event.type === 'charge.dispute.created' ? 'dispute_opened' : 'dispute_closed',
       orderIdHint: d.metadata?.order_id ?? undefined,
+      topupOrderIdHint: d.metadata?.topup_order_id ?? undefined,
       providerPaymentId: typeof d.payment_intent === 'string' ? d.payment_intent : d.payment_intent?.id,
       disputeStatus: d.status,
     };
@@ -77,6 +82,7 @@ interface LegacyTestWebhookJson {
   eventId?: string;
   eventType?: string;
   orderIdHint?: string;
+  topupOrderIdHint?: string;
   stripeSessionId?: string;
   stripePaymentIntentId?: string;
   paymentStatus?: string;
@@ -95,6 +101,7 @@ function normalizeLegacyTestJson(parsed: LegacyTestWebhookJson): NormalizedPayme
       eventType: parsed.eventType,
       kind: 'checkout_completed',
       orderIdHint: parsed.orderIdHint,
+      topupOrderIdHint: parsed.topupOrderIdHint,
       providerCheckoutId: parsed.stripeSessionId,
       providerPaymentId: parsed.stripePaymentIntentId,
       paid: parsed.paymentStatus === 'paid',
@@ -109,6 +116,7 @@ function normalizeLegacyTestJson(parsed: LegacyTestWebhookJson): NormalizedPayme
       eventType: parsed.eventType,
       kind: 'refund_updated',
       orderIdHint: parsed.orderIdHint,
+      topupOrderIdHint: parsed.topupOrderIdHint,
       providerPaymentId: parsed.stripePaymentIntentId,
       refundedCentsTotal: parsed.refundedCentsTotal,
     };
@@ -120,6 +128,7 @@ function normalizeLegacyTestJson(parsed: LegacyTestWebhookJson): NormalizedPayme
       eventType: parsed.eventType,
       kind: parsed.eventType === 'charge.dispute.created' ? 'dispute_opened' : 'dispute_closed',
       orderIdHint: parsed.orderIdHint,
+      topupOrderIdHint: parsed.topupOrderIdHint,
       providerPaymentId: parsed.stripePaymentIntentId,
       disputeStatus: parsed.disputeStatus,
     };
@@ -137,15 +146,38 @@ export const stripePaymentProvider: PaymentProvider = {
       throw new Error('STRIPE_SECRET_KEY is not configured.');
     }
     const baseUrl = getAppBaseUrl();
-    const productMeta = REPORT_PRODUCTS[input.productType];
+    const productMeta = input.productType ? REPORT_PRODUCTS[input.productType] : null;
+    const itemName =
+      input.description?.trim() ||
+      (input.checkoutKind === 'pack'
+        ? `IChingNames Report Credits (${input.amountCents} credits)`
+        : productMeta?.stripeNameEn ?? 'IChingNames Report Credits');
+    const itemDesc =
+      productMeta?.stripeDescEn ??
+      'Prepaid credits for automated BaZi & Five Elements cultural self-reflection reports.';
 
+    const metadata: Record<string, string> = {};
+    if (input.orderId) metadata.order_id = input.orderId;
+    if (input.topupOrderId) metadata.topup_order_id = input.topupOrderId;
+    if (input.productType) metadata.product_type = input.productType;
+    if (input.packCode) metadata.pack_code = input.packCode;
+
+    const successUrl = input.orderId
+      ? `${baseUrl}/order/status?order_id=${encodeURIComponent(input.orderId)}&session_id={CHECKOUT_SESSION_ID}`
+      : `${baseUrl}/setting?topup_order_id=${encodeURIComponent(input.topupOrderId ?? '')}&session_id={CHECKOUT_SESSION_ID}`;
+    const cancelUrl = input.chartId
+      ? `${baseUrl}/chart/${encodeURIComponent(input.chartId)}`
+      : `${baseUrl}/setting`;
+
+    const refKey = input.topupOrderId || input.orderId || `${input.email}_${Date.now()}`;
     const session = await stripe.checkout.sessions.create(
       {
         mode: 'payment',
         customer_email: input.email,
-        client_reference_id: input.orderId,
+        client_reference_id: input.topupOrderId || input.orderId,
+        metadata,
         payment_intent_data: {
-          metadata: { order_id: input.orderId, product_type: productMeta.productType },
+          metadata,
         },
         line_items: [
           {
@@ -154,16 +186,16 @@ export const stripePaymentProvider: PaymentProvider = {
               currency: input.currency,
               unit_amount: input.amountCents,
               product_data: {
-                name: productMeta.stripeNameEn,
-                description: productMeta.stripeDescEn,
+                name: itemName,
+                description: itemDesc,
               },
             },
           },
         ],
-        success_url: `${baseUrl}/order/status?order_id=${encodeURIComponent(input.orderId)}&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/chart/${encodeURIComponent(input.chartId)}`,
+        success_url: successUrl,
+        cancel_url: cancelUrl,
       },
-      { idempotencyKey: `checkout_${input.orderId}` },
+      { idempotencyKey: `checkout_${refKey}` },
     );
 
     if (!session.url) {

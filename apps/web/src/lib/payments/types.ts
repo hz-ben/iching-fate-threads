@@ -9,6 +9,7 @@ export type NormalizedPaymentEvent = {
   eventType: string;
   kind: 'checkout_completed' | 'refund_updated' | 'refund_rejected' | 'dispute_opened' | 'dispute_closed';
   orderIdHint?: string;
+  topupOrderIdHint?: string;
   providerCheckoutId?: string;
   providerPaymentId?: string;
   paid?: boolean;
@@ -25,12 +26,16 @@ export type NormalizedPaymentEvent = {
 };
 
 export interface CreateCheckoutInput {
-  orderId: string;
-  chartId: string;
+  orderId?: string;
+  topupOrderId?: string;
+  checkoutKind?: 'legacy_report' | 'pack' | 'direct_shortfall';
+  packCode?: string;
+  description?: string;
+  chartId?: string;
   email: string;
   amountCents: number;
   currency: string;
-  productType: ReportProductType;
+  productType?: ReportProductType;
   userId?: string | null;
 }
 

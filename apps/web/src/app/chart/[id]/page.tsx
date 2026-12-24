@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { ChartResultView } from '@/components/ChartResultView';
 import { resolveActorFromNextCookies } from '@/lib/access/actor';
 import { canReadChart } from '@/lib/access/ownership';
+import { getCreditBalanceSummary } from '@/lib/credits/ledger';
 import { generateOrFallbackFreeProfile } from '@/lib/free-profile-gen';
 import { getFreePromptVersion, getServerLocale } from '@/lib/i18n';
 import { getBaziChartById, getCachedFreeProfile, upsertFreeProfile } from '@/lib/store';
@@ -66,12 +67,18 @@ export default async function ChartPage({
     }
   }
 
+  const creditBalance = actor.userId ? await getCreditBalanceSummary(actor.userId) : null;
+  const availableCredits = creditBalance ? creditBalance.availableCredits : null;
+  const creditsInDebt = creditBalance ? creditBalance.inDebt : false;
+
   return (
     <ChartResultView
       chartId={stored.id}
       chart={chartForView}
       freeProfile={freeProfile}
       accountEmail={actor.userId ? actor.email : null}
+      initialAvailableCredits={availableCredits}
+      initialCreditsInDebt={creditsInDebt}
     />
   );
 }

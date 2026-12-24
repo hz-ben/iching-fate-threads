@@ -1,9 +1,12 @@
+import type { StoredTopupOrder } from '@/lib/credits/topups';
 import { sendTransactionalEmail } from '@/lib/email';
 import {
   applyPaymentLifecycleEvent,
   markOrderRefundRequested,
   revertRefundAttempt,
+  revertTopupRefundAttemptAtomic,
   tryAcquireRefundAttempt,
+  tryAcquireTopupRefundAttemptAtomic,
   type StoredOrder,
 } from '@/lib/store-commercial';
 import { getPaymentProvider } from './index';
@@ -152,6 +155,168 @@ export async function executeOrderRefund(order: StoredOrder): Promise<OrderRefun
     refundId: providerRefundId,
     paymentStatus:
       applied.order?.paymentStatus === 'partially_refunded' ? 'partially_refunded' : 'fully_refunded',
+    entitlementStatus: applied.order?.entitlementStatus ?? 'revoked_refund',
+  };
+}
+
+export async function executeTopupRefund(
+  topup: StoredTopupOrder,
+  opts?: { requireOrderRefundable?: boolean; orderId?: string },
+): Promise<OrderRefundResult> {
+  if (topup.paymentProvider === 'demo' && process.env.NODE_ENV === 'production') {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Demo payment provider refunds are disabled in production.',
+    };
+  }
+
+  const provider = getPaymentProvider(topup.paymentProvider);
+
+  if (!provider.supportsAutomatedRefund || !provider.issueRefund) {
+    const claimManual = await tryAcquireTopupRefundAttemptAtomic(topup.id, opts);
+    if (!claimManual.acquired) {
+      if (claimManual.orderBlocked) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Linked order cannot be refunded in status ${claimManual.orderStatus ?? 'missing'}.`,
+        };
+      }
+      if (claimManual.topup?.paymentStatus === 'refund_requested') {
+        return {
+          ok: true,
+          mode: 'manual_requested',
+          paymentStatus: 'refund_requested',
+          entitlementStatus: 'active',
+        };
+      }
+      return {
+        ok: false,
+        status: 409,
+        error: `Top-up order ${topup.id} is not in a refundable state (${claimManual.topup?.paymentStatus ?? 'missing'}).`,
+      };
+    }
+    const opsEmail =
+      process.env.OPS_NOTIFY_EMAIL?.trim() ||
+      process.env.RESEND_FROM_EMAIL?.trim() ||
+      'support@ichingnames.com';
+    await sendTransactionalEmail({
+      to: opsEmail,
+      kind: 'ops_refund_requested',
+      subject: `[Action Required] Manual Refund Requested for Top-up ${topup.id}`,
+      html: `<p>Top-up order <code>${topup.id}</code> (${provider.name}, ${(topup.amountCents / 100).toFixed(2)} ${topup.currency.toUpperCase()}) requested a refund and requires manual processing.</p>`,
+    }).catch(() => {});
+    return {
+      ok: true,
+      mode: 'manual_requested',
+      paymentStatus: 'refund_requested',
+      entitlementStatus: 'active',
+    };
+  }
+
+  const claim = await tryAcquireTopupRefundAttemptAtomic(topup.id, opts);
+  if (!claim.acquired) {
+    if (claim.orderBlocked) {
+      return {
+        ok: false,
+        status: 409,
+        error: `Linked order cannot be refunded in status ${claim.orderStatus ?? 'missing'}.`,
+      };
+    }
+    if (claim.topup?.paymentStatus === 'refund_requested') {
+      return {
+        ok: true,
+        mode: 'manual_requested',
+        paymentStatus: 'refund_requested',
+        entitlementStatus: 'active',
+      };
+    }
+    return {
+      ok: false,
+      status: 409,
+      error: `Top-up order ${topup.id} is not in a refundable state (${claim.topup?.paymentStatus ?? 'missing'}).`,
+    };
+  }
+
+  const claimedTopup = claim.topup;
+  const linkedOrderId = claim.linkedOrderId;
+  const refundableCents = Math.max(0, claimedTopup.amountCents - claimedTopup.refundedCents);
+  let providerRefundId: string;
+  let refundStatus: 'approved' | 'pending_approval' = 'approved';
+  try {
+    const res = await provider.issueRefund({
+      orderId: claimedTopup.fulfilledOrderId ?? claimedTopup.targetOrderId ?? claimedTopup.id,
+      providerPaymentId: claimedTopup.providerPaymentId,
+      amountCents: refundableCents,
+      isFullRefund: claimedTopup.refundedCents === 0,
+    });
+    providerRefundId = res.providerRefundId;
+    refundStatus = res.status ?? 'approved';
+  } catch (err) {
+    await revertTopupRefundAttemptAtomic(
+      claimedTopup.id,
+      claim.prevPaymentStatus,
+      linkedOrderId,
+      claim.prevOrderPaymentStatus,
+    );
+    return {
+      ok: false,
+      status: 503,
+      error: err instanceof Error ? err.message : 'Payment provider refund failed.',
+    };
+  }
+
+  if (refundStatus === 'pending_approval') {
+    const opsEmail =
+      process.env.OPS_NOTIFY_EMAIL?.trim() ||
+      process.env.RESEND_FROM_EMAIL?.trim() ||
+      'support@ichingnames.com';
+    await sendTransactionalEmail({
+      to: opsEmail,
+      kind: 'ops_refund_requested',
+      subject: `[Info] Refund Pending Provider Approval for Top-up ${claimedTopup.id}`,
+      html: `<p>Top-up order <code>${claimedTopup.id}</code> (${provider.name}, adjustment <code>${providerRefundId}</code>, ${(refundableCents / 100).toFixed(2)} ${claimedTopup.currency.toUpperCase()}) is awaiting provider approval.</p>`,
+    }).catch(() => {});
+    return {
+      ok: true,
+      mode: 'manual_requested',
+      paymentStatus: 'refund_requested',
+      entitlementStatus: 'active',
+    };
+  }
+
+  const applied = await applyPaymentLifecycleEvent({
+    provider: provider.name,
+    eventId: `self_topup_refund_${claimedTopup.id}_${providerRefundId}`,
+    eventType: 'refund.automated',
+    kind: 'refund_updated',
+    topupOrderIdHint: claimedTopup.id,
+    orderIdHint: claimedTopup.targetOrderId ?? undefined,
+    providerPaymentId: claimedTopup.providerPaymentId ?? undefined,
+    providerRefundId,
+    refundDeltaCents: refundableCents,
+    refundedCentsTotal: claimedTopup.refundedCents + refundableCents,
+  });
+
+  if (
+    applied.outcome === 'needs_review' ||
+    applied.outcome === 'ignored' ||
+    applied.outcome === 'unmatched_retry'
+  ) {
+    return {
+      ok: false,
+      status: 500,
+      error: `Refund lifecycle did not complete (${applied.outcome}).`,
+    };
+  }
+
+  const finalStatus = applied.topup?.paymentStatus ?? applied.order?.paymentStatus;
+  return {
+    ok: true,
+    mode: 'automated',
+    refundId: providerRefundId,
+    paymentStatus: finalStatus === 'partially_refunded' ? 'partially_refunded' : 'fully_refunded',
     entitlementStatus: applied.order?.entitlementStatus ?? 'revoked_refund',
   };
 }

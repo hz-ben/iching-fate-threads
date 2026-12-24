@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
 import { resolveActorFromRequest } from '@/lib/access/actor';
 import { canRefundOrder, isOwner } from '@/lib/access/ownership';
+import { getTopupOrderById } from '@/lib/credits/topups';
 import { verifyOrderSessionCookie } from '@/lib/order-auth';
-import { executeOrderRefund } from '@/lib/payments/refund';
+import { executeOrderRefund, executeTopupRefund } from '@/lib/payments/refund';
 import {
   getOrderById,
   getReportJobByOrderId,
   manualRerunReportJob,
+  refundCreditsOrderAtomic,
 } from '@/lib/store-commercial';
 
 export const runtime = 'nodejs';
@@ -31,7 +33,10 @@ export async function POST(
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as { action?: 'refund' | 'rerun' };
+  const body = (await req.json().catch(() => ({}))) as {
+    action?: 'refund' | 'rerun';
+    refundMode?: 'credits' | 'fiat';
+  };
   const action = body.action ?? 'refund';
 
   if (action === 'rerun') {
@@ -74,6 +79,67 @@ export async function POST(
       { error: `Order cannot be refunded while in status ${order.paymentStatus}.` },
       { status: 409 },
     );
+  }
+
+  // Credits-settled orders:
+  // - Guest direct_shortfall orders default to 'fiat' so unauthenticated buyers receive their card refund (never stranded in an unverified silent account).
+  // - Authenticated credits orders default to instant 'credits' refund unless 'fiat' is requested (or ops refunds a fiat-backed topup).
+  if (order.settlementMode === 'credits') {
+    const linkedTopup = order.topupOrderId ? await getTopupOrderById(order.topupOrderId) : null;
+    const isGuestOrder = order.userId === null;
+    const hasPartialFiatRefund = Boolean(linkedTopup && linkedTopup.refundedCents > 0);
+    const requestedMode =
+      body.refundMode ??
+      ((isOps || isGuestOrder || hasPartialFiatRefund) && linkedTopup ? 'fiat' : 'credits');
+
+    if (requestedMode === 'fiat' && linkedTopup) {
+      const topupRefund = await executeTopupRefund(linkedTopup, {
+        requireOrderRefundable: true,
+        orderId: order.id,
+      });
+      if (!topupRefund.ok) {
+        return NextResponse.json({ error: topupRefund.error }, { status: topupRefund.status });
+      }
+      if (topupRefund.mode === 'manual_requested') {
+        return NextResponse.json(
+          {
+            ok: true,
+            mode: 'manual_requested',
+            paymentStatus: topupRefund.paymentStatus,
+            entitlementStatus: topupRefund.entitlementStatus,
+          },
+          { status: 202 },
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        mode: 'automated',
+        refundId: topupRefund.refundId,
+        paymentStatus: topupRefund.paymentStatus,
+        entitlementStatus: topupRefund.entitlementStatus,
+      });
+    }
+
+    const creditUserId = order.userId ?? linkedTopup?.userId ?? null;
+    if (!creditUserId) {
+      return NextResponse.json({ error: 'Unable to locate credits account for order refund.' }, { status: 409 });
+    }
+    const refunded = await refundCreditsOrderAtomic({
+      orderId: order.id,
+      creditUserId,
+    });
+    if (!refunded.ok) {
+      return NextResponse.json({ error: refunded.error }, { status: refunded.status });
+    }
+    return NextResponse.json({
+      ok: true,
+      mode: 'credits_refunded',
+      refundedCredits: refunded.refundedTotal,
+      refundedPaid: refunded.refundedPaid,
+      refundedBonus: refunded.refundedBonus,
+      paymentStatus: 'fully_refunded',
+      entitlementStatus: 'revoked_refund',
+    });
   }
 
   const refundResult = await executeOrderRefund(order);

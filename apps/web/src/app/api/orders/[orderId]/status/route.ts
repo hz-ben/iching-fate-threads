@@ -8,6 +8,7 @@ import {
   reportAccessCookieHeader,
   verifyOrderSessionCookie,
 } from '@/lib/order-auth';
+import { getTopupOrderById } from '@/lib/credits/topups';
 import { getOrderProductType, REPORT_PRODUCTS } from '@/lib/products';
 import {
   getOrderById,
@@ -58,11 +59,29 @@ export async function GET(
 
   const productType = getOrderProductType(order);
   const productMeta = REPORT_PRODUCTS[productType];
+  const linkedTopup = order.topupOrderId ? await getTopupOrderById(order.topupOrderId) : null;
+  const hasPartialFiatRefund = Boolean(linkedTopup && linkedTopup.refundedCents > 0);
+  const selfRefundMode: 'credits' | 'fiat' =
+    order.settlementMode === 'credits' && !(linkedTopup && (order.userId === null || hasPartialFiatRefund))
+      ? 'credits'
+      : 'fiat';
+  const remainingFiatRefundCents = linkedTopup
+    ? Math.max(0, linkedTopup.amountCents - linkedTopup.refundedCents)
+    : Math.max(0, order.amountCents - order.refundedCents);
 
   return NextResponse.json(
     {
       orderId: order.id,
       productType,
+      settlementMode: order.settlementMode,
+      selfRefundMode,
+      remainingFiatRefundCents,
+      priceCredits: order.priceCredits ?? productMeta.priceCredits,
+      paidCreditsUsed: order.paidCreditsUsed,
+      bonusCreditsUsed: order.bonusCreditsUsed,
+      topupOrderId: order.topupOrderId,
+      topupAmountCents: linkedTopup?.amountCents ?? null,
+      autoPurchaseError: linkedTopup?.autoPurchaseError ?? null,
       amountCents: order.amountCents,
       paymentStatus: order.paymentStatus,
       entitlementStatus: order.entitlementStatus,

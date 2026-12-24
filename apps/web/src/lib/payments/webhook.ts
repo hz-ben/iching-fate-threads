@@ -40,6 +40,7 @@ export async function handleProviderWebhook(providerName: PaymentProviderName, r
     received: true,
     outcome: res.outcome,
     orderId: res.order?.id ?? null,
+    topupOrderId: res.topup?.id ?? null,
     jobStatus: res.job?.status ?? null,
   });
 }

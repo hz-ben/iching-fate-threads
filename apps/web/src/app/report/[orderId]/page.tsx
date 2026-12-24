@@ -652,11 +652,11 @@ export default async function ReportReadPage({
               <div className="text-sm sm:text-base font-bold text-[#103d36]">
                 {isAlmanac
                   ? reportLocale === 'zh'
-                    ? '想完整拆解事业、财务、关系与终身性格结构？解锁《本命典》($19.99)'
-                    : 'Want the complete 7-chapter career, money & relationship blueprint? Unlock The Natal Blueprint ($19.99)'
+                    ? '想完整拆解事业、财务、关系与终身性格结构？解锁《本命典》(1,900 Credits / $19.00)'
+                    : 'Want the complete 7-chapter career, money & relationship blueprint? Unlock The Natal Blueprint (1,900 Credits / $19.00)'
                   : reportLocale === 'zh'
-                    ? '想知道今年与接下来 12 个节气流月的发力重点与避坑注意事项？解锁《岁时历》($12.99)'
-                    : 'Want your current solar year & rolling 12 solar-term month cards with precautions? Unlock The Timing Almanac ($12.99)'}
+                    ? '想知道今年与接下来 12 个节气流月的发力重点与避坑注意事项？解锁《岁时历》(1,200 Credits / $12.00)'
+                    : 'Want your current solar year & rolling 12 solar-term month cards with precautions? Unlock The Timing Almanac (1,200 Credits / $12.00)'}
               </div>
             </div>
             <Link

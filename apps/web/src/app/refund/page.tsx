@@ -27,7 +27,7 @@ export default async function RefundPolicyPage() {
             <section className="space-y-2">
               <h2 className="text-base font-bold text-[#103d36]">1. 14 天无忧退款保障</h2>
               <p>
-                所有通过授权注册商户 <strong>Paddle.com</strong> 购买的数字报告（《本命典》$19.99 USD 与《岁时历》$12.99 USD）均享有{' '}
+                所有通过授权注册商户 <strong>Paddle.com</strong> 购买的数字报告或 Report Credits（《本命典》1,900 Credits / $19.00 USD 与《岁时历》1,200 Credits / $12.00 USD）均享有{' '}
                 <strong>自购买之日起 14 天内全额退款保障</strong>。如您对报告体验不满意、重复下单或出现交付预期偏差，均可在购买后 14 天内申请全额退款。
               </p>
             </section>
@@ -73,7 +73,7 @@ export default async function RefundPolicyPage() {
               <h2 className="text-base font-bold text-[#103d36]">1. 14-Day Refund Guarantee</h2>
               <p>
                 All digital report purchases processed through our Merchant of Record, <strong>Paddle.com</strong> (
-                <em>The Natal Blueprint</em> at $19.99 USD and <em>The Timing Almanac</em> at $12.99 USD), are covered by
+                <em>The Natal Blueprint</em> at 1,900 Credits / $19.00 USD and <em>The Timing Almanac</em> at 1,200 Credits / $12.00 USD), are covered by
                 a <strong>14-day refund window</strong> from the date of purchase. If you are dissatisfied with your report,
                 purchased by mistake, or encountered a duplicate charge, you may request a full refund within 14 days.
               </p>

@@ -3,6 +3,8 @@ import { canReadDeliveredReport, isOrderEntitled } from '@/lib/access/entitlemen
 import { canRefundOrder } from '@/lib/access/ownership';
 import { getPendingAnonymousSummary } from '@/lib/auth/claim';
 import { getUserById } from '@/lib/auth/session';
+import { getCreditBalanceSummary, type CreditBalanceSummary } from '@/lib/credits/ledger';
+import { listTopupPacks, type TopupPackMeta } from '@/lib/credits/packs';
 import { listReadingsByUser } from '@/lib/iching-store';
 import { getOrderProductType, type ReportProductType } from '@/lib/products';
 import { listProfilesByUser } from '@/lib/profiles-store';
@@ -57,6 +59,10 @@ export interface MeOverviewPayload {
     chartId: string;
     productType: ReportProductType;
     orderSource: string;
+    settlementMode?: string;
+    priceCredits?: number | null;
+    paidCreditsUsed?: number;
+    bonusCreditsUsed?: number;
     paymentProvider: string | null;
     amountCents: number;
     refundedCents: number;
@@ -75,10 +81,13 @@ export interface MeOverviewPayload {
     questionText: string | null;
     createdAt: string;
   }>;
+  credits: CreditBalanceSummary | null;
+  topupPacks: TopupPackMeta[];
 }
 
 export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> {
   const pendingRaw = await getPendingAnonymousSummary(actor.visitorTokenHash);
+  const topupPacks = listTopupPacks();
   const pendingAnonymous = {
     chartCount: pendingRaw.chartCount,
     readingCount: pendingRaw.readingCount,
@@ -95,15 +104,18 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
       charts: [],
       orders: [],
       readings: [],
+      credits: null,
+      topupPacks,
     };
   }
 
-  const [user, profiles, charts, orders, readings] = await Promise.all([
+  const [user, profiles, charts, orders, readings, credits] = await Promise.all([
     getUserById(actor.userId),
     listProfilesByUser(actor.userId),
     listChartsByUser(actor.userId),
     listOrdersByUser(actor.userId),
     listReadingsByUser(actor.userId),
+    getCreditBalanceSummary(actor.userId),
   ]);
 
   if (!user) {
@@ -115,6 +127,8 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
       charts: [],
       orders: [],
       readings: [],
+      credits: null,
+      topupPacks,
     };
   }
 
@@ -126,6 +140,10 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
         chartId: o.chartId,
         productType: getOrderProductType(o),
         orderSource: o.orderSource,
+        settlementMode: o.settlementMode,
+        priceCredits: o.priceCredits,
+        paidCreditsUsed: o.paidCreditsUsed,
+        bonusCreditsUsed: o.bonusCreditsUsed,
         paymentProvider: o.paymentProvider,
         amountCents: o.amountCents,
         refundedCents: o.refundedCents,
@@ -136,7 +154,7 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
         canReadReport: canReadDeliveredReport(actor, o, job, false),
         canSelfRefund:
           isOrderEntitled(o) &&
-          o.orderSource === 'purchase' &&
+          (o.orderSource === 'purchase' || o.settlementMode === 'credits') &&
           o.paymentStatus !== 'refund_requested' &&
           canRefundOrder(actor, o, job, false, false),
         createdAt: o.createdAt.toISOString(),
@@ -183,5 +201,7 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
       questionText: r.questionText,
       createdAt: r.createdAt.toISOString(),
     })),
+    credits,
+    topupPacks,
   };
 }

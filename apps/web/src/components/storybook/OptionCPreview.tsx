@@ -532,7 +532,7 @@ export function OptionCPreview() {
                     activeDossier === 'natal' ? 'bg-black text-white' : 'text-black/60 hover:text-black'
                   }`}
                 >
-                  {zh ? '本命典 · $19.99' : 'NATAL · $19.99'}
+                  {zh ? '本命典 · $19.00' : 'NATAL · $19.00'}
                 </button>
                 <button
                   type="button"
@@ -541,7 +541,7 @@ export function OptionCPreview() {
                     activeDossier === 'almanac' ? 'bg-black text-white' : 'text-black/60 hover:text-black'
                   }`}
                 >
-                  {zh ? '岁时历 · $12.99' : 'ALMANAC · $12.99'}
+                  {zh ? '岁时历 · $12.00' : 'ALMANAC · $12.00'}
                 </button>
               </div>
             </div>
@@ -562,7 +562,7 @@ export function OptionCPreview() {
                   </h3>
                 </div>
                 <div className="text-xs font-mono text-white/55">
-                  {activeDossier === 'natal' ? '$19.99 USD · ONE-TIME' : '$12.99 USD · ONE-TIME'}
+                  {activeDossier === 'natal' ? '1,900 CREDITS · $19.00 USD' : '1,200 CREDITS · $12.00 USD'}
                 </div>
               </div>
 

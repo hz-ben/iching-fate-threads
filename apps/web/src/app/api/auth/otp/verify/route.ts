@@ -8,6 +8,7 @@ import {
   normalizeEmail,
   sessionCookieHeader,
 } from '@/lib/auth/session';
+import { claimSignupBonusIfEligible } from '@/lib/credits/ledger';
 import { checkIpRateLimit, getClientIp } from '@/lib/guardrails';
 import { getLocaleFromRequest } from '@/lib/i18n';
 import { claimUnownedOrdersByEmail } from '@/lib/store-commercial';
@@ -82,6 +83,12 @@ export async function POST(req: Request) {
   const user = await findOrCreateUserByEmail(verified.email, locale);
   const { rawToken } = await createAuthSession(user.id);
 
+  // Grant one-time signup bonus strictly on verified OTP login (anti-abuse via email_hash)
+  const signupBonus = await claimSignupBonusIfEligible({
+    userId: user.id,
+    email: verified.email,
+  });
+
   // Auto-claim only exact-email unowned orders (never silently claim anonymous charts/readings)
   const claimedOrders = await claimUnownedOrdersByEmail(user.id, verified.email);
 
@@ -98,6 +105,7 @@ export async function POST(req: Request) {
       role: user.role,
       locale: user.locale,
     },
+    signupBonus,
     claimedOrders,
     pendingAnonymous,
   });

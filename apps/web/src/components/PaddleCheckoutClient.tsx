@@ -41,11 +41,13 @@ declare global {
 
 export function PaddleCheckoutClient({
   orderId,
+  topupOrderId = '',
   ptxn,
   clientToken,
   paddleEnv,
 }: {
   orderId: string;
+  topupOrderId?: string;
   ptxn: string;
   clientToken: string;
   paddleEnv: 'sandbox' | 'production';
@@ -76,7 +78,9 @@ export function PaddleCheckoutClient({
     const origin = window.location.origin;
     const successUrl = orderId
       ? `${origin}/order/status?order_id=${encodeURIComponent(orderId)}`
-      : `${origin}/recover`;
+      : topupOrderId
+        ? `${origin}/setting?topup_order_id=${encodeURIComponent(topupOrderId)}`
+        : `${origin}/recover`;
 
     if (!initializedRef.current) {
       if (paddleEnv === 'sandbox' || clientToken.startsWith('test_')) {
@@ -110,7 +114,7 @@ export function PaddleCheckoutClient({
         successUrl,
       },
     });
-  }, [clientToken, isZh, orderId, paddleEnv, ptxn]);
+  }, [clientToken, isZh, orderId, topupOrderId, paddleEnv, ptxn]);
 
   useEffect(() => {
     if (window.Paddle) {
@@ -155,10 +159,10 @@ export function PaddleCheckoutClient({
             : 'Checkout, invoicing, and applicable sales tax/VAT are processed securely by Paddle.com (our Merchant of Record). Once payment completes, you will be redirected to your report status page and receive an email recovery link.'}
         </p>
 
-        {orderId && (
+        {(orderId || topupOrderId) && (
           <div className="rounded-lg bg-[#f4f0e5] px-4 py-2.5 text-xs text-[#49675d]">
-            {isZh ? '订单编号：' : 'Order ID: '}
-            <code className="font-mono text-[#103d36]">{orderId}</code>
+            {orderId ? (isZh ? '订单编号：' : 'Order ID: ') : isZh ? '充值单编号：' : 'Top-up ID: '}
+            <code className="font-mono text-[#103d36]">{orderId || topupOrderId}</code>
           </div>
         )}
 
@@ -179,7 +183,7 @@ export function PaddleCheckoutClient({
             {isZh ? '打开 / 重新打开支付窗口' : 'Open Payment Window'}
           </button>
 
-          {orderId && (
+          {orderId ? (
             <Link
               href={`/order/status?order_id=${encodeURIComponent(orderId)}`}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#c6d1c8] bg-white px-4 py-2.5 text-sm font-semibold text-[#103d36] hover:bg-[#f4f0e5]"
@@ -187,7 +191,15 @@ export function PaddleCheckoutClient({
               {isZh ? '查看订单进度' : 'Order Status'}
               <ArrowRight className="w-4 h-4" />
             </Link>
-          )}
+          ) : topupOrderId ? (
+            <Link
+              href={`/setting?topup_order_id=${encodeURIComponent(topupOrderId)}`}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#c6d1c8] bg-white px-4 py-2.5 text-sm font-semibold text-[#103d36] hover:bg-[#f4f0e5]"
+            >
+              {isZh ? '返回 Credits 钱包' : 'Back to Wallet'}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          ) : null}
         </div>
 
         <div className="border-t border-[#e7ece7] pt-4 space-y-2 text-[11px] text-[#536962]">

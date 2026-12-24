@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { POST as postAuthClaimRoute } from '../src/app/api/auth/claim/route';
 import { POST as postAuthLogoutRoute } from '../src/app/api/auth/logout/route';
 import { POST as postOtpRequestRoute } from '../src/app/api/auth/otp/request/route';
@@ -18,6 +18,7 @@ import { GET as getOrderStatusRoute } from '../src/app/api/orders/[orderId]/stat
 import { GET as getReportRoute } from '../src/app/api/reports/[orderId]/route';
 import { POST as postStripeWebhookRoute } from '../src/app/api/webhooks/stripe/route';
 import { __resetAuthMemoryForTests } from '../src/lib/auth/session';
+import { __resetCreditsMemoryForTests } from '../src/lib/credits/ledger';
 import { __getEmailLogsForTests, __resetEmailLogsForTests } from '../src/lib/email';
 import { __resetRateLimiterForTests } from '../src/lib/guardrails';
 import { __resetIChingMemoryForTests } from '../src/lib/iching-store';
@@ -133,6 +134,8 @@ const SAMPLE_BIRTH_INPUT = {
 };
 
 describe('Phase 1: Auth, Unified Access & Security Isolation', () => {
+  const savedEnv = { ...process.env };
+
   beforeEach(() => {
     __resetMemoryStoreForTests();
     __resetCommercialMemoryForTests();
@@ -140,8 +143,14 @@ describe('Phase 1: Auth, Unified Access & Security Isolation', () => {
     __resetEmailLogsForTests();
     __resetRateLimiterForTests();
     __resetAuthMemoryForTests();
+    __resetCreditsMemoryForTests();
     delete process.env.STRIPE_SECRET_KEY;
     delete process.env.STRIPE_WEBHOOK_SECRET;
+    process.env.SIGNUP_BONUS_CREDITS = '0';
+  });
+
+  afterEach(() => {
+    process.env = { ...savedEnv };
   });
 
   it('AC-12: Anonymous user without tokens cannot read another anonymous order (no null === null leak)', async () => {

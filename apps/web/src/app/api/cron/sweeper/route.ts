@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { expireDueBonusLots } from '@/lib/credits/ledger';
 import { deliverClaimedReportEmail } from '@/lib/email';
 import { runReportJobWorker } from '@/lib/paid-report-gen';
 import {
@@ -37,6 +38,7 @@ export async function GET(req: Request) {
   }
 
   const unmatchedReplay = await replayUnmatchedPaymentEvents(50);
+  const expirySweep = await expireDueBonusLots(new Date());
 
   return NextResponse.json({
     ok: true,
@@ -47,5 +49,7 @@ export async function GET(req: Request) {
     jobsProcessed,
     sweptEmailsFound: allEmailIds.length,
     emailsSent,
+    expiredBonusLots: expirySweep.expiredLots,
+    expiredBonusCredits: expirySweep.expiredCredits,
   });
 }

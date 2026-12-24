@@ -5,7 +5,9 @@ import { GET as getCronSweeperRoute } from '../src/app/api/cron/sweeper/route';
 import { GET as getOrderStatusRoute } from '../src/app/api/orders/[orderId]/status/route';
 import { POST as postRefundRoute } from '../src/app/api/orders/[orderId]/refund/route';
 import { POST as postProviderWebhookRoute } from '../src/app/api/webhooks/[provider]/route';
-import { __resetAuthMemoryForTests } from '../src/lib/auth/session';
+import { __resetAuthMemoryForTests, findOrCreateUserByEmail } from '../src/lib/auth/session';
+import { __resetCreditsMemoryForTests } from '../src/lib/credits/ledger';
+import { createTopupOrder } from '../src/lib/credits/topups';
 import { __getEmailLogsForTests, __resetEmailLogsForTests } from '../src/lib/email';
 import { __resetRateLimiterForTests } from '../src/lib/guardrails';
 import { buildMeOverview } from '../src/lib/me-overview';
@@ -103,6 +105,7 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
     __resetEmailLogsForTests();
     __resetRateLimiterForTests();
     __resetAuthMemoryForTests();
+    __resetCreditsMemoryForTests();
     delete process.env.PAYMENT_PROVIDER;
     delete process.env.PADDLE_API_KEY;
     delete process.env.PADDLE_WEBHOOK_SECRET;
@@ -110,11 +113,15 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
     delete process.env.PADDLE_CLIENT_TOKEN;
     delete process.env.PADDLE_PRICE_ID_NATAL_BLUEPRINT;
     delete process.env.PADDLE_PRICE_ID_TIMING_ALMANAC;
+    delete process.env.PADDLE_CREDITS_PRODUCT_ID;
     delete process.env.CREEM_API_KEY;
     delete process.env.CREEM_WEBHOOK_SECRET;
     delete process.env.CREEM_ENV;
     delete process.env.CREEM_PRODUCT_ID_NATAL_BLUEPRINT;
     delete process.env.CREEM_PRODUCT_ID_TIMING_ALMANAC;
+    delete process.env.CREEM_CREDITS_PRODUCT_ID;
+    delete process.env.SIGNUP_BONUS_CREDITS;
+    delete process.env.SIGNUP_BONUS_EXPIRES_DAYS;
     delete process.env.STRIPE_SECRET_KEY;
     delete process.env.STRIPE_WEBHOOK_SECRET;
     delete process.env.OPS_ADMIN_SECRET;
@@ -181,7 +188,7 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
         object: {
           id: 'ch_creem_001',
           status: 'completed',
-          order: { id: 'ord_creem_1', transaction: 'tx_creem_1', amount: 1999, currency: 'usd' },
+          order: { id: 'ord_creem_1', transaction: 'tx_creem_1', amount: 1900, currency: 'usd' },
           metadata: { order_id: chk.orderId },
         },
       }),
@@ -844,7 +851,7 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
           currency_code: 'USD',
           custom_data: { order_id: chk.orderId },
           details: {
-            totals: { subtotal: '1999', tax: '380', total: '2379', currency_code: 'USD' },
+            totals: { subtotal: '1900', tax: '380', total: '2280', currency_code: 'USD' },
           },
         },
       }),
@@ -904,7 +911,7 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
           action: 'refund',
           type: 'full',
           status: 'pending_approval',
-          totals: { subtotal: '1999', tax: '380', total: '2379', currency_code: 'USD' },
+          totals: { subtotal: '1900', tax: '380', total: '2280', currency_code: 'USD' },
         },
       }),
       { params: Promise.resolve({ provider: 'paddle' }) },
@@ -1010,7 +1017,7 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
           action: 'refund',
           type: 'full',
           status: 'approved',
-          totals: { subtotal: '1999', tax: '380', total: '2379', currency_code: 'USD' },
+          totals: { subtotal: '1900', tax: '380', total: '2280', currency_code: 'USD' },
         },
       }),
       { params: Promise.resolve({ provider: 'paddle' }) },
@@ -1018,7 +1025,7 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
     expect(approvedAdj.status).toBe(200);
     const afterRefund = await getOrderById(chk.orderId);
     expect(afterRefund?.paymentStatus).toBe('fully_refunded');
-    expect(afterRefund?.refundedCents).toBe(1999);
+    expect(afterRefund?.refundedCents).toBe(1900);
     expect(afterRefund?.entitlementStatus).toBe('revoked_refund');
   });
 
@@ -1064,63 +1071,72 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
     // 2. Signature boundaries: future ts (+600) -> 400, -301s -> 400, -299s & multi-h1 -> 200
     const secret = 'pdl_ntfset_test_secret_456';
     const nowSec = Math.floor(Date.now() / 1000);
-    const futureRes = await postProviderWebhookRoute(
-      signedPaddleWebhookRequest(
-        { event_id: 'evt_fut', event_type: 'transaction.completed', data: { id: 'txn_fallback_001' } },
-        secret,
-        nowSec + 600,
-      ),
-      { params: Promise.resolve({ provider: 'paddle' }) },
-    );
-    expect(futureRes.status).toBe(400);
+    // Deterministic clock around Paddle 300s signature tolerance boundary
+    const fixedNowMs = Date.parse('2026-06-01T12:00:00Z');
+    const fixedNowSec = Math.floor(fixedNowMs / 1000);
+    vi.useFakeTimers();
+    vi.setSystemTime(fixedNowMs);
+    try {
+      const futureRes = await postProviderWebhookRoute(
+        signedPaddleWebhookRequest(
+          { event_id: 'evt_fut', event_type: 'transaction.completed', data: { id: 'txn_fallback_001' } },
+          secret,
+          fixedNowSec + 301,
+        ),
+        { params: Promise.resolve({ provider: 'paddle' }) },
+      );
+      expect(futureRes.status).toBe(400);
 
-    const exactExpiredRes = await postProviderWebhookRoute(
-      signedPaddleWebhookRequest(
-        { event_id: 'evt_exp_301', event_type: 'transaction.completed', data: { id: 'txn_fallback_001' } },
-        secret,
-        nowSec - 301,
-      ),
-      { params: Promise.resolve({ provider: 'paddle' }) },
-    );
-    expect(exactExpiredRes.status).toBe(400);
+      const exactExpiredRes = await postProviderWebhookRoute(
+        signedPaddleWebhookRequest(
+          { event_id: 'evt_exp_301', event_type: 'transaction.completed', data: { id: 'txn_fallback_001' } },
+          secret,
+          fixedNowSec - 301,
+        ),
+        { params: Promise.resolve({ provider: 'paddle' }) },
+      );
+      expect(exactExpiredRes.status).toBe(400);
 
-    const validBoundaryRaw = JSON.stringify({
-      event_id: 'evt_tax_inc_paid',
-      event_type: 'transaction.completed',
-      data: {
-        id: 'txn_fallback_001',
-        status: 'completed',
-        currency_code: 'USD',
-        custom_data: { order_id: fallbackOrderId },
-        details: {
-          // Tax-inclusive pricing: subtotal (1091) < order.amountCents (1299) === total (1299)
-          totals: { subtotal: '1091', tax: '208', total: '1299', currency_code: 'USD' },
+      const validBoundaryRaw = JSON.stringify({
+        event_id: 'evt_tax_inc_paid',
+        event_type: 'transaction.completed',
+        data: {
+          id: 'txn_fallback_001',
+          status: 'completed',
+          currency_code: 'USD',
+          custom_data: { order_id: fallbackOrderId },
+          details: {
+            // Tax-inclusive pricing: subtotal (1008) < order.amountCents (1200) === total (1200)
+            totals: { subtotal: '1008', tax: '192', total: '1200', currency_code: 'USD' },
+          },
         },
-      },
-    });
-    const validBoundarySig = computePaddleWebhookSignature(validBoundaryRaw, secret, nowSec - 299);
-    const h1Only = validBoundarySig.split(';')[1];
-    const multiSigHeader = `ts=${nowSec - 299};h1=0000000000000000000000000000000000000000000000000000000000000000;${h1Only}`;
-    const taxIncRes = await postProviderWebhookRoute(
-      new Request('http://localhost/api/webhooks/paddle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'paddle-signature': multiSigHeader },
-        body: validBoundaryRaw,
-      }),
-      { params: Promise.resolve({ provider: 'paddle' }) },
-    );
-    expect(taxIncRes.status).toBe(200);
-    expect((await taxIncRes.json()).outcome).toBe('processed');
-    expect((await getOrderById(fallbackOrderId))?.entitlementStatus).toBe('active');
+      });
+      const validBoundarySig = computePaddleWebhookSignature(validBoundaryRaw, secret, fixedNowSec - 300);
+      const h1Only = validBoundarySig.split(';')[1];
+      const multiSigHeader = `ts=${fixedNowSec - 300};h1=0000000000000000000000000000000000000000000000000000000000000000;${h1Only}`;
+      const taxIncRes = await postProviderWebhookRoute(
+        new Request('http://localhost/api/webhooks/paddle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'paddle-signature': multiSigHeader },
+          body: validBoundaryRaw,
+        }),
+        { params: Promise.resolve({ provider: 'paddle' }) },
+      );
+      expect(taxIncRes.status).toBe(200);
+      expect((await taxIncRes.json()).outcome).toBe('processed');
+      expect((await getOrderById(fallbackOrderId))?.entitlementStatus).toBe('active');
+    } finally {
+      vi.useRealTimers();
+    }
 
-    // 3. Conflicting orderIdHint pointing to another order while txn_fallback_001 belongs to fallbackOrderId -> needs_review
+    // 3. Conflicting orderIdHint pointing to another order while txn_fallback_001 belongs to fallbackOrderId -> needs_review (matching amount 1200!)
     const otherOrder = await createOrder({
       chartId,
       freeProfileId,
       email: 'other-paddle@example.com',
       orderSessionToken: 'os_other_pdl',
       paymentProvider: 'paddle',
-      amountCents: 1299,
+      amountCents: 1200,
     });
     const conflictRes = await postProviderWebhookRoute(
       signedPaddleWebhookRequest(
@@ -1132,7 +1148,7 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
             status: 'completed',
             currency_code: 'USD',
             custom_data: { order_id: otherOrder.id },
-            details: { totals: { subtotal: '1299', total: '1299', currency_code: 'USD' } },
+            details: { totals: { subtotal: '1200', total: '1200', currency_code: 'USD' } },
           },
         },
         secret,
@@ -1141,6 +1157,97 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
     );
     expect(conflictRes.status).toBe(200);
     expect((await conflictRes.json()).outcome).toBe('needs_review');
+    const conflictMail = [...__getEmailLogsForTests()].reverse().find((m) => m.kind === 'ops_payment_review');
+    expect(conflictMail?.html).toMatch(/Conflicting provider(Checkout|Payment)Id/);
+
+    // 3b. Cross-table conflict in BOTH directions:
+    // - legacy order colliding with a pack-only topup_order's providerPaymentId -> needs_review
+    // - pack topup_order colliding with a legacy order's providerPaymentId -> needs_review
+    const crossUser = await findOrCreateUserByEmail('cross-table@example.com', 'en');
+    const packOnly = await createTopupOrder({
+      userId: crossUser.id,
+      email: 'cross-table@example.com',
+      kind: 'pack',
+      packCode: 'pack_1200',
+      paymentProvider: 'paddle',
+      amountCents: 1200,
+      baseCredits: 1200,
+      bonusCredits: 100,
+    });
+    const packPaid = await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: 'evt_pack_only_bind',
+      eventType: 'transaction.completed',
+      kind: 'checkout_completed',
+      topupOrderIdHint: packOnly.id,
+      providerPaymentId: 'txn_pack_only_999',
+      paid: true,
+      amountTotalCents: 1200,
+      currency: 'usd',
+    });
+    expect(packPaid.outcome).toBe('processed');
+
+    const legacyVsPack = await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: 'evt_legacy_hits_pack',
+      eventType: 'transaction.completed',
+      kind: 'checkout_completed',
+      orderIdHint: otherOrder.id,
+      providerPaymentId: 'txn_pack_only_999',
+      paid: true,
+      amountTotalCents: 1200,
+      currency: 'usd',
+    });
+    expect(legacyVsPack.outcome).toBe('needs_review');
+    const legacyVsPackMail = [...__getEmailLogsForTests()].reverse().find((m) => m.kind === 'ops_payment_review');
+    expect(legacyVsPackMail?.html).toContain(`already bound to topup ${packOnly.id}`);
+
+    // Genuine orders-only legacy order (topupOrderId === null) -> exercises reverse cross-table `orders` conflict check!
+    const legacyOnlyOrder = await createOrder({
+      chartId,
+      freeProfileId,
+      email: 'legacy-only@example.com',
+      orderSessionToken: 'os_legacy_only',
+      paymentProvider: 'paddle',
+      amountCents: 1200,
+    });
+    const legacyOnlyPaid = await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: 'evt_legacy_only_bind',
+      eventType: 'transaction.completed',
+      kind: 'checkout_completed',
+      orderIdHint: legacyOnlyOrder.id,
+      providerPaymentId: 'txn_legacy_only_888',
+      paid: true,
+      amountTotalCents: 1200,
+      currency: 'usd',
+    });
+    expect(legacyOnlyPaid.outcome).toBe('processed');
+
+    const packOnly2 = await createTopupOrder({
+      userId: crossUser.id,
+      email: 'cross-table@example.com',
+      kind: 'pack',
+      packCode: 'pack_1200',
+      paymentProvider: 'paddle',
+      amountCents: 1200,
+      baseCredits: 1200,
+      bonusCredits: 100,
+    });
+    const packVsLegacy = await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: 'evt_pack_hits_legacy',
+      eventType: 'transaction.completed',
+      kind: 'checkout_completed',
+      topupOrderIdHint: packOnly2.id,
+      providerPaymentId: 'txn_legacy_only_888',
+      paid: true,
+      amountTotalCents: 1200,
+      currency: 'usd',
+    });
+    expect(packVsLegacy.outcome).toBe('needs_review');
+    const packVsLegacyMail = [...__getEmailLogsForTests()].reverse().find((m) => m.kind === 'ops_payment_review');
+    expect(packVsLegacyMail?.html).toContain(`already bound to order ${legacyOnlyOrder.id}`);
 
     // 4. chargeback_warning suspends dispute (not permanent refund), chargeback_warning_reverse restores active
     const warnOpen = await postProviderWebhookRoute(
@@ -1285,7 +1392,7 @@ describe('Phase 2: Multi-Provider Payments, Creem.io & Consistency', () => {
       expect((seenAdjPayload.items as Array<{ item_id: string; amount: string; tax_mode: string }>)[0]).toEqual({
         item_id: 'txnitm_001',
         type: 'partial',
-        amount: '799',
+        amount: '700',
         tax_mode: 'external',
       });
     } finally {

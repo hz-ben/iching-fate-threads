@@ -7,6 +7,7 @@ import { POST as postInterpretRoute } from '../src/app/api/iching/sessions/[id]/
 import { PATCH as patchRevealRoute } from '../src/app/api/iching/sessions/[id]/reveal/route';
 import { GET as getShareCardRoute } from '../src/app/api/share-card/[chartId]/route';
 import { POST as postStripeWebhookRoute } from '../src/app/api/webhooks/stripe/route';
+import { __resetCreditsMemoryForTests } from '../src/lib/credits/ledger';
 import { __getEmailLogsForTests, __resetEmailLogsForTests } from '../src/lib/email';
 import {
   buildDeterministicFreeProfile,
@@ -33,6 +34,7 @@ describe('Bilingual (EN / ZH) Support & Cache Isolation', () => {
   beforeEach(() => {
     __resetMemoryStoreForTests();
     __resetCommercialMemoryForTests();
+    __resetCreditsMemoryForTests();
     __resetIChingMemoryForTests();
     __resetRateLimiterForTests();
     __resetEmailLogsForTests();
@@ -241,7 +243,7 @@ describe('Bilingual (EN / ZH) Support & Cache Isolation', () => {
           eventType: 'checkout.session.completed',
           orderIdHint: orderId,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),
@@ -311,7 +313,7 @@ describe('Bilingual (EN / ZH) Support & Cache Isolation', () => {
           eventType: 'checkout.session.completed',
           orderIdHint: orderId3,
           paymentStatus: 'paid',
-          amountTotalCents: 1999,
+          amountTotalCents: 1900,
           currency: 'usd',
         }),
       }),

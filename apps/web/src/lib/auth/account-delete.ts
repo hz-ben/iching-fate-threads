@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { getDb } from '@/db/client';
 import { authIdentities, authSessions, emailOtpChallenges, users } from '@/db/schema';
+import { purgeCreditsForDeletedUser } from '@/lib/credits/ledger';
 import { purgeReadingsByUser } from '@/lib/iching-store';
 import { purgeProfilesByUser } from '@/lib/profiles-store';
 import { purgeChartsByUser } from '@/lib/store';
@@ -26,7 +27,8 @@ export interface AccountDeletionSummary {
  */
 export async function deleteUserAccountCompletely(
   userId: string,
-): Promise<AccountDeletionSummary | null> {
+  opts?: { blockIfDebtOrDispute?: boolean },
+): Promise<AccountDeletionSummary | { ok: false; reason: 'account_in_debt' } | null> {
   const user = await getUserById(userId);
   if (!user) return null;
 
@@ -36,17 +38,31 @@ export async function deleteUserAccountCompletely(
     ? `deleted-${randomUUID().replace(/-/g, '').slice(0, 16)}@redacted.local`
     : null;
 
+  // When called from self-service deletion, atomically re-check debt/dispute inside credits lock FIRST
+  // so no rows are mutated if a concurrent chargeback lands right after the pre-check.
+  if (opts?.blockIfDebtOrDispute) {
+    const creditPurge = await purgeCreditsForDeletedUser(userId, redactedEmail, {
+      blockIfDebtOrDispute: true,
+    });
+    if (!creditPurge.purged) {
+      return { ok: false, reason: 'account_in_debt' };
+    }
+  }
+
   // 1. Find and purge all non-deleted orders owned by user or exact normalized email
   const orderIds = await findAllNonDeletedOrderIdsByUserOrEmail(userId, originalEmail);
   for (const oid of orderIds) {
     await confirmUserDataDeletion(oid);
   }
 
-  // 2. Purge profiles, charts, and I Ching readings
+  // 2. Purge profiles, charts, I Ching readings, and credits (preserving signup_bonus_claims.email_hash!)
   const [deletedProfiles, deletedCharts, deletedReadings] = await Promise.all([
     purgeProfilesByUser(userId),
     purgeChartsByUser(userId),
     purgeReadingsByUser(userId),
+    opts?.blockIfDebtOrDispute
+      ? Promise.resolve({ purged: true as const })
+      : purgeCreditsForDeletedUser(userId, redactedEmail),
   ]);
 
   // 3. Revoke sessions, delete auth identities & OTP challenges, redact & soft-delete user row

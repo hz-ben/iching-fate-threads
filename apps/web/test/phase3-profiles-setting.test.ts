@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { POST as postAccountDeleteRoute } from '../src/app/api/account/delete/route';
 import { POST as postAuthClaimRoute } from '../src/app/api/auth/claim/route';
 import { POST as postOtpRequestRoute } from '../src/app/api/auth/otp/request/route';
@@ -18,6 +18,7 @@ import {
 import { GET as getReportRoute } from '../src/app/api/reports/[orderId]/route';
 import { POST as postStripeWebhookRoute } from '../src/app/api/webhooks/stripe/route';
 import { __resetAuthMemoryForTests } from '../src/lib/auth/session';
+import { __resetCreditsMemoryForTests } from '../src/lib/credits/ledger';
 import { __getEmailLogsForTests, __resetEmailLogsForTests } from '../src/lib/email';
 import { __resetRateLimiterForTests } from '../src/lib/guardrails';
 import { __resetIChingMemoryForTests } from '../src/lib/iching-store';
@@ -82,6 +83,8 @@ const SAMPLE_BIRTH_2 = {
 };
 
 describe('Phase 3: Profiles, /setting Overview & Zero-Order Account Deletion', () => {
+  const savedEnv = { ...process.env };
+
   beforeEach(() => {
     __resetMemoryStoreForTests();
     __resetCommercialMemoryForTests();
@@ -90,6 +93,12 @@ describe('Phase 3: Profiles, /setting Overview & Zero-Order Account Deletion', (
     __resetRateLimiterForTests();
     __resetAuthMemoryForTests();
     __resetProfilesMemoryForTests();
+    __resetCreditsMemoryForTests();
+    process.env.SIGNUP_BONUS_CREDITS = '0';
+  });
+
+  afterEach(() => {
+    process.env = { ...savedEnv };
   });
 
   it('AC-03 & AC-19: Protects cross-user profile edits/deletes, blocks binding another user chartId, protects primary profile, and preserves historical order chartId', async () => {

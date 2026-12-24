@@ -7,7 +7,23 @@ import { emitAuthChanged } from '@/components/HeaderNav';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { useLocale } from '@/components/LocaleProvider';
 import type { MeOverviewPayload } from '@/lib/me-overview';
+import { formatCredits, formatCreditsUsd } from '@/lib/credits/packs';
 import { REPORT_PRODUCTS } from '@/lib/products';
+
+const LEDGER_LABELS: Record<string, { en: string; zh: string }> = {
+  topup_paid: { en: 'Top-up (Paid Credits)', zh: '充值本金到账' },
+  topup_bonus: { en: 'Top-up Bonus', zh: '充值赠金' },
+  signup_bonus: { en: 'Welcome Bonus', zh: '新用户注册赠金' },
+  redemption_code: { en: 'Code Redemption', zh: '兑换码到账' },
+  purchase_spend: { en: 'Report Unlock', zh: '解锁报告扣减' },
+  order_failure_refund: { en: 'Order Refund', zh: '订单失败退回' },
+  topup_refund_clawback: { en: 'Refund Adjustment', zh: '充值退款回扣' },
+  chargeback_clawback: { en: 'Dispute Adjustment', zh: '争议拒付回扣' },
+  dispute_release: { en: 'Dispute Resolved (Restored)', zh: '争议胜诉返还' },
+  bonus_expired: { en: 'Bonus Expired', zh: '赠金到期清零' },
+  ops_adjustment: { en: 'Account Adjustment', zh: '人工调账' },
+  account_deleted: { en: 'Account Deleted', zh: '注销清零' },
+};
 
 export function SettingClient({ initialOverview }: { initialOverview: MeOverviewPayload }) {
   const router = useRouter();
@@ -46,6 +62,23 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [refundBusyOrderId, setRefundBusyOrderId] = useState<string | null>(null);
 
+  // Credits wallet state
+  const [topupBusyPack, setTopupBusyPack] = useState<string | null>(null);
+  const [redeemCodeInput, setRedeemCodeInput] = useState('');
+  const [redeemBusy, setRedeemBusy] = useState(false);
+  const [activeTopupId, setActiveTopupId] = useState<string | null>(null);
+  const [isDemoTopup, setIsDemoTopup] = useState(false);
+  const [activeTopupStatus, setActiveTopupStatus] = useState<{
+    topupOrderId: string;
+    amountCents: number;
+    baseCredits: number;
+    bonusCredits: number;
+    paymentStatus: string;
+    creditStatus: string;
+  } | null>(null);
+  const [topupPollStopped, setTopupPollStopped] = useState(false);
+  const [demoTopupBusy, setDemoTopupBusy] = useState(false);
+
   const refreshOverview = useCallback(async () => {
     const res = await fetch('/api/me/overview', { cache: 'no-store' });
     if (res.ok) {
@@ -64,6 +97,163 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
     setSelectedPendingChartIds(data.pendingAnonymous.charts.map((c) => c.id));
     setSelectedPendingReadingIds(data.pendingAnonymous.readings.map((r) => r.id));
   }, [data.pendingAnonymous]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const tid = sp.get('topup_order_id')?.trim() || null;
+    if (tid) {
+      setActiveTopupId(tid);
+      setIsDemoTopup(sp.get('demo_topup') === '1');
+    }
+  }, []);
+
+  const pollActiveTopup = useCallback(async () => {
+    if (!activeTopupId || !data.authenticated) return;
+    try {
+      const res = await fetch(`/api/topups/${encodeURIComponent(activeTopupId)}/status`, {
+        cache: 'no-store',
+      });
+      if (res.status === 403 || res.status === 404) {
+        setTopupPollStopped(true);
+        return;
+      }
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        topupOrderId: string;
+        amountCents: number;
+        baseCredits: number;
+        bonusCredits: number;
+        paymentStatus: string;
+        creditStatus: string;
+      };
+      setActiveTopupStatus(json);
+      const isTerminal =
+        json.creditStatus === 'credited' ||
+        json.creditStatus === 'partial_clawed_back' ||
+        json.creditStatus === 'dispute_held' ||
+        json.creditStatus === 'clawed_back' ||
+        json.paymentStatus === 'fully_refunded' ||
+        json.paymentStatus === 'disputed_open' ||
+        json.paymentStatus === 'disputed_lost';
+      if (isTerminal) {
+        setTopupPollStopped(true);
+        await refreshOverview();
+      }
+    } catch {
+      // ignore transient network error
+    }
+  }, [activeTopupId, data.authenticated, refreshOverview]);
+
+  useEffect(() => {
+    if (!activeTopupId || !data.authenticated || topupPollStopped) return;
+    if (
+      activeTopupStatus?.creditStatus === 'credited' ||
+      activeTopupStatus?.creditStatus === 'partial_clawed_back' ||
+      activeTopupStatus?.creditStatus === 'dispute_held' ||
+      activeTopupStatus?.creditStatus === 'clawed_back' ||
+      activeTopupStatus?.paymentStatus === 'fully_refunded' ||
+      activeTopupStatus?.paymentStatus === 'disputed_open' ||
+      activeTopupStatus?.paymentStatus === 'disputed_lost'
+    ) {
+      return;
+    }
+    pollActiveTopup();
+    const timer = setInterval(pollActiveTopup, 2500);
+    return () => clearInterval(timer);
+  }, [
+    activeTopupId,
+    activeTopupStatus?.creditStatus,
+    activeTopupStatus?.paymentStatus,
+    data.authenticated,
+    pollActiveTopup,
+    topupPollStopped,
+  ]);
+
+  async function handleStartTopup(packCode: string) {
+    setError(null);
+    setNotice(null);
+    setTopupBusyPack(packCode);
+    try {
+      const res = await fetch('/api/credits/topup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packCode, locale }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '创建充值订单失败。' : 'Failed to start top-up checkout.'));
+        return;
+      }
+      window.location.href = json.checkoutUrl;
+    } catch {
+      setError(isZh ? '网络异常，请稍后重试。' : 'Network error starting top-up.');
+    } finally {
+      setTopupBusyPack(null);
+    }
+  }
+
+  async function handleSimulateDemoTopup() {
+    if (!activeTopupId || !activeTopupStatus) return;
+    setError(null);
+    setDemoTopupBusy(true);
+    try {
+      const res = await fetch('/api/webhooks/demo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId: `evt_demo_topup_${activeTopupId}`,
+          eventType: 'checkout.session.completed',
+          topupOrderIdHint: activeTopupId,
+          paymentStatus: 'paid',
+          amountTotalCents: activeTopupStatus.amountCents,
+          currency: 'usd',
+        }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        setError(json.error ?? (isZh ? '模拟充值回调失败。' : 'Demo top-up webhook failed.'));
+        return;
+      }
+      await pollActiveTopup();
+      await refreshOverview();
+      setNotice(isZh ? '模拟充值已到账！' : 'Demo top-up credited successfully.');
+    } finally {
+      setDemoTopupBusy(false);
+    }
+  }
+
+  async function handleRedeemCode(e: React.FormEvent) {
+    e.preventDefault();
+    const code = redeemCodeInput.trim();
+    if (!code) return;
+    setError(null);
+    setNotice(null);
+    setRedeemBusy(true);
+    try {
+      const res = await fetch('/api/credits/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, locale }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error ?? (isZh ? '兑换失败。' : 'Redemption failed.'));
+        return;
+      }
+      setRedeemCodeInput('');
+      await refreshOverview();
+      setNotice(
+        isZh
+          ? `兑换成功！已到账 ${formatCredits(json.creditsGranted)} Credits。`
+          : `Redeemed ${formatCredits(json.creditsGranted)} Credits!`,
+      );
+    } catch {
+      setError(isZh ? '网络异常，请稍后重试。' : 'Network error redeeming code.');
+    } finally {
+      setRedeemBusy(false);
+    }
+  }
 
   function togglePendingChart(chartId: string) {
     setSelectedPendingChartIds((prev) =>
@@ -127,7 +317,16 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
       emitAuthChanged(true);
       await refreshOverview();
       router.refresh();
-      setNotice(isZh ? '登录成功。' : 'Signed in successfully.');
+      const welcomeCredits = json.signupBonus?.granted ? Number(json.signupBonus.credits ?? 0) : 0;
+      setNotice(
+        welcomeCredits > 0
+          ? isZh
+            ? `登录成功！已赠送 ${formatCredits(welcomeCredits)} 新用户 Credits。`
+            : `Signed in! You received ${formatCredits(welcomeCredits)} welcome Credits.`
+          : isZh
+            ? '登录成功。'
+            : 'Signed in successfully.',
+      );
     } catch {
       setError(isZh ? '网络异常，请稍后重试。' : 'Network error. Please try again.');
     } finally {
@@ -144,6 +343,9 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
         setError(isZh ? '退出登录失败，请稍后重试。' : 'Sign out failed. Please try again.');
         return;
       }
+      setActiveTopupId(null);
+      setActiveTopupStatus(null);
+      setTopupPollStopped(true);
       emitAuthChanged(false);
       await refreshOverview();
       router.refresh();
@@ -312,6 +514,9 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
         return;
       }
       setDeleteConfirmText('');
+      setActiveTopupId(null);
+      setActiveTopupStatus(null);
+      setTopupPollStopped(true);
       emitAuthChanged(false);
       await refreshOverview();
       router.refresh();
@@ -555,6 +760,222 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
         )}
       </section>
 
+      {/* Credits Wallet */}
+      {data.authenticated && data.credits && (
+        <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
+                {isZh ? 'Credits 钱包与充值' : 'Credits Wallet & Top-Up'}
+              </div>
+              <p className="text-xs text-[#5c5c5c] mt-0.5">
+                {isZh
+                  ? '100 Credits = $1.00 USD。购买报告优先扣除赠金，再扣除实充本金。'
+                  : '100 Credits = $1.00 USD. Bonus credits apply first before paid credits.'}
+              </p>
+            </div>
+            <div className="text-right">
+              <div className="text-2xl font-bold text-[#0e0f12] font-mono">
+                {formatCredits(data.credits.availableCredits)}
+              </div>
+              <div className="text-[11px] text-[#5c5c5c]">
+                {isZh ? '可用 Credits' : 'Available Credits'} ({formatCreditsUsd(data.credits.availableCredits)})
+              </div>
+            </div>
+          </div>
+
+          {data.credits.inDebt && (
+            <div className="rounded-lg border border-[#c96a56] bg-[#fbeae6] px-4 py-3 text-xs text-[#8e2f1b]">
+              {isZh
+                ? '当前账户存在争议/拒付回扣欠额，消费已暂时冻结，请联系 support@ichingnames.com 处理。'
+                : 'Your wallet has a pending chargeback balance adjustment. Spending is paused—please contact support@ichingnames.com.'}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-lg bg-[#f4f0e5] p-3.5">
+              <div className="text-[#536962]">{isZh ? '实充本金（永不过期）' : 'Paid Credits (Never Expire)'}</div>
+              <div className="text-lg font-bold font-mono text-[#103d36] mt-0.5">
+                {formatCredits(data.credits.paidBalance)}
+              </div>
+            </div>
+            <div className="rounded-lg bg-[#f4f0e5] p-3.5">
+              <div className="text-[#536962]">{isZh ? '活动赠金' : 'Bonus Credits'}</div>
+              <div className="text-lg font-bold font-mono text-[#a43d27] mt-0.5">
+                {formatCredits(data.credits.bonusBalance)}
+              </div>
+            </div>
+            <div className="rounded-lg bg-[#f4f0e5] p-3.5">
+              <div className="text-[#536962]">{isZh ? '14 天内将过期赠金' : 'Expiring Within 14 Days'}</div>
+              <div className="text-lg font-bold font-mono text-[#4e665f] mt-0.5">
+                {formatCredits(data.credits.expiringSoonCredits)}
+              </div>
+            </div>
+          </div>
+
+          {activeTopupId && activeTopupStatus && (
+            <div className="rounded-lg border border-[#156357] bg-[#e4ede5] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5 text-[#103d36]">
+                <div className="font-semibold">
+                  {activeTopupStatus.creditStatus === 'credited'
+                    ? isZh
+                      ? `充值已到账：+${formatCredits(activeTopupStatus.baseCredits + activeTopupStatus.bonusCredits)} Credits`
+                      : `Top-up credited: +${formatCredits(activeTopupStatus.baseCredits + activeTopupStatus.bonusCredits)} Credits`
+                    : activeTopupStatus.creditStatus === 'partial_clawed_back'
+                      ? isZh
+                        ? `充值已部分退款，剩余额度已保留（${activeTopupStatus.paymentStatus}）`
+                        : `Top-up partially refunded (${activeTopupStatus.paymentStatus})`
+                      : activeTopupStatus.creditStatus === 'dispute_held' ||
+                          activeTopupStatus.paymentStatus === 'disputed_open'
+                        ? isZh
+                          ? '该笔充值正在争议处理中，对应 Credits 已暂时冻结'
+                          : 'This top-up is under dispute; associated Credits are temporarily held'
+                        : activeTopupStatus.paymentStatus === 'fully_refunded' ||
+                            activeTopupStatus.paymentStatus === 'disputed_lost' ||
+                            activeTopupStatus.creditStatus === 'clawed_back'
+                          ? isZh
+                            ? `该笔充值已退款或已回扣（${activeTopupStatus.paymentStatus}）`
+                            : `Top-up refunded or reversed (${activeTopupStatus.paymentStatus})`
+                          : isZh
+                            ? `充值确认中（${activeTopupStatus.paymentStatus}）`
+                            : `Confirming top-up (${activeTopupStatus.paymentStatus})`}
+                </div>
+                <div className="font-mono text-[11px] text-[#294941]">{activeTopupId}</div>
+              </div>
+              {isDemoTopup && activeTopupStatus.paymentStatus === 'unpaid' && (
+                <button
+                  type="button"
+                  disabled={demoTopupBusy}
+                  onClick={handleSimulateDemoTopup}
+                  className="rounded-lg bg-[#103d36] text-[#fffaf0] px-3.5 py-2 font-semibold hover:bg-[#17554b] disabled:opacity-50 cursor-pointer"
+                >
+                  {demoTopupBusy
+                    ? isZh
+                      ? '正在模拟...'
+                      : 'Simulating...'
+                    : isZh
+                      ? `模拟充值成功 ($${(activeTopupStatus.amountCents / 100).toFixed(2)})`
+                      : `Simulate Paid ($${(activeTopupStatus.amountCents / 100).toFixed(2)})`}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Top-up Packs */}
+          <div className="space-y-3">
+            <div className="text-xs font-semibold text-[#0e0f12]">
+              {isZh ? '选择充值档位（固定档位享额外赠金）' : 'Top-Up Packs (Bonus Included)'}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {data.topupPacks.map((pack) => (
+                <div
+                  key={pack.code}
+                  className={`rounded-lg border p-4 flex flex-col justify-between gap-3 ${
+                    pack.recommended
+                      ? 'border-[#a43d27] bg-[#fbf7f4]'
+                      : 'border-[#e5e5e3] bg-[#fafaf8]'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-[#0e0f12]">
+                        {isZh ? pack.labelZh : pack.labelEn}
+                      </span>
+                      {(isZh ? pack.bonusLabelZh : pack.bonusLabelEn) && (
+                        <span className="rounded bg-[#a43d27] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                          {isZh ? pack.bonusLabelZh : pack.bonusLabelEn}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xl font-bold font-mono text-[#103d36]">
+                      {formatCredits(pack.totalCredits)}
+                      <span className="text-[11px] font-normal text-[#5c5c5c] ml-1">cr</span>
+                    </div>
+                    <div className="text-[11px] text-[#5c5c5c]">
+                      {pack.bonusCredits > 0
+                        ? isZh
+                          ? `本金 ${formatCredits(pack.baseCredits)} + 赠金 ${formatCredits(pack.bonusCredits)}`
+                          : `${formatCredits(pack.baseCredits)} paid + ${formatCredits(pack.bonusCredits)} bonus`
+                        : isZh
+                          ? `本金 ${formatCredits(pack.baseCredits)}`
+                          : `${formatCredits(pack.baseCredits)} paid credits`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={topupBusyPack !== null}
+                    onClick={() => handleStartTopup(pack.code)}
+                    className="w-full rounded-lg bg-[#0e0f12] text-white px-3 py-2 text-xs font-semibold hover:bg-[#26282e] disabled:opacity-50 cursor-pointer"
+                  >
+                    {topupBusyPack === pack.code
+                      ? isZh
+                        ? '跳转中...'
+                        : 'Opening...'
+                      : isZh
+                        ? `充值 ${pack.priceLabel}`
+                        : `Top Up ${pack.priceLabel}`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Redeem Code */}
+          <div className="border-t border-[#e5e5e3] pt-4 space-y-2.5">
+            <div className="text-xs font-semibold text-[#0e0f12]">
+              {isZh ? '兑换码' : 'Redeem a Code'}
+            </div>
+            <form onSubmit={handleRedeemCode} className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={redeemCodeInput}
+                onChange={(e) => setRedeemCodeInput(e.target.value)}
+                placeholder={isZh ? '输入兑换码（例如 IC-XXXX-XXXX）' : 'Enter code (e.g. IC-XXXX-XXXX)'}
+                className="flex-1 rounded-lg border border-[#d4d4d2] bg-white px-3.5 py-2 text-sm font-mono uppercase focus:outline-none focus:border-[#111111]"
+              />
+              <button
+                type="submit"
+                disabled={redeemBusy || !redeemCodeInput.trim()}
+                className="rounded-lg border border-[#103d36] bg-[#103d36] text-white px-5 py-2 text-xs font-semibold hover:bg-[#17554b] disabled:opacity-50 cursor-pointer"
+              >
+                {redeemBusy ? (isZh ? '兑换中...' : 'Redeeming...') : isZh ? '立即兑换' : 'Redeem'}
+              </button>
+            </form>
+          </div>
+
+          {/* Recent Ledger */}
+          {data.credits.recentLedger.length > 0 && (
+            <div className="border-t border-[#e5e5e3] pt-4 space-y-2">
+              <div className="text-xs font-semibold text-[#0e0f12]">
+                {isZh ? '最近 Credits 流水' : 'Recent Credits Activity'}
+              </div>
+              <div className="divide-y divide-[#efefef] text-xs">
+                {data.credits.recentLedger.slice(0, 8).map((entry) => (
+                  <div key={entry.id} className="py-2 flex items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="font-medium text-[#0e0f12]">
+                        {LEDGER_LABELS[entry.entryType]?.[isZh ? 'zh' : 'en'] ?? entry.entryType}
+                      </div>
+                      <div className="text-[11px] text-[#777777]">
+                        {new Date(entry.createdAt).toLocaleString()}
+                      </div>
+                    </div>
+                    <div
+                      className={`font-mono font-bold ${
+                        entry.deltaTotal >= 0 ? 'text-[#156357]' : 'text-[#8e2f1b]'
+                      }`}
+                    >
+                      {entry.deltaTotal >= 0 ? '+' : ''}
+                      {formatCredits(entry.deltaTotal)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* 02 My Profiles & Library */}
       {data.authenticated && (
         <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-6">
@@ -753,11 +1174,16 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
                   >
                     <div className="space-y-1">
                       <div className="font-bold text-sm text-[#0e0f12]">
-                        {isZh ? productMeta.shortNameZh : productMeta.shortNameEn} · US$
-                        {(o.amountCents / 100).toFixed(2)}
+                        {isZh ? productMeta.shortNameZh : productMeta.shortNameEn} ·{' '}
+                        {o.settlementMode === 'credits' && (o.priceCredits ?? 0) > 0
+                          ? `${formatCredits(o.priceCredits!)} Credits`
+                          : `US$${(o.amountCents / 100).toFixed(2)}`}
                       </div>
                       <div className="text-[#5c5c5c]">
-                        {o.paymentProvider ?? o.orderSource} · {o.paymentStatus} · {o.entitlementStatus}
+                        {o.settlementMode === 'credits'
+                          ? `credits (${o.paidCreditsUsed ?? 0} paid + ${o.bonusCreditsUsed ?? 0} bonus)`
+                          : (o.paymentProvider ?? o.orderSource)}{' '}
+                        · {o.paymentStatus} · {o.entitlementStatus}
                         {o.jobStatus ? ` · job: ${o.jobStatus}` : ''}
                       </div>
                     </div>

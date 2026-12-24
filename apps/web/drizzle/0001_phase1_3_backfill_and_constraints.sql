@@ -115,16 +115,42 @@ CREATE UNIQUE INDEX IF NOT EXISTS payment_refunds_provider_refund_uq
 CREATE INDEX IF NOT EXISTS payment_refunds_order_idx ON payment_refunds (order_id);
 
 -- Step 2: Backfill existing legacy orders (including stripe_session_id IS NULL) & stripe_events
-UPDATE orders
-SET
-  payment_provider = CASE
-    WHEN stripe_session_id LIKE 'cs_demo_%' THEN 'demo'
-    WHEN stripe_session_id IS NOT NULL THEN 'stripe'
-    ELSE 'stripe'
-  END,
-  provider_checkout_id = COALESCE(provider_checkout_id, stripe_session_id),
-  provider_payment_id = COALESCE(provider_payment_id, stripe_payment_intent_id)
-WHERE order_source = 'purchase' AND payment_provider IS NULL;
+-- Guard against overwriting pure-credits orders if re-run after 0004_credits_system.sql adds settlement_mode.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'orders'
+      AND column_name = 'settlement_mode'
+  ) THEN
+    EXECUTE $q$
+      UPDATE orders
+      SET
+        payment_provider = CASE
+          WHEN stripe_session_id LIKE 'cs_demo_%' THEN 'demo'
+          WHEN stripe_session_id IS NOT NULL THEN 'stripe'
+          ELSE 'stripe'
+        END,
+        provider_checkout_id = COALESCE(provider_checkout_id, stripe_session_id),
+        provider_payment_id = COALESCE(provider_payment_id, stripe_payment_intent_id)
+      WHERE order_source = 'purchase'
+        AND payment_provider IS NULL
+        AND settlement_mode <> 'credits'
+    $q$;
+  ELSE
+    UPDATE orders
+    SET
+      payment_provider = CASE
+        WHEN stripe_session_id LIKE 'cs_demo_%' THEN 'demo'
+        WHEN stripe_session_id IS NOT NULL THEN 'stripe'
+        ELSE 'stripe'
+      END,
+      provider_checkout_id = COALESCE(provider_checkout_id, stripe_session_id),
+      provider_payment_id = COALESCE(provider_payment_id, stripe_payment_intent_id)
+    WHERE order_source = 'purchase' AND payment_provider IS NULL;
+  END IF;
+END $$;
 
 INSERT INTO payment_webhook_events (provider, event_id, event_type, status, payload, received_at)
 SELECT

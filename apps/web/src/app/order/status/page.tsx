@@ -10,6 +10,15 @@ import { REPORT_PRODUCTS, type ReportProductType } from '@/lib/products';
 interface OrderStatusRes {
   orderId: string;
   productType?: ReportProductType;
+  settlementMode?: string;
+  selfRefundMode?: 'credits' | 'fiat';
+  remainingFiatRefundCents?: number;
+  priceCredits?: number | null;
+  paidCreditsUsed?: number;
+  bonusCreditsUsed?: number;
+  topupOrderId?: string | null;
+  topupAmountCents?: number | null;
+  autoPurchaseError?: string | null;
   amountCents?: number;
   paymentStatus: string;
   entitlementStatus: string;
@@ -62,6 +71,7 @@ function OrderStatusInner() {
   const stopPolling = Boolean(
     status &&
       (status.canReadReport ||
+        Boolean(status.autoPurchaseError) ||
         status.entitlementStatus === 'revoked_refund' ||
         status.entitlementStatus === 'revoked_deleted' ||
         status.jobStatus === 'failed_terminal'),
@@ -83,11 +93,12 @@ function OrderStatusInner() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          eventId: `evt_demo_${orderId}`,
+          eventId: `evt_demo_${status?.topupOrderId ?? orderId}`,
           eventType: 'checkout.session.completed',
           orderIdHint: orderId,
+          ...(status?.topupOrderId ? { topupOrderIdHint: status.topupOrderId } : {}),
           paymentStatus: 'paid',
-          amountTotalCents: status?.amountCents ?? 1999,
+          amountTotalCents: status?.topupAmountCents ?? status?.amountCents ?? 1900,
           currency: 'usd',
         }),
       });
@@ -136,9 +147,16 @@ function OrderStatusInner() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'refund' }),
       });
-      const json = (await res.json().catch(() => ({}))) as { mode?: string };
+      const json = (await res.json().catch(() => ({}))) as { mode?: string; refundedCredits?: number };
       if (res.status === 202 || json.mode === 'manual_requested') {
         setRefundMsg(dict.orderStatus.refundRequestedNotice);
+        await fetchStatus();
+      } else if (res.ok && json.mode === 'credits_refunded') {
+        setRefundMsg(
+          locale === 'zh'
+            ? `已退回 ${(json.refundedCredits ?? 0).toLocaleString()} Credits 至你的钱包，可前往个人中心（/setting）查看余额或重新购买。`
+            : `${(json.refundedCredits ?? 0).toLocaleString()} Credits have been returned to your wallet in Account & Settings (/setting).`,
+        );
         await fetchStatus();
       } else if (res.ok) {
         setRefundMsg(dict.orderStatus.refundSuccess);
@@ -163,9 +181,12 @@ function OrderStatusInner() {
   }
 
   const productMeta = REPORT_PRODUCTS[status?.productType ?? 'natal_blueprint'];
-  const priceDisplay = status?.amountCents
-    ? `$${(status.amountCents / 100).toFixed(2)}`
-    : productMeta.priceLabel;
+  const effectiveCents = status?.topupAmountCents ?? status?.amountCents ?? productMeta.amountCents;
+  const priceDisplay = `$${(effectiveCents / 100).toFixed(2)}`;
+  const refundDisplay =
+    status?.selfRefundMode === 'credits'
+      ? `${(status.priceCredits ?? productMeta.priceCredits).toLocaleString()} Credits`
+      : `$${((status?.remainingFiatRefundCents ?? effectiveCents) / 100).toFixed(2)}`;
 
   return (
     <div className="max-w-2xl mx-auto px-5 py-12 space-y-6">
@@ -228,6 +249,50 @@ function OrderStatusInner() {
               </div>
             </div>
 
+            {status.autoPurchaseError && (
+              <div className="rounded-lg bg-[#f5e9d8] border-l-4 border-[#b86035] p-4 text-xs text-[#7d3616] space-y-2">
+                {status.autoPurchaseError === 'ACCOUNT_IN_DEBT' ? (
+                  <>
+                    <div className="font-semibold">
+                      {locale === 'zh'
+                        ? '该账户存在未结清的争议/拒付回扣，自动解锁已暂停。'
+                        : 'Automatic purchase is paused due to an unresolved chargeback balance on this account.'}
+                    </div>
+                    <p>
+                      {locale === 'zh'
+                        ? '款项已记入账本抵扣欠额，请前往个人中心（/setting）查看或联系 support@ichingnames.com 处理。'
+                        : 'Please sign in to Account & Settings (/setting) to review your wallet balance, or contact support@ichingnames.com.'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-semibold">
+                      {locale === 'zh'
+                        ? '款项已安全充入你的 Credits 钱包，但自动扣款未完成。'
+                        : 'Your payment has been credited to your wallet, but automatic purchase did not complete.'}
+                    </div>
+                    <p>
+                      {locale === 'zh'
+                        ? '请前往个人中心查看 Credits 余额，或回到命盘页重新使用 Credits 一键解锁。'
+                        : 'Your credits are safe in your wallet. Visit Account & Settings to check your balance or retry unlocking from your chart.'}
+                    </p>
+                  </>
+                )}
+                <Link href="/setting" className="inline-block underline font-semibold text-[#103d36]">
+                  {locale === 'zh' ? '前往 Credits 钱包 →' : 'Go to Credits Wallet →'}
+                </Link>
+              </div>
+            )}
+
+            {status.settlementMode === 'credits' &&
+              (status.paidCreditsUsed ?? 0) + (status.bonusCreditsUsed ?? 0) > 0 && (
+                <div className="rounded-lg bg-[#f4f0e5] px-3.5 py-2 text-[11px] text-[#49675d]">
+                  {locale === 'zh'
+                    ? `Credits 结算明细：共 ${(status.paidCreditsUsed ?? 0) + (status.bonusCreditsUsed ?? 0)} credits（实充本金 ${status.paidCreditsUsed ?? 0} + 赠金 ${status.bonusCreditsUsed ?? 0}）`
+                    : `Credits breakdown: ${(status.paidCreditsUsed ?? 0) + (status.bonusCreditsUsed ?? 0)} credits (${status.paidCreditsUsed ?? 0} paid + ${status.bonusCreditsUsed ?? 0} bonus)`}
+                </div>
+              )}
+
             {status.canReadReport && (
               <div className="rounded-lg bg-[#e4ede5] border border-[#156357] p-4 flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#103d36]">
@@ -243,7 +308,10 @@ function OrderStatusInner() {
               </div>
             )}
 
-            {!isDemo && status.paymentStatus === 'unpaid' && status.entitlementStatus === 'inactive' && (
+            {!isDemo &&
+              !status.autoPurchaseError &&
+              status.paymentStatus === 'unpaid' &&
+              status.entitlementStatus === 'inactive' && (
               <div className="flex items-center gap-2 rounded-lg bg-[#f4f0e5] p-3.5 text-sm text-[#49675d]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#156357] shrink-0" />
                 <span>
@@ -316,7 +384,7 @@ function OrderStatusInner() {
                     ? locale === 'zh'
                       ? '正在提交退款...'
                       : 'Submitting Refund...'
-                    : `${dict.orderStatus.requestRefundBtn} (${priceDisplay})`}
+                    : `${dict.orderStatus.requestRefundBtn} (${refundDisplay})`}
                 </button>
               </div>
             )}
