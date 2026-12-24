@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { BrandLogo } from '@/components/BrandLogo';
 import { HeaderNav } from '@/components/HeaderNav';
 import { LocaleProvider } from '@/components/LocaleProvider';
 import { resolveActorFromNextCookies } from '@/lib/access/actor';
@@ -28,7 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs text-[#111111] border-b border-black/10 print:hidden">
             <div className="max-w-5xl mx-auto px-6 sm:px-10 h-16 flex items-center justify-between gap-4">
               <Link href="/" className="flex items-center gap-2.5 hover:opacity-75 transition-opacity">
-                <span className="text-lg text-black" aria-hidden="true">☯</span>
+                <BrandLogo size={30} />
                 <span className="font-serif-editorial text-lg sm:text-xl font-normal tracking-tight text-black">
                   {dict.nav.brand}
                 </span>
