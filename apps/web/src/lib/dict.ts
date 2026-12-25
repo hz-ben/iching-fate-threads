@@ -11,6 +11,8 @@ export interface UiDictionary {
     iching: string;
     recover: string;
     account: string;
+    accountLink: string;
+    profilesLink: string;
     privacy: string;
   };
   footer: {
@@ -290,6 +292,8 @@ const EN_DICT: UiDictionary = {
     iching: 'I Ching',
     recover: 'Recover Report',
     account: 'Account',
+    accountLink: 'Account',
+    profilesLink: 'Profiles',
     privacy: 'Privacy',
   },
   footer: {
@@ -642,6 +646,8 @@ const ZH_DICT: UiDictionary = {
     iching: '易经一问',
     recover: '找回报告',
     account: '账号设置',
+    accountLink: '账号',
+    profilesLink: '档案',
     privacy: '隐私政策',
   },
   footer: {

@@ -9,6 +9,7 @@ interface TaijiEmblemProps {
   size?: number;
   surface?: 'light' | 'dark';
   showTrigrams?: boolean;
+  spinCore?: boolean;
   className?: string;
 }
 
@@ -23,6 +24,7 @@ export function TaijiEmblem({
   size = 240,
   surface = 'light',
   showTrigrams = true,
+  spinCore = true,
   className = '',
 }: TaijiEmblemProps) {
   const isLight = surface === 'light';
@@ -68,6 +70,7 @@ export function TaijiEmblem({
 
         {showTrigrams && (
           <g
+            className="taiji-spin-ring"
             style={{
               transformOrigin: '160px 160px',
               animation:
@@ -104,12 +107,13 @@ export function TaijiEmblem({
         )}
 
         <g
+          className={spinCore ? 'taiji-spin-ring' : undefined}
           style={{
             transformOrigin: '160px 160px',
             animation:
-              mode === 'casting'
+              spinCore && mode === 'casting'
                 ? 'spin 9s linear infinite reverse'
-                : mode === 'breathing'
+                : spinCore && mode === 'breathing'
                   ? 'spin 96s linear infinite reverse'
                   : undefined,
           }}

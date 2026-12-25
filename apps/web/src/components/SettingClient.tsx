@@ -25,10 +25,18 @@ const LEDGER_LABELS: Record<string, { en: string; zh: string }> = {
   account_deleted: { en: 'Account Deleted', zh: '注销清零' },
 };
 
-export function SettingClient({ initialOverview }: { initialOverview: MeOverviewPayload }) {
+export function SettingClient({
+  initialOverview,
+  view = 'account',
+}: {
+  initialOverview: MeOverviewPayload;
+  view?: 'account' | 'profiles';
+}) {
   const router = useRouter();
   const { locale } = useLocale();
   const isZh = locale === 'zh';
+  const isAccountView = view === 'account';
+  const isProfilesView = view === 'profiles';
 
   const [data, setData] = useState<MeOverviewPayload>(initialOverview);
   const [notice, setNotice] = useState<string | null>(null);
@@ -99,14 +107,14 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
   }, [data.pendingAnonymous]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (!isAccountView || typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     const tid = sp.get('topup_order_id')?.trim() || null;
     if (tid) {
       setActiveTopupId(tid);
       setIsDemoTopup(sp.get('demo_topup') === '1');
     }
-  }, []);
+  }, [isAccountView]);
 
   const pollActiveTopup = useCallback(async () => {
     if (!activeTopupId || !data.authenticated) return;
@@ -146,7 +154,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
   }, [activeTopupId, data.authenticated, refreshOverview]);
 
   useEffect(() => {
-    if (!activeTopupId || !data.authenticated || topupPollStopped) return;
+    if (!isAccountView || !activeTopupId || !data.authenticated || topupPollStopped) return;
     if (
       activeTopupStatus?.creditStatus === 'credited' ||
       activeTopupStatus?.creditStatus === 'partial_clawed_back' ||
@@ -162,6 +170,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
     const timer = setInterval(pollActiveTopup, 2500);
     return () => clearInterval(timer);
   }, [
+    isAccountView,
     activeTopupId,
     activeTopupStatus?.creditStatus,
     activeTopupStatus?.paymentStatus,
@@ -537,18 +546,48 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-      <div className="space-y-2">
-        <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#111111]">
-          {isZh ? '账号与权益中心' : 'Account & Settings'}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-2">
+          <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#111111]">
+            {isAccountView
+              ? isZh
+                ? '账号与权益中心'
+                : 'Account & Billing'
+              : isZh
+                ? '个人与亲友档案'
+                : 'Profiles & Library'}
+          </div>
+          <h1 className="font-serif-editorial text-3xl font-bold text-[#0e0f12]">
+            {isAccountView
+              ? isZh
+                ? '账号、钱包与订单管理'
+                : 'Account, Credits & Orders'
+              : isZh
+                ? '命盘档案与历史记录'
+                : 'Saved Profiles & History'}
+          </h1>
+          <p className="text-sm text-[#5c5c5c]">
+            {isAccountView
+              ? isZh
+                ? '无需登录也可先免费排盘与起卦；邮箱登录后可管理 Credits 钱包、已购报告与账号安全。'
+                : 'Explore charts and I Ching anonymously anytime; sign in with email to manage your Credits wallet, orders, and account settings.'
+              : isZh
+                ? '集中管理本人与亲友命盘档案，随时回看历次八字排盘与易经自省记录。'
+                : 'Manage personal and family profiles, and revisit your saved BaZi charts and I Ching reflection sessions.'}
+          </p>
         </div>
-        <h1 className="font-serif-editorial text-3xl font-bold text-[#0e0f12]">
-          {isZh ? '个人中心、档案与订单管理' : 'Account, Profiles & Orders'}
-        </h1>
-        <p className="text-sm text-[#5c5c5c]">
-          {isZh
-            ? '无需登录也可先免费排盘与起卦；邮箱登录后可跨设备查看全部历史报告与管理亲友档案。'
-            : 'Explore charts and I Ching anonymously anytime; sign in with email to sync reports and manage profiles across devices.'}
-        </p>
+        <Link
+          href={isAccountView ? '/profiles' : '/account'}
+          className="shrink-0 inline-flex items-center gap-1.5 border border-[#111111]/25 px-3.5 py-2 text-xs font-mono uppercase tracking-[0.1em] text-[#111111] hover:bg-[#111111] hover:text-white transition-colors"
+        >
+          {isAccountView
+            ? isZh
+              ? '前往档案 →'
+              : 'Go to Profiles →'
+            : isZh
+              ? '前往账号 →'
+              : 'Go to Account →'}
+        </Link>
       </div>
 
       {error && (
@@ -563,6 +602,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
       )}
 
       {/* 01 Account & Sign-In */}
+      {isAccountView && (
       <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-4">
         <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
           01 · {isZh ? '账户与登录' : 'Account & Sign-In'}
@@ -759,9 +799,10 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
           </div>
         )}
       </section>
+      )}
 
       {/* Credits Wallet */}
-      {data.authenticated && data.credits && (
+      {isAccountView && data.authenticated && data.credits && (
         <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -976,11 +1017,30 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
         </section>
       )}
 
-      {/* 02 My Profiles & Library */}
-      {data.authenticated && (
+      {/* Profiles & Library (for /profiles view) */}
+      {isProfilesView && !data.authenticated && (
+        <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
+            {isZh ? '需要登录' : 'Sign In Required'}
+          </div>
+          <p className="text-sm text-[#4a4a4a]">
+            {isZh
+              ? '请先通过邮箱验证码登录账号，即可跨设备创建与管理个人及亲友档案，并同步历次八字排盘与易经自省记录。'
+              : 'Sign in with your email code to create and manage personal or family profiles and sync your BaZi and I Ching history across devices.'}
+          </p>
+          <Link
+            href="/account"
+            className="inline-block rounded-lg bg-[#111111] text-[#ffffff] px-4 py-2 text-xs font-semibold hover:bg-[#0e0f12]"
+          >
+            {isZh ? '前往账号页登录' : 'Sign In on Account Page'}
+          </Link>
+        </section>
+      )}
+
+      {isProfilesView && data.authenticated && (
         <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-6">
           <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
-            02 · {isZh ? '我的档案与历史记录' : 'My Profiles & Library'}
+            {isZh ? '我的档案与历史记录' : 'My Profiles & Library'}
           </div>
 
           <div className="space-y-3">
@@ -1153,11 +1213,11 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
         </section>
       )}
 
-      {/* 03 Orders & Refunds */}
-      {data.authenticated && (
+      {/* 02 Orders & Refunds */}
+      {isAccountView && data.authenticated && (
         <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
-            03 · {isZh ? '订单与报告' : 'Orders & Reports'}
+            02 · {isZh ? '订单与报告' : 'Orders & Reports'}
           </div>
           {data.orders.length === 0 ? (
             <p className="text-sm text-[#5c5c5c]">
@@ -1227,10 +1287,11 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
         </section>
       )}
 
-      {/* 04 Preferences & Danger Zone */}
+      {/* 03 Preferences & Danger Zone */}
+      {isAccountView && (
       <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-5">
         <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
-          04 · {isZh ? '偏好与账号注销' : 'Preferences & Danger Zone'}
+          03 · {isZh ? '偏好与账号注销' : 'Preferences & Danger Zone'}
         </div>
 
         <div className="flex items-center justify-between gap-4">
@@ -1286,6 +1347,7 @@ export function SettingClient({ initialOverview }: { initialOverview: MeOverview
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

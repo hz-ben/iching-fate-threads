@@ -31,6 +31,35 @@ h1, h2, h3, .font-serif-editorial {
   background-size: 64px 64px;
 }
 
+@keyframes taiji-drop-bounce {
+  0% {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.82);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(6px) scale(1.03);
+  }
+  82% {
+    transform: translateY(-2px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-taiji-drop {
+  animation: taiji-drop-bounce 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-taiji-drop,
+  .taiji-spin-ring {
+    animation: none !important;
+  }
+}
+
 @page {
   size: A4;
   margin: 14mm 15mm;

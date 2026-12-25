@@ -1,12 +1,26 @@
-import { SettingClient } from '@/components/SettingClient';
-import { resolveActorFromNextCookies } from '@/lib/access/actor';
-import { buildMeOverview } from '@/lib/me-overview';
+import { redirect } from 'next/navigation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export default async function SettingPage() {
-  const actor = await resolveActorFromNextCookies();
-  const initialOverview = await buildMeOverview(actor);
-  return <SettingClient initialOverview={initialOverview} />;
+export default async function SettingRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const resolved = await searchParams;
+  const qs = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(resolved)) {
+    if (typeof value === 'string') {
+      qs.set(key, value);
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        qs.append(key, item);
+      }
+    }
+  }
+
+  const query = qs.toString();
+  redirect(query ? `/account?${query}` : '/account');
 }
