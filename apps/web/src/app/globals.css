@@ -31,79 +31,82 @@ h1, h2, h3, .font-serif-editorial {
   background-size: 64px 64px;
 }
 
-/* Warm Xuan paper + pine-soot gradient ink surfaces */
+/* Clean crisp paper + layered Chinese ink-wash gradient surfaces */
 .surface-paper-ink {
-  background-color: #faf8f5;
+  background:
+    radial-gradient(ellipse 68% 48% at 15% 10%, rgba(72, 80, 92, 0.055) 0%, transparent 65%),
+    radial-gradient(ellipse 62% 45% at 88% 72%, rgba(88, 96, 108, 0.05) 0%, transparent 65%),
+    #fdfdfc;
 }
 
 .bg-editorial-grid-soft {
   background-image:
-    linear-gradient(to right, rgba(42, 36, 30, 0.024) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(42, 36, 30, 0.024) 1px, transparent 1px);
+    linear-gradient(to right, rgba(26, 29, 33, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(26, 29, 33, 0.022) 1px, transparent 1px);
   background-size: 64px 64px;
 }
 
 .surface-ink-dark {
   background:
-    radial-gradient(ellipse 80% 60% at 18% 12%, rgba(212, 195, 176, 0.09) 0%, transparent 62%),
-    radial-gradient(ellipse 70% 55% at 86% 88%, rgba(168, 150, 132, 0.08) 0%, transparent 64%),
-    linear-gradient(155deg, #27231f 0%, #1e1b18 48%, #2e2924 100%);
+    radial-gradient(ellipse 75% 60% at 14% 12%, rgba(140, 152, 168, 0.28) 0%, transparent 62%),
+    radial-gradient(ellipse 68% 58% at 88% 82%, rgba(112, 124, 140, 0.24) 0%, transparent 64%),
+    linear-gradient(142deg, #3c434d 0%, #242930 46%, #16191e 100%);
 }
 
 .surface-ink-button {
-  background: linear-gradient(135deg, #2e2924 0%, #1f1c19 100%);
+  background: linear-gradient(135deg, #363d46 0%, #1c2026 100%);
   transition: background 180ms ease, opacity 180ms ease;
 }
 
 .surface-ink-button:hover {
-  background: linear-gradient(135deg, #3c3630 0%, #292521 100%);
+  background: linear-gradient(135deg, #454d58 0%, #272c34 100%);
 }
 
 @keyframes ink-drift-a {
   0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.9;
+    transform: translate3d(-4%, -2%, 0) scale(1) rotate(-3deg);
+    opacity: 0.78;
   }
   50% {
-    transform: translate3d(38px, 24px, 0) scale(1.07);
+    transform: translate3d(14%, 8%, 0) scale(1.12) rotate(4deg);
     opacity: 1;
   }
 }
 
 @keyframes ink-drift-b {
   0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.85;
+    transform: translate3d(4%, 0%, 0) scale(1.02) rotate(3deg);
+    opacity: 0.75;
   }
   50% {
-    transform: translate3d(-44px, 30px, 0) scale(1.09);
+    transform: translate3d(-15%, 10%, 0) scale(1.14) rotate(-4deg);
     opacity: 1;
   }
 }
 
 @keyframes ink-drift-c {
   0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.88;
+    transform: translate3d(-6%, 4%, 0) scale(0.98) rotate(-2deg);
+    opacity: 0.72;
   }
   50% {
-    transform: translate3d(28px, -26px, 0) scale(1.06);
+    transform: translate3d(12%, -9%, 0) scale(1.1) rotate(3deg);
     opacity: 1;
   }
 }
 
 .ink-drift-a {
-  animation: ink-drift-a 24s ease-in-out infinite;
+  animation: ink-drift-a 14s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .ink-drift-b {
-  animation: ink-drift-b 30s ease-in-out infinite;
+  animation: ink-drift-b 18s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
 .ink-drift-c {
-  animation: ink-drift-c 36s ease-in-out infinite;
+  animation: ink-drift-c 22s ease-in-out infinite;
   will-change: transform, opacity;
 }
 

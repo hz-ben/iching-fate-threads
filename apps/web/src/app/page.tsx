@@ -14,11 +14,11 @@ export default async function HomePage() {
       {/* 1. Spacious WHITE Hero + Clickable Taiji & 60s Philosophy Primer */}
       <HomeTaijiHero />
 
-      {/* 2. Warm Gradient Pine-Soot Ink Manifesto Band ("WHAT IS THIS") */}
-      <section className="surface-ink-dark relative overflow-hidden text-[#f7f4ef] pt-36 sm:pt-40 pb-20 sm:pb-24 px-6 sm:px-10">
+      {/* 2. Layered Gradient Ink-Wash Manifesto Band ("WHAT IS THIS") */}
+      <section className="surface-ink-dark relative overflow-hidden text-[#f5f7f9] pt-36 sm:pt-40 pb-20 sm:pb-24 px-6 sm:px-10">
         <InkWashBackdrop variant="dark" />
         <div className="relative z-10 max-w-5xl mx-auto space-y-12">
-          <div className="text-center text-[11px] font-mono uppercase tracking-[0.24em] text-[#e8e1d7]/55">
+          <div className="text-center text-[11px] font-mono uppercase tracking-[0.24em] text-[#dce2ea]/65">
             {zh ? 'WHAT IS THIS · 我们的方式' : 'WHAT IS THIS'}
           </div>
 
@@ -62,8 +62,8 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 3. Warm Xuan Paper Editorial Teaching & Dialogue Sections */}
-      <div className="surface-paper-ink bg-editorial-grid-soft text-[#1f1c19] relative overflow-hidden">
+      {/* 3. Crisp Paper Editorial Teaching & Dialogue Sections */}
+      <div className="surface-paper-ink bg-editorial-grid-soft text-[#1a1d21] relative overflow-hidden">
         <InkWashBackdrop variant="light" />
         <div className="relative z-10">
         {/* 01 · Teaching BaZi */}
@@ -197,10 +197,10 @@ export default async function HomePage() {
         </div>
       </div>
 
-      {/* 4. Full-bleed Warm Gradient Ink Primary Action Band: Real BirthChartForm + I Ching Link */}
+      {/* 4. Full-bleed Layered Ink-Wash Primary Action Band: Real BirthChartForm + I Ching Link */}
       <section
         id="birth-chart-band"
-        className="surface-ink-dark relative overflow-hidden text-[#f7f4ef] py-20 sm:py-28 px-6 sm:px-10"
+        className="surface-ink-dark relative overflow-hidden text-[#f5f7f9] py-20 sm:py-28 px-6 sm:px-10"
       >
         <InkWashBackdrop variant="dark" />
         <div className="relative z-10 max-w-4xl mx-auto space-y-10">

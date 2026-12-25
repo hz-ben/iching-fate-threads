@@ -9,18 +9,26 @@ export function InkWashBackdrop({
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 overflow-hidden select-none print:hidden"
       >
+        {/* Luminous pale-ink mist drifting across deep ink */}
         <div
-          className="ink-wash-blob ink-drift-a absolute -top-28 -left-24 w-[36rem] h-[36rem] rounded-full blur-3xl"
+          className="ink-drift-a absolute -top-24 -left-24 w-[48rem] h-[24rem] rounded-full blur-3xl"
           style={{
             background:
-              'radial-gradient(circle, rgba(226, 210, 192, 0.09) 0%, rgba(226, 210, 192, 0.03) 45%, transparent 72%)',
+              'radial-gradient(ellipse at center, rgba(214, 222, 232, 0.22) 0%, rgba(168, 178, 192, 0.10) 45%, transparent 74%)',
           }}
         />
         <div
-          className="ink-wash-blob ink-drift-b absolute -bottom-32 -right-20 w-[40rem] h-[40rem] rounded-full blur-3xl"
+          className="ink-drift-b absolute top-[28%] -right-28 w-[44rem] h-[22rem] rounded-full blur-3xl"
           style={{
             background:
-              'radial-gradient(circle, rgba(188, 168, 148, 0.08) 0%, rgba(188, 168, 148, 0.025) 48%, transparent 74%)',
+              'radial-gradient(ellipse at center, rgba(186, 196, 210, 0.18) 0%, rgba(132, 144, 158, 0.08) 48%, transparent 75%)',
+          }}
+        />
+        <div
+          className="ink-drift-c absolute -bottom-24 left-[22%] w-[42rem] h-[20rem] rounded-full blur-3xl"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(226, 232, 240, 0.15) 0%, rgba(154, 164, 178, 0.06) 50%, transparent 74%)',
           }}
         />
       </div>
@@ -32,28 +40,28 @@ export function InkWashBackdrop({
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden select-none print:hidden"
     >
-      {/* Warm tea-mist wash drifting gently on Xuan paper */}
+      {/* Elongated pale ink-smoke plume drifting left-to-right */}
       <div
-        className="ink-wash-blob ink-drift-a absolute -top-24 left-[4%] w-[34rem] h-[34rem] rounded-full blur-3xl"
+        className="ink-drift-a absolute -top-16 -left-16 w-[46rem] h-[20rem] rounded-full blur-3xl"
         style={{
           background:
-            'radial-gradient(circle, rgba(196, 166, 142, 0.14) 0%, rgba(196, 166, 142, 0.045) 48%, transparent 74%)',
+            'radial-gradient(ellipse at center, rgba(64, 72, 82, 0.14) 0%, rgba(92, 102, 114, 0.07) 48%, transparent 74%)',
         }}
       />
-      {/* Pale pine-soot smoke wash */}
+      {/* Soft misty ink cloud drifting across right side */}
       <div
-        className="ink-wash-blob ink-drift-b absolute top-[18%] right-[-6%] w-[38rem] h-[38rem] rounded-full blur-3xl"
+        className="ink-drift-b absolute top-[22%] -right-20 w-[44rem] h-[22rem] rounded-full blur-3xl"
         style={{
           background:
-            'radial-gradient(circle, rgba(112, 102, 92, 0.085) 0%, rgba(112, 102, 92, 0.028) 46%, transparent 74%)',
+            'radial-gradient(ellipse at center, rgba(84, 92, 104, 0.13) 0%, rgba(118, 126, 138, 0.06) 50%, transparent 74%)',
         }}
       />
-      {/* Soft warm parchment cloud */}
+      {/* Gentle lower ink-wash ribbon */}
       <div
-        className="ink-wash-blob ink-drift-c absolute bottom-[-10%] left-[28%] w-[32rem] h-[32rem] rounded-full blur-3xl"
+        className="ink-drift-c absolute bottom-[-8%] left-[18%] w-[42rem] h-[19rem] rounded-full blur-3xl"
         style={{
           background:
-            'radial-gradient(circle, rgba(206, 174, 152, 0.12) 0%, rgba(206, 174, 152, 0.035) 50%, transparent 74%)',
+            'radial-gradient(ellipse at center, rgba(72, 80, 92, 0.11) 0%, rgba(110, 118, 130, 0.05) 52%, transparent 74%)',
         }}
       />
     </div>
