@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { InkWashBackdrop } from '@/components/InkWashBackdrop';
 import { useLocale } from '@/components/LocaleProvider';
 import { TaijiEmblem } from '@/components/TaijiEmblem';
 
@@ -16,21 +17,22 @@ export function HomeTaijiHero() {
   }
 
   return (
-    <section className="bg-white bg-editorial-grid text-[#111111] pt-16 sm:pt-24 pb-0 px-6 sm:px-10 text-center relative">
-      <div className="max-w-3xl mx-auto space-y-6">
-        <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-black/45">
+    <section className="surface-paper-ink bg-editorial-grid-soft text-[#1f1c19] pt-16 sm:pt-24 pb-0 px-6 sm:px-10 text-center relative overflow-x-clip">
+      <InkWashBackdrop variant="light" />
+      <div className="relative z-10 max-w-3xl mx-auto space-y-6">
+        <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#575049]/80">
           {zh
             ? '真太阳时五行历法 · 古典易经 · 文化与自我反思'
             : 'TRUE-SOLAR FIVE ELEMENTS · CLASSICAL I CHING · SELF-REFLECTION'}
         </div>
 
-        <h1 className="font-serif-editorial text-4xl sm:text-6xl font-normal tracking-tight leading-[1.12] text-black">
+        <h1 className="font-serif-editorial text-4xl sm:text-6xl font-normal tracking-tight leading-[1.12] text-[#1f1c19]">
           {zh
             ? '于喧嚣之外，观己心象'
             : 'A quiet mirror for the patterns beneath your life.'}
         </h1>
 
-        <p className="text-sm sm:text-base text-black/60 max-w-xl mx-auto leading-[1.85]">
+        <p className="text-sm sm:text-base text-[#524c45] max-w-xl mx-auto leading-[1.85]">
           {zh
             ? '结合精确天文历法与三千年东方象征体系，不谈宿命吉凶，也不替你做决定——只提供一套清晰、冷静的自我观察语言。'
             : 'Deterministic astronomical charts and classical hexagrams—stripped of superstition, built to help you reflect calmly on your temperament and timing.'}
@@ -40,20 +42,20 @@ export function HomeTaijiHero() {
           <button
             type="button"
             onClick={scrollToChartBand}
-            className="px-7 py-3.5 bg-black text-white hover:bg-black/80 transition-colors cursor-pointer"
+            className="surface-ink-button px-7 py-3.5 text-[#faf8f5] cursor-pointer shadow-xs"
           >
             {zh ? '开始免费排盘' : 'GET YOUR FREE CHART'}
           </button>
           <Link
             href="/iching"
-            className="border-b border-black pb-1 hover:opacity-60 transition-opacity"
+            className="text-[#26231f] border-b border-[#26231f]/70 pb-1 hover:opacity-60 transition-opacity"
           >
             {zh ? '易经一事一问' : 'I CHING REFLECTION'} →
           </Link>
         </div>
       </div>
 
-      {/* Centered Taiji emblem straddling the white-to-black boundary; click toggles 60s Philosophy Primer */}
+      {/* Centered Taiji emblem straddling the Xuan-paper-to-ink boundary; click toggles 60s Philosophy Primer */}
       <div className="mt-14 sm:mt-16 -mb-24 sm:-mb-28 relative z-10 flex flex-col items-center">
         <button
           type="button"
@@ -67,14 +69,14 @@ export function HomeTaijiHero() {
               : zh ? '点击太极，60 秒了解底层东方哲学' : 'Click the Taiji for a 60-second philosophy primer'
           }
         >
-          <div className="rounded-full bg-white p-3 shadow-xs transition-transform duration-300 group-hover:scale-[1.03] group-focus-visible:ring-2 group-focus-visible:ring-black">
+          <div className="rounded-full bg-[#faf8f5]/95 p-3 shadow-[0_14px_38px_rgba(35,30,24,0.12)] ring-1 ring-[#23201d]/10 transition-transform duration-300 group-hover:scale-[1.03] group-focus-visible:ring-2 group-focus-visible:ring-[#23201d]">
             <TaijiEmblem
               mode={philosophyOpen ? 'casting' : 'breathing'}
               size={224}
               surface="light"
             />
           </div>
-          <span className="mt-3 inline-block px-3.5 py-1 bg-white/95 border border-black/20 text-[10px] font-mono uppercase tracking-[0.16em] text-black/80 group-hover:bg-black group-hover:text-white transition-colors shadow-xs">
+          <span className="mt-3 inline-block px-3.5 py-1 bg-[#faf8f5]/95 border border-[#23201d]/18 text-[10px] font-mono uppercase tracking-[0.16em] text-[#2b2723] group-hover:bg-[#27231f] group-hover:text-[#faf8f5] transition-colors shadow-xs">
             {philosophyOpen
               ? zh ? '再次点击太极 · 收起科普' : 'TAP TAIJI AGAIN · CLOSE'
               : zh ? '轻触太极 · 60 秒底层哲学科普' : 'TAP TAIJI · 60-SEC PHILOSOPHY PRIMER'}
@@ -84,7 +86,7 @@ export function HomeTaijiHero() {
         {philosophyOpen && (
           <div
             id="taiji-philosophy-primer"
-            className="mt-6 w-full max-w-4xl bg-white text-[#111111] border border-black text-left shadow-2xl"
+            className="mt-6 w-full max-w-4xl bg-[#fffefd]/95 backdrop-blur-xs text-[#1f1c19] border border-[#23201d]/20 text-left shadow-[0_24px_60px_rgba(35,30,24,0.14)]"
           >
             <div className="px-6 sm:px-8 py-5 border-b border-black/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="space-y-1">

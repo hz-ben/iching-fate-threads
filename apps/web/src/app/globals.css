@@ -31,6 +31,82 @@ h1, h2, h3, .font-serif-editorial {
   background-size: 64px 64px;
 }
 
+/* Warm Xuan paper + pine-soot gradient ink surfaces */
+.surface-paper-ink {
+  background-color: #faf8f5;
+}
+
+.bg-editorial-grid-soft {
+  background-image:
+    linear-gradient(to right, rgba(42, 36, 30, 0.024) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(42, 36, 30, 0.024) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.surface-ink-dark {
+  background:
+    radial-gradient(ellipse 80% 60% at 18% 12%, rgba(212, 195, 176, 0.09) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 55% at 86% 88%, rgba(168, 150, 132, 0.08) 0%, transparent 64%),
+    linear-gradient(155deg, #27231f 0%, #1e1b18 48%, #2e2924 100%);
+}
+
+.surface-ink-button {
+  background: linear-gradient(135deg, #2e2924 0%, #1f1c19 100%);
+  transition: background 180ms ease, opacity 180ms ease;
+}
+
+.surface-ink-button:hover {
+  background: linear-gradient(135deg, #3c3630 0%, #292521 100%);
+}
+
+@keyframes ink-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(38px, 24px, 0) scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes ink-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(-44px, 30px, 0) scale(1.09);
+    opacity: 1;
+  }
+}
+
+@keyframes ink-drift-c {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.88;
+  }
+  50% {
+    transform: translate3d(28px, -26px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+.ink-drift-a {
+  animation: ink-drift-a 24s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ink-drift-b {
+  animation: ink-drift-b 30s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ink-drift-c {
+  animation: ink-drift-c 36s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @keyframes taiji-drop-bounce {
   0% {
     opacity: 0;
@@ -55,7 +131,10 @@ h1, h2, h3, .font-serif-editorial {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-taiji-drop,
-  .taiji-spin-ring {
+  .taiji-spin-ring,
+  .ink-drift-a,
+  .ink-drift-b,
+  .ink-drift-c {
     animation: none !important;
   }
 }
