@@ -10,6 +10,7 @@ interface TaijiEmblemProps {
   surface?: 'light' | 'dark';
   showTrigrams?: boolean;
   spinCore?: boolean;
+  hoveredHalf?: 'yin' | 'yang' | null;
   className?: string;
 }
 
@@ -25,6 +26,7 @@ export function TaijiEmblem({
   surface = 'light',
   showTrigrams = true,
   spinCore = true,
+  hoveredHalf = null,
   className = '',
 }: TaijiEmblemProps) {
   const isLight = surface === 'light';
@@ -32,8 +34,8 @@ export function TaijiEmblem({
   const glyphPrimary = isLight ? '#111111' : '#ffffff';
   const glyphSecondary = isLight ? 'rgba(17, 17, 17, 0.45)' : 'rgba(255, 255, 255, 0.45)';
   const rimStroke = isLight ? '#111111' : 'rgba(255, 255, 255, 0.85)';
-  const yangFill = '#ffffff';
-  const yinFill = '#111111';
+  const yangFill = hoveredHalf === 'yang' ? '#f2f2ef' : '#ffffff';
+  const yinFill = hoveredHalf === 'yin' ? '#262626' : '#111111';
 
   const spinDuration =
     mode === 'casting' ? '14s' : mode === 'breathing' ? '72s' : '0s';
@@ -125,10 +127,12 @@ export function TaijiEmblem({
             fill={yinFill}
             stroke={rimStroke}
             strokeWidth="1.5"
+            className="transition-colors duration-150"
           />
           <path
             d="M 160 72 A 88 88 0 0 1 160 248 A 44 44 0 0 1 160 160 A 44 44 0 0 0 160 72 Z"
             fill={yangFill}
+            className="transition-colors duration-150"
           />
           <circle cx="160" cy="116" r="10.5" fill={yinFill} />
           <circle cx="160" cy="204" r="10.5" fill={yangFill} />

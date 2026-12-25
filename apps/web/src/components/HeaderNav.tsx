@@ -20,6 +20,7 @@ export function HeaderNav({ initialIsLoggedIn }: { initialIsLoggedIn: boolean })
   const pathname = usePathname();
   const [isLoggedIn, setIsLoggedIn] = useState(initialIsLoggedIn);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hoveredHalf, setHoveredHalf] = useState<'yin' | 'yang' | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -29,7 +30,14 @@ export function HeaderNav({ initialIsLoggedIn }: { initialIsLoggedIn: boolean })
 
   useEffect(() => {
     setMenuOpen(false);
+    setHoveredHalf(null);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      setHoveredHalf(null);
+    }
+  }, [menuOpen]);
 
   useEffect(() => {
     function handleAuthChanged(event: Event) {
@@ -119,31 +127,50 @@ export function HeaderNav({ initialIsLoggedIn }: { initialIsLoggedIn: boolean })
           >
             <div className="animate-taiji-drop relative w-[224px] h-[224px] rounded-full bg-white border border-black/15 shadow-[0_18px_48px_rgba(0,0,0,0.18)] p-1.5 flex items-center justify-center">
               <div className="pointer-events-none">
-                <TaijiEmblem mode="breathing" spinCore={false} size={212} surface="light" />
+                <TaijiEmblem
+                  mode="breathing"
+                  spinCore={false}
+                  hoveredHalf={hoveredHalf}
+                  size={212}
+                  surface="light"
+                />
               </div>
 
               {/* Interactive left (Yin / Account) & right (Yang / Profiles) Taiji halves */}
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-[116px] h-[116px] rounded-full overflow-hidden flex pointer-events-auto">
+                <div
+                  className="w-[116px] h-[116px] rounded-full overflow-hidden flex pointer-events-auto"
+                  onMouseLeave={() => setHoveredHalf(null)}
+                >
                   <Link
                     href="/account"
                     aria-current={pathname === '/account' ? 'page' : undefined}
+                    onMouseEnter={() => setHoveredHalf('yin')}
+                    onFocus={() => setHoveredHalf('yin')}
+                    onBlur={() => setHoveredHalf(null)}
                     onClick={() => setMenuOpen(false)}
-                    className={`w-1/2 h-full flex items-center justify-center pb-5 pr-1 text-[10px] font-sans font-semibold normal-case tracking-[0.01em] whitespace-nowrap text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white ${
+                    className={`group w-1/2 h-full flex items-center justify-center pb-5 pr-1 text-[10px] font-sans font-semibold normal-case tracking-[0.01em] whitespace-nowrap text-white focus-visible:outline-none ${
                       pathname === '/account' ? 'underline underline-offset-4' : ''
                     }`}
                   >
-                    {dict.nav.accountLink}
+                    <span className="transition-transform duration-150 group-hover:scale-105 group-focus-visible:underline group-focus-visible:underline-offset-4">
+                      {dict.nav.accountLink}
+                    </span>
                   </Link>
                   <Link
                     href="/profiles"
                     aria-current={pathname === '/profiles' ? 'page' : undefined}
+                    onMouseEnter={() => setHoveredHalf('yang')}
+                    onFocus={() => setHoveredHalf('yang')}
+                    onBlur={() => setHoveredHalf(null)}
                     onClick={() => setMenuOpen(false)}
-                    className={`w-1/2 h-full flex items-center justify-center pt-5 pl-1 text-[10px] font-sans font-semibold normal-case tracking-[0.01em] whitespace-nowrap text-[#111111] transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black ${
+                    className={`group w-1/2 h-full flex items-center justify-center pt-5 pl-1 text-[10px] font-sans font-semibold normal-case tracking-[0.01em] whitespace-nowrap text-[#111111] focus-visible:outline-none ${
                       pathname === '/profiles' ? 'underline underline-offset-4' : ''
                     }`}
                   >
-                    {dict.nav.profilesLink}
+                    <span className="transition-transform duration-150 group-hover:scale-105 group-focus-visible:underline group-focus-visible:underline-offset-4">
+                      {dict.nav.profilesLink}
+                    </span>
                   </Link>
                 </div>
               </div>
