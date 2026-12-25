@@ -18,7 +18,7 @@ export function HomeTaijiHero() {
 
   return (
     <section className="surface-paper-ink bg-editorial-grid-soft text-[#1a1d21] pt-16 sm:pt-24 pb-0 px-6 sm:px-10 text-center relative overflow-x-clip">
-      <InkWashBackdrop variant="light" />
+      <InkWashBackdrop />
       <div className="relative z-10 max-w-3xl mx-auto space-y-6">
         <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#555d66]">
           {zh
