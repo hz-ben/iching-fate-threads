@@ -19,17 +19,17 @@ export function HomeTaijiHero() {
   return (
     <section className="surface-paper-ink bg-editorial-grid-soft text-[#1a1d21] pt-16 sm:pt-24 pb-0 px-6 sm:px-10 text-center relative overflow-x-clip">
       <InkWashBackdrop />
-      <div className="relative z-10 max-w-3xl mx-auto space-y-6">
+      <div className="relative z-10 max-w-4xl mx-auto space-y-6">
         <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-[#555d66]">
           {zh
             ? '真太阳时五行历法 · 古典易经 · 文化与自我反思'
             : 'TRUE-SOLAR FIVE ELEMENTS · CLASSICAL I CHING · SELF-REFLECTION'}
         </div>
 
-        <h1 className="font-serif-editorial text-4xl sm:text-6xl font-normal tracking-tight leading-[1.12] text-[#1a1d21]">
+        <h1 className="font-serif-editorial text-4xl sm:text-5xl lg:text-[56px] font-normal tracking-tight leading-[1.12] text-[#1a1d21]">
           {zh
             ? '于喧嚣之外，观己心象'
-            : 'A quiet mirror for the patterns beneath your life.'}
+            : 'A quiet mirror for your life.'}
         </h1>
 
         <p className="text-sm sm:text-base text-[#4f565f] max-w-xl mx-auto leading-[1.85]">
