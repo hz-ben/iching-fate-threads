@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 
-interface InkStrand {
+interface InkPlume {
   /** Relative vertical anchor (0..1 of container height) */
   yRatio: number;
   /** Primary wave amplitude (px) */
@@ -19,115 +19,106 @@ interface InkStrand {
   speed2: number;
   /** Phase offset */
   phase: number;
-  /** Core ink line width (px) */
-  coreWidth: number;
-  /** Soft ink diffusion halo width (px) */
-  haloWidth: number;
-  /** Peak opacity of the core ink line */
-  coreAlpha: number;
-  /** Peak opacity of the water-ink halo */
-  haloAlpha: number;
+  /** Base half-thickness of the outer diffused ink cloud (px) */
+  baseRadius: number;
+  /** How much the thickness swells/pinches along the plume (0..1) */
+  swellRatio: number;
+  /** Spatial frequency of thickness swelling */
+  swellFreq: number;
+  /** Peak opacity of the outer water-ink diffusion */
+  outerAlpha: number;
+  /** Peak opacity of the inner deeper ink heart */
+  innerAlpha: number;
   /** Horizontal span start/end ratio */
   xStart: number;
   xEnd: number;
 }
 
-const INK_STRANDS: InkStrand[] = [
+const INK_PLUMES: InkPlume[] = [
   {
-    yRatio: 0.16,
-    amp1: 28,
-    amp2: 12,
-    freq1: 0.0032,
-    freq2: 0.0071,
-    speed1: 0.34,
-    speed2: 0.21,
-    phase: 0.2,
-    coreWidth: 2.2,
-    haloWidth: 22,
-    coreAlpha: 0.16,
-    haloAlpha: 0.045,
-    xStart: -0.06,
-    xEnd: 1.06,
-  },
-  {
-    yRatio: 0.22,
-    amp1: 20,
-    amp2: 10,
-    freq1: 0.0038,
-    freq2: 0.0083,
-    speed1: 0.27,
-    speed2: -0.18,
-    phase: 1.7,
-    coreWidth: 1.4,
-    haloWidth: 14,
-    coreAlpha: 0.12,
-    haloAlpha: 0.035,
-    xStart: 0.04,
-    xEnd: 0.98,
-  },
-  {
-    yRatio: 0.46,
-    amp1: 36,
+    yRatio: 0.17,
+    amp1: 30,
     amp2: 14,
-    freq1: 0.0026,
-    freq2: 0.0062,
-    speed1: 0.29,
+    freq1: 0.0029,
+    freq2: 0.0067,
+    speed1: 0.32,
     speed2: 0.19,
-    phase: 3.1,
-    coreWidth: 2.8,
-    haloWidth: 30,
-    coreAlpha: 0.15,
-    haloAlpha: 0.042,
+    phase: 0.3,
+    baseRadius: 34,
+    swellRatio: 0.55,
+    swellFreq: 0.0042,
+    outerAlpha: 0.055,
+    innerAlpha: 0.075,
     xStart: -0.08,
     xEnd: 1.08,
   },
   {
-    yRatio: 0.53,
-    amp1: 24,
+    yRatio: 0.28,
+    amp1: 22,
     amp2: 11,
-    freq1: 0.0034,
-    freq2: 0.0076,
-    speed1: 0.23,
-    speed2: -0.16,
-    phase: 4.5,
-    coreWidth: 1.6,
-    haloWidth: 16,
-    coreAlpha: 0.11,
-    haloAlpha: 0.032,
-    xStart: -0.02,
-    xEnd: 1.02,
-  },
-  {
-    yRatio: 0.78,
-    amp1: 32,
-    amp2: 13,
-    freq1: 0.0029,
-    freq2: 0.0068,
-    speed1: 0.31,
-    speed2: 0.17,
-    phase: 5.4,
-    coreWidth: 2.4,
-    haloWidth: 26,
-    coreAlpha: 0.14,
-    haloAlpha: 0.04,
-    xStart: -0.06,
-    xEnd: 1.06,
-  },
-  {
-    yRatio: 0.85,
-    amp1: 18,
-    amp2: 9,
-    freq1: 0.0041,
-    freq2: 0.0088,
+    freq1: 0.0036,
+    freq2: 0.0079,
     speed1: 0.25,
-    speed2: -0.2,
-    phase: 2.4,
-    coreWidth: 1.3,
-    haloWidth: 12,
-    coreAlpha: 0.1,
-    haloAlpha: 0.03,
-    xStart: 0.08,
-    xEnd: 0.96,
+    speed2: -0.17,
+    phase: 1.9,
+    baseRadius: 24,
+    swellRatio: 0.6,
+    swellFreq: 0.0051,
+    outerAlpha: 0.045,
+    innerAlpha: 0.06,
+    xStart: 0.02,
+    xEnd: 1.0,
+  },
+  {
+    yRatio: 0.48,
+    amp1: 38,
+    amp2: 15,
+    freq1: 0.0025,
+    freq2: 0.0059,
+    speed1: 0.28,
+    speed2: 0.18,
+    phase: 3.2,
+    baseRadius: 42,
+    swellRatio: 0.58,
+    swellFreq: 0.0038,
+    outerAlpha: 0.058,
+    innerAlpha: 0.08,
+    xStart: -0.1,
+    xEnd: 1.1,
+  },
+  {
+    yRatio: 0.58,
+    amp1: 26,
+    amp2: 12,
+    freq1: 0.0033,
+    freq2: 0.0072,
+    speed1: 0.22,
+    speed2: -0.15,
+    phase: 4.6,
+    baseRadius: 28,
+    swellRatio: 0.62,
+    swellFreq: 0.0049,
+    outerAlpha: 0.042,
+    innerAlpha: 0.058,
+    xStart: -0.04,
+    xEnd: 1.04,
+  },
+  {
+    yRatio: 0.8,
+    amp1: 34,
+    amp2: 14,
+    freq1: 0.0028,
+    freq2: 0.0064,
+    speed1: 0.3,
+    speed2: 0.16,
+    phase: 5.5,
+    baseRadius: 36,
+    swellRatio: 0.56,
+    swellFreq: 0.0044,
+    outerAlpha: 0.052,
+    innerAlpha: 0.072,
+    xStart: -0.08,
+    xEnd: 1.08,
   },
 ];
 
@@ -155,75 +146,101 @@ export function InkWashBackdrop() {
     function resize() {
       if (!parent || !canvas || !ctx) return;
       const rect = parent.getBoundingClientRect();
-      width = Math.max(1, Math.floor(rect.width));
-      height = Math.max(1, Math.floor(rect.height));
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Slightly oversized canvas to avoid blur clipping at section borders
+      width = Math.max(1, Math.floor(rect.width) + 48);
+      height = Math.max(1, Math.floor(rect.height) + 48);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    function drawStrand(strand: InkStrand, t: number) {
+    function drawOrganicRibbon(
+      pts: Array<{ x: number; y: number; r: number }>,
+      radiusScale: number,
+      fillStyle: CanvasGradient,
+    ) {
+      if (!ctx || pts.length < 2) return;
+      ctx.beginPath();
+
+      // Upper contour (left -> right)
+      ctx.moveTo(pts[0].x, pts[0].y - pts[0].r * radiusScale);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const xMid = (pts[i].x + pts[i + 1].x) * 0.5;
+        const yMid =
+          (pts[i].y - pts[i].r * radiusScale + (pts[i + 1].y - pts[i + 1].r * radiusScale)) * 0.5;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y - pts[i].r * radiusScale, xMid, yMid);
+      }
+      const last = pts[pts.length - 1];
+      ctx.lineTo(last.x, last.y - last.r * radiusScale);
+
+      // Lower contour (right -> left)
+      ctx.lineTo(last.x, last.y + last.r * radiusScale);
+      for (let i = pts.length - 2; i >= 1; i--) {
+        const xMid = (pts[i].x + pts[i - 1].x) * 0.5;
+        const yMid =
+          (pts[i].y + pts[i].r * radiusScale + (pts[i - 1].y + pts[i - 1].r * radiusScale)) * 0.5;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y + pts[i].r * radiusScale, xMid, yMid);
+      }
+      ctx.lineTo(pts[0].x, pts[0].y + pts[0].r * radiusScale);
+      ctx.closePath();
+
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+    }
+
+    function drawPlume(plume: InkPlume, t: number) {
       if (!ctx) return;
-      const x0 = width * strand.xStart;
-      const x1 = width * strand.xEnd;
-      const baseY = height * strand.yRatio;
-      const steps = Math.max(48, Math.min(110, Math.floor(width / 16)));
+      const x0 = width * plume.xStart;
+      const x1 = width * plume.xEnd;
+      const baseY = height * plume.yRatio;
+      const steps = Math.max(44, Math.min(96, Math.floor(width / 18)));
       const dx = (x1 - x0) / steps;
 
-      const pts: Array<{ x: number; y: number }> = [];
+      const pts: Array<{ x: number; y: number; r: number }> = [];
       for (let i = 0; i <= steps; i++) {
+        const frac = i / steps;
         const x = x0 + i * dx;
         const y =
           baseY +
-          Math.sin(x * strand.freq1 - t * strand.speed1 + strand.phase) * strand.amp1 +
-          Math.sin(x * strand.freq2 + t * strand.speed2 + strand.phase * 1.3) * strand.amp2;
-        pts.push({ x, y });
+          Math.sin(x * plume.freq1 - t * plume.speed1 + plume.phase) * plume.amp1 +
+          Math.sin(x * plume.freq2 + t * plume.speed2 + plume.phase * 1.3) * plume.amp2;
+
+        // Smooth taper to 0 at both ends + organic swelling/pinching like ink in water
+        const edgeFade = Math.sin(frac * Math.PI);
+        const swell =
+          1 + plume.swellRatio * Math.sin(x * plume.swellFreq - t * (plume.speed1 * 0.72) + plume.phase * 2.1);
+        const r = Math.max(2, plume.baseRadius * edgeFade * swell);
+        pts.push({ x, y, r });
       }
 
-      const tracePath = () => {
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length - 1; i++) {
-          const midX = (pts[i].x + pts[i + 1].x) * 0.5;
-          const midY = (pts[i].y + pts[i + 1].y) * 0.5;
-          ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
-        }
-        const last = pts[pts.length - 1];
-        ctx.lineTo(last.x, last.y);
-      };
+      // Drifting ink density focal stops along the plume
+      const focusA = 0.24 + 0.14 * Math.sin(t * 0.26 + plume.phase);
+      const focusB = 0.70 + 0.14 * Math.cos(t * 0.21 + plume.phase);
 
-      // Gently drifting ink density focal point along the strand
-      const focusA = 0.25 + 0.12 * Math.sin(t * 0.28 + strand.phase);
-      const focusB = 0.68 + 0.12 * Math.cos(t * 0.22 + strand.phase);
+      // Layer 1: Wide outer ink-water diffusion cloud (deep sumi-e ink diluted in water)
+      const outerGrad = ctx.createLinearGradient(x0, baseY, x1, baseY);
+      outerGrad.addColorStop(0, 'rgba(18, 22, 28, 0)');
+      outerGrad.addColorStop(Math.max(0.08, focusA), `rgba(20, 24, 30, ${plume.outerAlpha})`);
+      outerGrad.addColorStop(Math.min(0.92, focusB), `rgba(38, 44, 52, ${plume.outerAlpha * 0.8})`);
+      outerGrad.addColorStop(1, 'rgba(18, 22, 28, 0)');
+      drawOrganicRibbon(pts, 1.35, outerGrad);
 
-      // Pass 1: Soft water-ink diffusion halo
-      const haloGrad = ctx.createLinearGradient(x0, baseY, x1, baseY);
-      haloGrad.addColorStop(0, 'rgba(38, 43, 50, 0)');
-      haloGrad.addColorStop(Math.max(0.08, focusA), `rgba(46, 52, 60, ${strand.haloAlpha})`);
-      haloGrad.addColorStop(Math.min(0.92, focusB), `rgba(74, 82, 92, ${strand.haloAlpha * 0.85})`);
-      haloGrad.addColorStop(1, 'rgba(38, 43, 50, 0)');
+      // Layer 2: Mid-body diffusing ink plume
+      const midGrad = ctx.createLinearGradient(x0, baseY, x1, baseY);
+      midGrad.addColorStop(0, 'rgba(14, 17, 22, 0)');
+      midGrad.addColorStop(Math.max(0.1, focusA + 0.04), `rgba(14, 17, 22, ${plume.innerAlpha * 0.65})`);
+      midGrad.addColorStop(Math.min(0.9, focusB - 0.04), `rgba(28, 33, 40, ${plume.innerAlpha * 0.5})`);
+      midGrad.addColorStop(1, 'rgba(14, 17, 22, 0)');
+      drawOrganicRibbon(pts, 0.75, midGrad);
 
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = haloGrad;
-      ctx.lineWidth = strand.haloWidth;
-      tracePath();
-      ctx.stroke();
-
-      // Pass 2: Crisp-soft gradient ink filament
-      const coreGrad = ctx.createLinearGradient(x0, baseY, x1, baseY);
-      coreGrad.addColorStop(0, 'rgba(30, 34, 40, 0)');
-      coreGrad.addColorStop(Math.max(0.1, focusA), `rgba(30, 34, 40, ${strand.coreAlpha})`);
-      coreGrad.addColorStop(Math.min(0.9, focusB), `rgba(68, 75, 85, ${strand.coreAlpha * 0.72})`);
-      coreGrad.addColorStop(1, 'rgba(30, 34, 40, 0)');
-
-      ctx.strokeStyle = coreGrad;
-      ctx.lineWidth = strand.coreWidth;
-      tracePath();
-      ctx.stroke();
-      ctx.restore();
+      // Layer 3: Soft concentrated ink heart (swelling cloud core, never a hard wire line)
+      const heartGrad = ctx.createLinearGradient(x0, baseY, x1, baseY);
+      heartGrad.addColorStop(0, 'rgba(10, 12, 16, 0)');
+      heartGrad.addColorStop(Math.max(0.12, focusA), `rgba(10, 12, 16, ${plume.innerAlpha})`);
+      heartGrad.addColorStop(Math.min(0.88, focusB), `rgba(22, 26, 32, ${plume.innerAlpha * 0.72})`);
+      heartGrad.addColorStop(1, 'rgba(10, 12, 16, 0)');
+      drawOrganicRibbon(pts, 0.36, heartGrad);
     }
 
     function render(now: number) {
@@ -233,8 +250,8 @@ export function InkWashBackdrop() {
       elapsed += dt;
 
       ctx.clearRect(0, 0, width, height);
-      for (const strand of INK_STRANDS) {
-        drawStrand(strand, elapsed);
+      for (const plume of INK_PLUMES) {
+        drawPlume(plume, elapsed);
       }
       if (!reducedMotion && !document.hidden) {
         rafId = window.requestAnimationFrame(render);
@@ -275,7 +292,7 @@ export function InkWashBackdrop() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 w-full h-full select-none print:hidden"
+      className="pointer-events-none absolute -inset-6 w-[calc(100%+3rem)] h-[calc(100%+3rem)] blur-[14px] select-none print:hidden"
     />
   );
 }
