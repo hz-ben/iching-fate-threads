@@ -273,7 +273,7 @@ export function ChartResultView({
               type="button"
               disabled={retryingWindow}
               onClick={() => retryWithWindow('daytime', 6, 21)}
-              className="rounded-lg bg-[#0e0f12] text-[#ffffff] px-4 py-2 text-sm font-semibold hover:bg-[#26282e] cursor-pointer"
+              className="rounded-lg surface-ink-button text-[#ffffff] px-4 py-2 text-sm font-semibold cursor-pointer"
             >
               {locale === 'zh' ? '尝试白天 (06:00–21:00)' : 'Try Daytime (06:00–21:00)'}
             </button>
@@ -428,7 +428,7 @@ export function ChartResultView({
             </div>
           </div>
 
-          <div className="md:col-span-5 flex flex-col justify-between bg-[#0e0f12] text-[#ffffff] rounded-none p-6 space-y-4">
+          <div className="md:col-span-5 flex flex-col justify-between surface-ink-dark text-[#ffffff] rounded-none p-6 space-y-4">
             <div className="space-y-3">
               <div className="text-[11px] uppercase tracking-[0.16em] text-[#ffffff] font-semibold">
                 {dict.chart.shareCardPreviewTitle}
@@ -844,7 +844,7 @@ export function ChartResultView({
                     type="button"
                     disabled={modalBusy}
                     onClick={requestCheckoutOtp}
-                    className="w-full rounded-lg bg-[#0e0f12] text-[#ffffff] px-4 py-2.5 text-sm font-semibold hover:bg-[#26282e] disabled:opacity-50 cursor-pointer"
+                    className="w-full rounded-lg surface-ink-button text-[#ffffff] px-4 py-2.5 text-sm font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     {modalBusy
                       ? locale === 'zh'

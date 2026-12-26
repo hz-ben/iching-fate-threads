@@ -7,15 +7,15 @@ export default async function RefundPolicyPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-5 py-10 sm:py-14">
-      <article className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 sm:p-10 space-y-6 shadow-xs text-sm text-[#294941] leading-relaxed">
-        <header className="space-y-2 border-b border-[#e4ebe4] pb-5">
+      <article className="bg-white/85 backdrop-blur-[2px] border border-[#1a1d21]/12 p-6 sm:p-10 space-y-6 shadow-[0_8px_28px_rgba(22,26,32,0.04)] text-sm text-[#3c424a] leading-relaxed">
+        <header className="space-y-2 border-b border-[#1a1d21]/10 pb-5">
           <div className="text-xs uppercase tracking-[0.16em] font-semibold text-[#a43d27]">
             {isZh ? '消费者保障与退款说明' : 'Buyer Protection & Billing'}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#103d36]">
+          <h1 className="font-serif-editorial text-2xl sm:text-3xl font-normal text-[#1a1d21]">
             {isZh ? '退款政策（Refund Policy）' : 'Refund Policy'}
           </h1>
-          <p className="text-xs text-[#536962]">
+          <p className="text-xs text-[#555d66]">
             {isZh
               ? '生效日期：2026 年 12 月 21 日 · 客服邮箱：support@ichingnames.com'
               : 'Effective Date: December 21, 2026 · Support: support@ichingnames.com'}

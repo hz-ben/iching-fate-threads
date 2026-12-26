@@ -29,16 +29,16 @@ export default function RecoverPage() {
   }
 
   return (
-    <div className="bg-white bg-editorial-grid min-h-[70vh] flex items-center justify-center px-6 py-16">
+    <div className="min-h-[70vh] flex items-center justify-center px-6 py-16">
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-lg bg-white border border-black/15 p-8 sm:p-10 space-y-6"
+        className="w-full max-w-lg bg-white/85 backdrop-blur-[2px] border border-[#1a1d21]/12 p-8 sm:p-10 space-y-6 shadow-[0_8px_28px_rgba(22,26,32,0.04)]"
       >
-        <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-black/45">
+        <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#555d66]">
           {dict.recover.badge}
         </div>
-        <h1 className="font-serif-editorial text-3xl font-normal text-black">{dict.recover.title}</h1>
-        <p className="text-sm text-black/60 leading-relaxed">{dict.recover.subtitle}</p>
+        <h1 className="font-serif-editorial text-3xl font-normal text-[#1a1d21]">{dict.recover.title}</h1>
+        <p className="text-sm text-[#4f565f] leading-relaxed">{dict.recover.subtitle}</p>
         <input
           type="email"
           required
@@ -50,7 +50,7 @@ export default function RecoverPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-black text-white px-6 py-3.5 text-xs font-mono uppercase tracking-[0.16em] font-semibold hover:bg-black/85 disabled:opacity-60 transition-colors cursor-pointer"
+          className="w-full surface-ink-button text-white px-6 py-3.5 text-xs font-mono uppercase tracking-[0.16em] font-semibold disabled:opacity-60 cursor-pointer"
         >
           {loading ? dict.recover.submitLoading : dict.recover.submitIdle}
         </button>

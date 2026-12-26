@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --bg-paper: #ffffff;
-  --ink-primary: #111111;
-  --surface-black: #0e0f12;
-  --brand-forest: #111111;
+  --bg-paper: #fcfcfd;
+  --ink-primary: #1a1d21;
+  --surface-black: #1e2126;
+  --brand-forest: #1e2126;
   --accent-terracotta: #a43d27;
 }
 
@@ -26,8 +26,8 @@ h1, h2, h3, .font-serif-editorial {
 
 .bg-editorial-grid {
   background-image:
-    linear-gradient(to right, rgba(17, 17, 17, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(17, 17, 17, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(26, 29, 33, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(26, 29, 33, 0.022) 1px, transparent 1px);
   background-size: 64px 64px;
 }
 

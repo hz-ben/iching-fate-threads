@@ -263,8 +263,8 @@ export function BirthChartForm({ variant = 'dark' }: { variant?: 'dark' | 'light
                       ? 'border-white bg-white text-black'
                       : 'border-white/20 bg-transparent text-white/80 hover:border-white/50'
                     : active
-                      ? 'border-black bg-black text-white'
-                      : 'border-black/15 bg-white text-black/80 hover:border-black/50'
+                      ? 'border-[#1e2126] surface-ink-button text-white'
+                      : 'border-[#1a1d21]/15 bg-white/85 text-[#1a1d21]/80 hover:border-[#1a1d21]/45'
                 }`}
               >
                 <div className="text-xs font-mono uppercase tracking-[0.1em] font-semibold">{opt.title}</div>
@@ -355,7 +355,7 @@ export function BirthChartForm({ variant = 'dark' }: { variant?: 'dark' | 'light
                         ? 'border-white bg-white text-black'
                         : 'border-white/20 text-white/75 hover:border-white/50'
                       : active
-                        ? 'border-black bg-black text-white'
+                        ? 'border-[#1e2126] surface-ink-button text-white'
                         : 'border-black/20 text-black/75 hover:border-black/50'
                   }`}
                 >
@@ -463,7 +463,7 @@ export function BirthChartForm({ variant = 'dark' }: { variant?: 'dark' | 'light
               onChange={(e) => setRegionIdx(Number(e.target.value))}
               className={`w-full border-b py-2.5 text-base focus:outline-none ${
                 isDark
-                  ? 'bg-[#0e0f12] border-white/40 focus:border-white text-white'
+                  ? 'bg-[#1e2126] border-white/40 focus:border-white text-white'
                   : 'bg-white border-black/30 focus:border-black text-black'
               }`}
             >
@@ -512,7 +512,7 @@ export function BirthChartForm({ variant = 'dark' }: { variant?: 'dark' | 'light
                   submitForm(pick);
                 }}
                 className={`px-3.5 py-2 text-xs font-mono uppercase tracking-wider cursor-pointer ${
-                  isDark ? 'bg-white text-black hover:bg-white/85' : 'bg-black text-white hover:bg-black/85'
+                  isDark ? 'bg-white text-[#1a1d21] hover:bg-white/85' : 'surface-ink-button text-white'
                 }`}
               >
                 {idx === 0
@@ -557,8 +557,8 @@ export function BirthChartForm({ variant = 'dark' }: { variant?: 'dark' | 'light
           disabled={loading}
           className={`inline-flex items-center justify-center gap-3 px-8 py-4 text-xs font-mono uppercase tracking-[0.16em] font-semibold disabled:opacity-60 transition-colors cursor-pointer shrink-0 ${
             isDark
-              ? 'bg-white text-black hover:bg-white/85'
-              : 'bg-black text-white hover:bg-black/85'
+              ? 'bg-white text-[#1a1d21] hover:bg-white/85'
+              : 'surface-ink-button text-white'
           }`}
         >
           {loading ? dict.form.submitLoading : dict.form.submitIdle}

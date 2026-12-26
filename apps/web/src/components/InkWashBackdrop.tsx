@@ -122,7 +122,7 @@ const INK_PLUMES: InkPlume[] = [
   },
 ];
 
-export function InkWashBackdrop() {
+export function InkWashBackdrop({ fixed = true }: { fixed?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -131,8 +131,8 @@ export function InkWashBackdrop() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const parent = canvas.parentElement;
-    if (!parent) return;
+    const parent = fixed ? null : canvas.parentElement;
+    if (!fixed && !parent) return;
 
     let width = 0;
     let height = 0;
@@ -144,11 +144,15 @@ export function InkWashBackdrop() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function resize() {
-      if (!parent || !canvas || !ctx) return;
-      const rect = parent.getBoundingClientRect();
-      // Slightly oversized canvas to avoid blur clipping at section borders
-      width = Math.max(1, Math.floor(rect.width) + 48);
-      height = Math.max(1, Math.floor(rect.height) + 48);
+      if (!canvas || !ctx) return;
+      if (fixed) {
+        width = Math.max(1, window.innerWidth + 48);
+        height = Math.max(1, window.innerHeight + 48);
+      } else if (parent) {
+        const rect = parent.getBoundingClientRect();
+        width = Math.max(1, Math.floor(rect.width) + 48);
+        height = Math.max(1, Math.floor(rect.height) + 48);
+      }
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
@@ -261,13 +265,20 @@ export function InkWashBackdrop() {
     resize();
     render(lastNow);
 
-    const observer = new ResizeObserver(() => {
+    const handleResize = () => {
       resize();
       if (reducedMotion) {
         render(lastNow);
       }
-    });
-    observer.observe(parent);
+    };
+
+    let observer: ResizeObserver | null = null;
+    if (fixed) {
+      window.addEventListener('resize', handleResize);
+    } else if (parent) {
+      observer = new ResizeObserver(handleResize);
+      observer.observe(parent);
+    }
 
     function handleVisibilityChange() {
       if (reducedMotion) return;
@@ -283,16 +294,23 @@ export function InkWashBackdrop() {
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      observer.disconnect();
+      if (fixed) {
+        window.removeEventListener('resize', handleResize);
+      }
+      observer?.disconnect();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [fixed]);
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute -inset-6 w-[calc(100%+3rem)] h-[calc(100%+3rem)] blur-[14px] select-none print:hidden"
+      className={
+        fixed
+          ? 'pointer-events-none fixed -inset-6 z-0 w-[calc(100vw+3rem)] h-[calc(100vh+3rem)] blur-[14px] select-none print:hidden'
+          : 'pointer-events-none absolute -inset-6 w-[calc(100%+3rem)] h-[calc(100%+3rem)] blur-[14px] select-none print:hidden'
+      }
     />
   );
 }

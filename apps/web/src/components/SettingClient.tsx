@@ -578,7 +578,7 @@ export function SettingClient({
         </div>
         <Link
           href={isAccountView ? '/profiles' : '/account'}
-          className="shrink-0 inline-flex items-center gap-1.5 border border-[#111111]/25 px-3.5 py-2 text-xs font-mono uppercase tracking-[0.1em] text-[#111111] hover:bg-[#111111] hover:text-white transition-colors"
+          className="shrink-0 inline-flex items-center gap-1.5 border border-[#1a1d21]/20 bg-white/75 px-3.5 py-2 text-xs font-mono uppercase tracking-[0.1em] text-[#1a1d21] hover:bg-[#1e2126] hover:text-white transition-colors"
         >
           {isAccountView
             ? isZh
@@ -603,7 +603,7 @@ export function SettingClient({
 
       {/* 01 Account & Sign-In */}
       {isAccountView && (
-      <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-4">
+      <section className="rounded-none border border-[#1a1d21]/12 bg-white/85 backdrop-blur-[2px] p-6 space-y-4 shadow-[0_8px_28px_rgba(22,26,32,0.03)]">
         <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
           01 · {isZh ? '账户与登录' : 'Account & Sign-In'}
         </div>
@@ -628,7 +628,7 @@ export function SettingClient({
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="rounded-lg bg-[#0e0f12] text-[#ffffff] px-5 py-2 text-sm font-semibold hover:bg-[#26282e] disabled:opacity-50"
+                  className="rounded-lg surface-ink-button text-[#ffffff] px-5 py-2 text-sm font-semibold disabled:opacity-50"
                 >
                   {authBusy
                     ? isZh
@@ -653,7 +653,7 @@ export function SettingClient({
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="rounded-lg bg-[#111111] text-[#ffffff] px-5 py-2 text-sm font-semibold hover:bg-[#0e0f12] disabled:opacity-50"
+                  className="rounded-lg surface-ink-button text-[#ffffff] px-5 py-2 text-sm font-semibold disabled:opacity-50"
                 >
                   {authBusy
                     ? isZh
@@ -739,7 +739,7 @@ export function SettingClient({
                         selectedPendingChartIds.length + selectedPendingReadingIds.length === 0
                       }
                       onClick={() => handleClaimAction('claim')}
-                      className="rounded-lg bg-[#111111] text-[#ffffff] px-3 py-1.5 text-xs font-semibold hover:bg-[#0e0f12] disabled:opacity-50"
+                      className="rounded-lg surface-ink-button text-[#ffffff] px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
                     >
                       {isZh ? '保存所选至账号' : 'Save Selected'}
                     </button>
@@ -803,7 +803,7 @@ export function SettingClient({
 
       {/* Credits Wallet */}
       {isAccountView && data.authenticated && data.credits && (
-        <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-6">
+        <section className="rounded-none border border-[#1a1d21]/12 bg-white/85 backdrop-blur-[2px] p-6 space-y-6 shadow-[0_8px_28px_rgba(22,26,32,0.03)]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
@@ -946,7 +946,7 @@ export function SettingClient({
                     type="button"
                     disabled={topupBusyPack !== null}
                     onClick={() => handleStartTopup(pack.code)}
-                    className="w-full rounded-lg bg-[#0e0f12] text-white px-3 py-2 text-xs font-semibold hover:bg-[#26282e] disabled:opacity-50 cursor-pointer"
+                    className="w-full rounded-lg surface-ink-button text-white px-3 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     {topupBusyPack === pack.code
                       ? isZh
@@ -1019,7 +1019,7 @@ export function SettingClient({
 
       {/* Profiles & Library (for /profiles view) */}
       {isProfilesView && !data.authenticated && (
-        <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-4">
+        <section className="rounded-none border border-[#1a1d21]/12 bg-white/85 backdrop-blur-[2px] p-6 space-y-4 shadow-[0_8px_28px_rgba(22,26,32,0.03)]">
           <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
             {isZh ? '需要登录' : 'Sign In Required'}
           </div>
@@ -1030,7 +1030,7 @@ export function SettingClient({
           </p>
           <Link
             href="/account"
-            className="inline-block rounded-lg bg-[#111111] text-[#ffffff] px-4 py-2 text-xs font-semibold hover:bg-[#0e0f12]"
+            className="inline-block rounded-lg surface-ink-button text-[#ffffff] px-4 py-2 text-xs font-semibold"
           >
             {isZh ? '前往账号页登录' : 'Sign In on Account Page'}
           </Link>
@@ -1038,7 +1038,7 @@ export function SettingClient({
       )}
 
       {isProfilesView && data.authenticated && (
-        <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-6">
+        <section className="rounded-none border border-[#1a1d21]/12 bg-white/85 backdrop-blur-[2px] p-6 space-y-6 shadow-[0_8px_28px_rgba(22,26,32,0.03)]">
           <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
             {isZh ? '我的档案与历史记录' : 'My Profiles & Library'}
           </div>
@@ -1168,7 +1168,7 @@ export function SettingClient({
                 <button
                   type="submit"
                   disabled={profileBusy}
-                  className="rounded-lg bg-[#0e0f12] text-[#ffffff] px-4 py-1.5 text-xs font-semibold hover:bg-[#26282e]"
+                  className="rounded-lg surface-ink-button text-[#ffffff] px-4 py-1.5 text-xs font-semibold"
                 >
                   {isZh ? '新增档案' : 'Add Profile'}
                 </button>
@@ -1215,7 +1215,7 @@ export function SettingClient({
 
       {/* 02 Orders & Refunds */}
       {isAccountView && data.authenticated && (
-        <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-4">
+        <section className="rounded-none border border-[#1a1d21]/12 bg-white/85 backdrop-blur-[2px] p-6 space-y-4 shadow-[0_8px_28px_rgba(22,26,32,0.03)]">
           <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
             02 · {isZh ? '订单与报告' : 'Orders & Reports'}
           </div>
@@ -1251,7 +1251,7 @@ export function SettingClient({
                       {o.canReadReport && (
                         <Link
                           href={`/report/${encodeURIComponent(o.id)}`}
-                          className="rounded-lg bg-[#111111] text-[#ffffff] px-3 py-1.5 font-semibold hover:bg-[#0e0f12]"
+                          className="rounded-lg surface-ink-button text-[#ffffff] px-3 py-1.5 font-semibold"
                         >
                           {isZh ? '阅读报告' : 'Read Report'}
                         </Link>
@@ -1289,7 +1289,7 @@ export function SettingClient({
 
       {/* 03 Preferences & Danger Zone */}
       {isAccountView && (
-      <section className="rounded-none border border-[#e5e5e3] bg-[#ffffff] p-6 space-y-5">
+      <section className="rounded-none border border-[#1a1d21]/12 bg-white/85 backdrop-blur-[2px] p-6 space-y-5 shadow-[0_8px_28px_rgba(22,26,32,0.03)]">
         <div className="text-xs font-semibold uppercase tracking-wider text-[#aa572f]">
           03 · {isZh ? '偏好与账号注销' : 'Preferences & Danger Zone'}
         </div>

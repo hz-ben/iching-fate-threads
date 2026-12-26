@@ -135,17 +135,17 @@ function IChingReadingInner() {
 
   return (
     <div className="flex flex-col">
-      {/* White editorial header band */}
-      <section className="bg-white bg-editorial-grid border-b border-black/10 py-14 sm:py-20 px-6 sm:px-10">
+      {/* Light editorial header band (transparent so global ink-wash flows through) */}
+      <section className="border-b border-[#1a1d21]/10 py-14 sm:py-20 px-6 sm:px-10">
         <div className="max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-8">
           <div className="space-y-3 max-w-2xl">
-            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-black/45">
+            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#555d66]">
               {dict.iching.badge}
             </div>
-            <h1 className="font-serif-editorial text-3xl sm:text-5xl font-normal tracking-tight text-black">
+            <h1 className="font-serif-editorial text-3xl sm:text-5xl font-normal tracking-tight text-[#1a1d21]">
               {dict.iching.title}
             </h1>
-            <p className="text-sm sm:text-base text-black/60 leading-[1.8]">{dict.iching.subtitle}</p>
+            <p className="text-sm sm:text-base text-[#4f565f] leading-[1.8]">{dict.iching.subtitle}</p>
           </div>
           <div className="shrink-0 hidden sm:block">
             <TaijiEmblem
@@ -158,8 +158,8 @@ function IChingReadingInner() {
         </div>
       </section>
 
-      {/* Stark BLACK primary ritual & casting band */}
-      <section className="bg-[#0e0f12] text-white py-16 sm:py-20 px-6 sm:px-10">
+      {/* Soft-charcoal primary ritual & casting band */}
+      <section className="surface-ink-dark text-[#f5f7f9] py-16 sm:py-20 px-6 sm:px-10">
         <div className="max-w-4xl mx-auto space-y-8">
           {!session ? (
             <form onSubmit={startSession} className="space-y-6">
@@ -317,10 +317,10 @@ function IChingReadingInner() {
         </div>
       </section>
 
-      {/* White editorial reflection & interpretation band */}
+      {/* Light editorial reflection & interpretation band */}
       {session?.castSnapshot && (
-        <section className="bg-white bg-editorial-grid py-16 sm:py-20 px-6 sm:px-10">
-          <div className="max-w-4xl mx-auto border border-black/15 bg-white p-8 sm:p-10 space-y-8">
+        <section className="py-16 sm:py-20 px-6 sm:px-10">
+          <div className="max-w-4xl mx-auto border border-[#1a1d21]/12 bg-white/85 backdrop-blur-[2px] p-8 sm:p-10 space-y-8 shadow-[0_8px_28px_rgba(22,26,32,0.04)]">
             <div className="flex flex-wrap gap-6 items-end justify-between border-b border-black/10 pb-6">
               <div className="space-y-1">
                 <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-black/45">

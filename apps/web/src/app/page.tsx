@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { BirthChartForm } from '@/components/BirthChartForm';
 import { HomeDossierPreview } from '@/components/HomeDossierPreview';
 import { HomeTaijiHero } from '@/components/HomeTaijiHero';
-import { InkWashBackdrop } from '@/components/InkWashBackdrop';
 import { getServerLocale } from '@/lib/i18n';
 
 export default async function HomePage() {
@@ -62,9 +61,8 @@ export default async function HomePage() {
       </section>
 
       {/* 3. Crisp Paper Editorial Teaching & Dialogue Sections */}
-      <div className="surface-paper-ink bg-editorial-grid-soft text-[#1a1d21] relative overflow-hidden">
-        <InkWashBackdrop />
-        <div className="relative z-10">
+      <div className="text-[#1a1d21] relative">
+        <div>
         {/* 01 · Teaching BaZi */}
         <section className="max-w-5xl mx-auto px-6 sm:px-10 py-24 sm:py-32 grid grid-cols-1 md:grid-cols-12 gap-12 md:gap-16 items-center">
           <div className="md:col-span-6 relative">

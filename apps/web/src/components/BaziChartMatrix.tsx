@@ -53,8 +53,8 @@ export function BaziPillarGrid({
             key={p.position}
             className={`report-avoid-break report-print-color border p-5 text-center flex flex-col justify-between ${
               isDay
-                ? 'border-black bg-[#0e0f12] text-white'
-                : 'border-black/15 bg-white text-[#111111]'
+                ? 'border-[#1e2126] surface-ink-dark text-white'
+                : 'border-[#1a1d21]/12 bg-white/85 backdrop-blur-[2px] text-[#1a1d21]'
             }`}
           >
             <div>
@@ -142,7 +142,7 @@ export function FiveElementsBars({
   const denom = Math.max(visibleCharacters, 1);
 
   return (
-    <div className="report-avoid-break bg-white border border-black/15 p-6 space-y-5">
+    <div className="report-avoid-break bg-white/85 backdrop-blur-[2px] border border-[#1a1d21]/12 p-6 space-y-5">
       <div className="flex justify-between items-baseline flex-wrap gap-2">
         <h2 className="font-serif-editorial text-xl font-normal text-black">
           {title ??

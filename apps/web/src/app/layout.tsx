@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/BrandLogo';
 import { HeaderNav } from '@/components/HeaderNav';
+import { InkWashBackdrop } from '@/components/InkWashBackdrop';
 import { LocaleProvider } from '@/components/LocaleProvider';
 import { resolveActorFromNextCookies } from '@/lib/access/actor';
 import { getDictionary } from '@/lib/dict';
@@ -24,13 +25,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang={locale === 'zh' ? 'zh-CN' : 'en'}>
-      <body className="min-h-screen flex flex-col bg-white text-[#111111] antialiased">
+      <body className="min-h-screen flex flex-col bg-[#fcfcfd] text-[#1a1d21] antialiased">
+        <InkWashBackdrop fixed />
         <LocaleProvider initialLocale={locale}>
-          <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs text-[#111111] border-b border-black/10 print:hidden">
+          <header className="sticky top-0 z-30 bg-[#fcfcfd]/90 backdrop-blur-xs text-[#1a1d21] border-b border-[#1a1d21]/10 print:hidden">
             <div className="max-w-5xl mx-auto px-6 sm:px-10 h-16 flex items-center justify-between gap-4">
               <Link href="/" className="flex items-center gap-2.5 hover:opacity-75 transition-opacity">
                 <BrandLogo size={30} />
-                <span className="font-serif-editorial text-lg sm:text-xl font-normal tracking-tight text-black">
+                <span className="font-serif-editorial text-lg sm:text-xl font-normal tracking-tight text-[#1a1d21]">
                   {dict.nav.brand}
                 </span>
               </Link>
@@ -38,9 +40,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </header>
 
-          <main className="flex-1">{children}</main>
+          <main className="flex-1 relative z-10 bg-editorial-grid-soft">{children}</main>
 
-          <footer className="border-t border-white/15 bg-[#0e0f12] text-white/55 text-xs print:hidden">
+          <footer className="relative z-20 border-t border-white/10 surface-ink-dark text-white/60 text-xs print:hidden">
             <div className="max-w-5xl mx-auto px-6 sm:px-10 py-10 space-y-4">
               <div className="flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center">
                 <p className="text-white/70">{dict.footer.tagline}</p>
