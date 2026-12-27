@@ -4,8 +4,9 @@ import type { IChingCastResult } from '@iching/core';
 import { ArrowRight, RefreshCw, RotateCw, Trash2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { BaguaGuideSection } from '@/components/BaguaGuideSection';
 import { useLocale } from '@/components/LocaleProvider';
-import { TaijiEmblem } from '@/components/TaijiEmblem';
+import { ThreeCoinEmblem } from '@/components/ThreeCoinEmblem';
 import type { IChingInterpretation } from '@/lib/iching-store';
 
 interface ClientSession {
@@ -148,12 +149,7 @@ function IChingReadingInner() {
             <p className="text-sm sm:text-base text-[#4f565f] leading-[1.8]">{dict.iching.subtitle}</p>
           </div>
           <div className="shrink-0 hidden sm:block">
-            <TaijiEmblem
-              mode={loading ? 'casting' : 'breathing'}
-              size={112}
-              surface="light"
-              showTrigrams={false}
-            />
+            <ThreeCoinEmblem casting={loading} size={124} />
           </div>
         </div>
       </section>
@@ -384,6 +380,8 @@ function IChingReadingInner() {
           </div>
         </section>
       )}
+
+      <BaguaGuideSection casting={loading} />
     </div>
   );
 }
