@@ -3,6 +3,7 @@ export * from './types';
 export * from './time/iana';
 export * from './time/true-solar';
 export * from './bazi/pillars';
+export * from './bazi/interactions';
 export * from './bazi/segments';
 export * from './bazi/chart';
 export * from './bazi/evidence';

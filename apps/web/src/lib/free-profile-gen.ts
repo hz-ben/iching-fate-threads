@@ -2,9 +2,18 @@ import type { BaziChartResult, ElementEn, InterpretationEvidence } from '@iching
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
 import { resolveLanguageModel } from './ai-provider';
+import {
+  getDayMasterProfile,
+  getMonthSeasonProfile,
+  getTenGodProfile,
+} from './bazi-trait-bank';
 import { FREE_PROMPT_BASE_VERSION, STEM_ELEMENT_ZH, type Locale } from './i18n';
 import { isFreeLlmBudgetExceeded } from './guardrails';
-import { FREE_ONLY_FORBIDDEN_PATTERNS, findForbiddenViolations } from './report-guardrails';
+import {
+  FREE_ONLY_FORBIDDEN_PATTERNS,
+  findForbiddenViolations,
+  findGroundingViolations,
+} from './report-guardrails';
 import { recordLlmCall, type FreeProfileContent } from './store';
 
 export const FREE_PROMPT_VERSION = FREE_PROMPT_BASE_VERSION;
@@ -20,10 +29,34 @@ export const FreeProfileContentSchema = z.object({
   hypotheticalScenarioNote: z.string().min(10).max(240),
 });
 
+function buildFreeGroundingTokens(evidence: InterpretationEvidence): {
+  dayMasterTokens: string[];
+  chapterFactTokens: string[];
+} {
+  const dayMasterTokens: string[] = [];
+  if (evidence.dayMaster) {
+    dayMasterTokens.push(evidence.dayMaster.stemZh);
+    const shortEn = evidence.dayMaster.stemEn.split('(')[0].trim();
+    if (shortEn) dayMasterTokens.push(shortEn);
+    const elZh = STEM_ELEMENT_ZH[evidence.dayMaster.stemZh];
+    if (elZh) dayMasterTokens.push(`${evidence.dayMaster.stemZh}${elZh}`);
+  }
+  const chapterFactTokens: string[] = [];
+  const ch3Facts = evidence.chapters.find((c) => c.chapter === 3)?.allowedFacts;
+  const mp = ch3Facts?.monthPillar as Record<string, unknown> | undefined;
+  if (mp) {
+    if (typeof mp.ganZhi === 'string') chapterFactTokens.push(mp.ganZhi);
+    if (typeof mp.tenGodZh === 'string') chapterFactTokens.push(mp.tenGodZh);
+    if (typeof mp.tenGodEn === 'string') chapterFactTokens.push(mp.tenGodEn.split('(')[0].trim());
+  }
+  return { dayMasterTokens, chapterFactTokens };
+}
+
 export function validateFreeProfileOutput(
   content: FreeProfileContent,
   evidence: InterpretationEvidence,
   locale: Locale = 'en',
+  options?: { checkGrounding?: boolean },
 ): { valid: true } | { valid: false; violations: string[] } {
   const combined = [
     content.headline,
@@ -45,6 +78,16 @@ export function validateFreeProfileOutput(
   const hasHypo = locale === 'zh' ? /假设|hypothetical/i.test(hypoText) : /hypothetical/i.test(hypoText);
   if (!hasHypo) {
     violations.push('Sample scenario must explicitly note that it is hypothetical.');
+  }
+  if (options?.checkGrounding) {
+    const { dayMasterTokens, chapterFactTokens } = buildFreeGroundingTokens(evidence);
+    violations.push(
+      ...findGroundingViolations({
+        text: combined,
+        dayMasterTokens,
+        chapterFactTokens,
+      }),
+    );
   }
   return violations.length === 0 ? { valid: true } : { valid: false, violations };
 }
@@ -76,38 +119,56 @@ export function buildDeterministicFreeProfile(
   const counts = chart.visibleElementCounts!;
   const totalChars = chart.visibleCharacters;
   const topDesc = topElementsText(counts, locale);
+  const dmProfile = getDayMasterProfile(dm.stemZh);
+  const monthTgProfile = getTenGodProfile(monthPillar.tenGodZh);
+  const seasonProfile = getMonthSeasonProfile(monthPillar.branchZh);
+  const structure = evidence.natalStructure;
 
   if (locale === 'zh') {
     const dmZh = `${dm.stemZh}${STEM_ELEMENT_ZH[dm.stemZh] ?? ''}`;
     const hourClauseZh = evidence.hourPillarOmitted
       ? '由于本次输入为时段范围而非精确分钟，本解读严格依据已稳定核验的年、月、日三柱特征展开。'
       : `四柱均已核验确定，结合时干所体现的「${chart.pillars.hour!.tenGodZh}」面向，外在节奏与内在步调都能清晰对照。`;
+    const contrastNoteZh = structure?.surfaceVsHiddenContrasts[0]
+      ? `值得留意的是，${structure.surfaceVsHiddenContrasts[0].labelZh}。`
+      : '';
+    const interactionNoteZh = structure?.branchInteractions[0]
+      ? `原局存在「${structure.branchInteractions[0].labelZh}」，`
+      : '';
 
     return {
-      headline: `${dm.stemZh}日主 · 生于${monthPillar.branchZh}月`,
-      dayMasterSummary: `在传统五行意象中，你的日主为「${dmZh}」（${dm.stemEn.split('(')[0].trim()}）。在可见的 ${totalChars} 个干支字符中，明面以${topDesc}数量较多，往往影响你平时对优先级、决策顺序和环境压力的直观反应。`,
-      coreStrength: `结合月柱（${monthPillar.ganZhi} · ${monthPillar.tenGodZh}）的结构提示，你在面对长期承诺与重要任务时具备清晰的判断节奏，习惯先理顺核心标准再投入行动力。`,
-      everydayTension: `虽然明面以${topDesc}最为显性，地支藏干中仍有较为沉静的平衡力量。当外部环境要求匆忙表态、而你内心尚未校准真实目标时，容易产生内部拉扯感。`,
-      shareCardQuote: `立足${dm.stemZh}之性：先辨方向，再稳步深耕，不被短期杂音打乱节奏。`,
-      sampleChapterTitle: '个人样章试读 · 第三章 事业节律与协作风格',
-      sampleChapterBody: `在这段个人样章中，你的月柱（${monthPillar.ganZhi} · ${monthPillar.tenGodZh}）与「${dmZh}」日主形成对话。${hourClauseZh}\n\n假设情境：设想你正在评估一个自由度更高、但边界尚不清晰的新角色。与其只凭新鲜感做决定，不如先确认日常反馈节奏与结果归属是否明确。行动前不妨先自问一句：「在前六个月里，哪一项具体成果是我可以端到端独立负责的？」`,
+      headline: `${dmZh}日主 · ${dmProfile.archetypeZh}（${monthPillar.branchZh}月${monthPillar.tenGodZh}）`,
+      dayMasterSummary: `你的日主为「${dmZh}」（${dmProfile.archetypeZh}），${seasonProfile.seasonZh}。${dmProfile.temperamentZh}在可见的 ${totalChars} 个明面干支中，以${topDesc}最为显性；${contrastNoteZh || '地支藏干则保留了你独处时的深层动机。'}`,
+      coreStrength: `月柱呈现「${monthPillar.ganZhi} · ${monthPillar.tenGodZh}」，与${dmZh}形成互补结构：${monthTgProfile.workStyleZh}在日常协作中，这构成了你最容易被他人识别的稳定竞争力。`,
+      everydayTension: `${interactionNoteZh}${dmProfile.stressFlipZh}同时月柱「${monthPillar.tenGodZh}」在高压下也容易显露另一面：${monthTgProfile.blindSpotZh}`,
+      shareCardQuote: `${dmZh}生于${monthPillar.branchZh}月：${dmProfile.archetypeZh.split(' · ')[1] ?? '明晰方向'}，顺势深耕而不被杂音牵引。`,
+      sampleChapterTitle: `个人样章试读 · 第三章 事业节律与协作风格（${monthPillar.ganZhi} · ${monthPillar.tenGodZh}）`,
+      sampleChapterBody: `在这段个人样章中，你的月柱（${monthPillar.ganZhi} · ${monthPillar.tenGodZh}）与「${dmZh}」日主直接对话：${monthTgProfile.workStyleZh}${hourClauseZh}\n\n假设情境：设想你正在评估一个自由度更高、但边界尚不清晰的新角色。结合你「${monthPillar.tenGodZh}」的职场惯性与「${dmZh}」的决策节奏，与其只凭新鲜感做决定，不如先确认日常反馈节奏与结果归属是否明确。行动前不妨先自问一句：「在前六个月里，哪一项具体成果是我可以端到端独立负责的？」`,
       hypotheticalScenarioNote: '假设情境说明：由于尚未提供具体职业履历，此处以常见职场假设情境辅助文化与自我反思（完整版 7 章报告将进一步展开结构洞察与落地建议）。',
     };
   }
 
   const seasonLabel = monthPillar.branchEn.split('(')[0].trim();
+  const dmShort = dm.stemEn.split('(')[0].trim();
+  const monthTgShort = monthPillar.tenGodEn.split('(')[0].trim();
   const hourClause = evidence.hourPillarOmitted
     ? 'Because your birth time is narrowed to a window rather than an exact minute, this reflection is grounded strictly in your three verified pillars (Year, Month, and Day).'
     : `With all four pillars verified—including your ${chart.pillars.hour!.tenGodEn.split('(')[0].trim()} theme in the Hour position—both outward style and private rhythm are anchored.`;
+  const contrastNoteEn = structure?.surfaceVsHiddenContrasts[0]
+    ? ` Notably, ${structure.surfaceVsHiddenContrasts[0].labelEn}.`
+    : '';
+  const interactionNoteEn = structure?.branchInteractions[0]
+    ? `With ${structure.branchInteractions[0].labelEn} active in your chart, `
+    : '';
 
   return {
-    headline: `${dm.stemEn} · Born in the ${seasonLabel} Month`,
-    dayMasterSummary: `In classical Five Elements imagery, your Day Master is ${dm.stemEn}: ${dm.imagery.toLowerCase()}. Across your ${totalChars} visible chart characters, ${topDesc} appear most frequently on the surface, shaping how you notice priorities and respond to pressure.`,
-    coreStrength: `Grounded in your ${monthPillar.tenGodEn} theme at the Month Pillar (${monthPillar.ganZhi}), you tend to bring a recognizable, steady cadence to commitments—relying on ${dm.stemEn.split('(')[0].trim()} clarity when deciding what deserves your energy.`,
-    everydayTension: `While ${topDesc} set the visible tone across your ${totalChars} characters, quieter hidden stems beneath the surface pull toward reflection and balance. Tension often shows up when external expectations ask you to rush before your inner standard feels ready.`,
-    shareCardQuote: `Rooted in ${dm.stemEn.split('(')[0].trim()}: clear priorities, steady growth, and thoughtful action over noise.`,
-    sampleChapterTitle: 'Sample Excerpt · Ch3 Work Style & Decision Rhythm',
-    sampleChapterBody: `In this preview excerpt, your Month Pillar (${monthPillar.ganZhi} · ${monthPillar.tenGodEn}) interacts with your ${dm.stemEn} core nature. ${hourClause}\n\nHypothetical scenario: imagine you are evaluating a new role with greater autonomy but loosely defined expectations. Rather than relying solely on excitement, your chart imagery suggests checking whether daily feedback loops and ownership boundaries are clear. One grounded question to ask before committing is: "What single outcome will I own end-to-end in the first six months?"`,
+    headline: `${dmShort} · ${dmProfile.archetypeEn} (${seasonLabel} Month · ${monthTgShort})`,
+    dayMasterSummary: `Your Day Master is ${dm.stemEn} (${dmProfile.archetypeEn}), born in ${seasonProfile.seasonEn}. ${dmProfile.temperamentEn} Across your ${totalChars} visible characters, ${topDesc} stand out most on the surface.${contrastNoteEn}`,
+    coreStrength: `Anchored by your Month Pillar (${monthPillar.ganZhi} · ${monthPillar.tenGodEn}), your clearest edge shows up in how you operate: ${monthTgProfile.workStyleEn}`,
+    everydayTension: `${interactionNoteEn}${dmProfile.stressFlipEn} On the flip side of your ${monthTgShort} Month Pillar: ${monthTgProfile.blindSpotEn}`,
+    shareCardQuote: `${dmShort} in ${seasonLabel} Month: ${dmProfile.archetypeEn.split(' · ')[1] ?? 'grounded clarity'}—built for steady craft over noise.`,
+    sampleChapterTitle: `Sample Excerpt · Ch3 Work Style (${monthPillar.ganZhi} · ${monthTgShort})`,
+    sampleChapterBody: `In this preview excerpt, your Month Pillar (${monthPillar.ganZhi} · ${monthPillar.tenGodEn}) interacts directly with your ${dm.stemEn} core nature: ${monthTgProfile.workStyleEn} ${hourClause}\n\nHypothetical scenario: imagine you are evaluating a new role with greater autonomy but loosely defined expectations. Given your ${dmShort} temperament and ${monthTgShort} work axis, checking whether daily feedback loops and ownership boundaries are explicit matters more than surface excitement. One grounded question to ask before committing is: "What single outcome will I own end-to-end in the first six months?"`,
     hypotheticalScenarioNote:
       'Hypothetical scenario: illustrated for cultural self-reflection because no personal work background was supplied (the full 7-chapter report expands into sub-sections, practical steps, and reflection prompts).',
   };
@@ -143,57 +204,102 @@ export async function generateOrFallbackFreeProfile(params: {
   const systemPrompt =
     locale === 'zh'
       ? [
-          '请使用温和、清晰、不带宿命论色彩的简体中文撰写五行文化自我反思画像，并严格遵守已核验的命盘证据（evidence）。',
-          '禁止做出确定性预言或医疗/理财建议；正文中完全不要提及“身旺”“身弱”“喜用神”等字眼（即便是否定或免责声明也不要出现这些词）。',
-          '如果 hourPillarOmitted 为 true，正文中完全不要出现“时柱”“晚年”“子女宫”等字眼。',
+          '你是一位兼具传统子平八字功底与现代认知心理学视野的文化解读者，正在用温和、精准、非宿命论的简体中文撰写免费个人画像与样章。',
+          '【真实性与正确性红线】严格以输入的 evidence（特别是 dayMaster、monthPillar、visibleElementCounts 与 natalStructure.structuralSignaturesZh）为唯一事实来源；不得捏造原局不存在的干支或冲合关系；严禁在任何字段出现“身旺”“身弱”“喜用神”“五行缺X”“买水晶改运”“必然发财/注定”等字眼（即便是否定或免责声明也不要出现）。若 hourPillarOmitted 为 true，绝对不要出现“时柱”“晚年”“子女宫”。',
+          '【独特性 / 反巴纳姆效应法则】每一段必须体现“具体干支/十神/结构张力 → 行为机制 → 现实体感”的因果链。严禁写放之四海而皆准的星座套话（如“你外表冷静内心热情”“你重视真诚与平衡”）；如果删掉日主与月柱名后这段话能套在任何人身上，必须重写为只属于该命盘结构组合的精准描述。',
           '严格只输出一个合法 JSON 对象，必须包含且仅包含以下 8 个字符串字段（注意严格控制字数上限）：',
-          '- headline (6~120字): 标题',
-          '- dayMasterSummary (20~400字): 日主与明面五行概述',
-          '- coreStrength (20~350字): 结合月柱与日主的核心优势',
-          '- everydayTension (20~350字): 日常压力下的内在拉扯',
-          '- shareCardQuote (10~150字): 无隐私泄露分享金句',
+          '- headline (6~120字): 具备辨识度的个人画像标题，需点出日主或月令核心意象',
+          '- dayMasterSummary (20~400字): 结合日主意象、出生月令气候、通根/明暗五行反差的立体概述',
+          '- coreStrength (20~350字): 锚定月柱干支与主导十神的具体优势机制',
+          '- everydayTension (20~350字): 锚定原局互动（冲/合/刑/害）或明暗反差的高压拉扯面',
+          '- shareCardQuote (10~150字): 凝练且有辨识度的无隐私分享金句',
           '- sampleChapterTitle (6~100字): 样章试读标题',
-          '- sampleChapterBody (60~900字): 个人样章正文，必须明确写明“假设情境”作为示例',
+          '- sampleChapterBody (60~900字): 个人样章正文，须紧扣月柱十神与日主互动，并明确写明“假设情境”作为示例',
           '- hypotheticalScenarioNote (10~200字): 假设情境说明（必须包含“假设”二字）',
         ].join('\n')
       : [
-          'You write warm, plain-English cultural self-reflection profiles based strictly on verified BaZi chart evidence.',
-          'Never make deterministic predictions or medical/financial advice, and do NOT write words like "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "身旺", "身弱", or "喜用神" anywhere in the output (not even in negative disclaimers).',
-          'If hourPillarOmitted is true, do NOT write the words "Hour Pillar", "late-life", or "children palace" anywhere in the output.',
+          'You are a refined BaZi & Five Elements cultural interpreter combining classical structural precision with grounded modern psychology.',
+          'AUTHENTICITY & ACCURACY: Rely strictly on the verified evidence (dayMaster, monthPillar, visibleElementCounts, and natalStructure.structuralSignaturesEn). Never invent pillars or interactions absent from evidence. Never write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "guaranteed wealth/marriage", "身旺", "身弱", or "喜用神" anywhere (not even in disclaimers). If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", or "children palace" anywhere.',
+          'UNIQUENESS (ANTI-BARNUM RULE): Every section must follow "Verified Chart Fact -> Behavioral Mechanism -> Concrete Everyday Pattern". Avoid generic horoscope filler ("calm outside, passionate inside"). If deleting the Day Master and Month Pillar names leaves a sentence that could describe anyone, rewrite it so it fits this specific structural signature.',
           'Return strictly one valid JSON object containing ONLY these exact 8 string keys (respect length limits):',
-          '- headline (6-120 chars)',
-          '- dayMasterSummary (20-500 chars)',
-          '- coreStrength (20-450 chars)',
-          '- everydayTension (20-450 chars)',
-          '- shareCardQuote (10-160 chars)',
+          '- headline (6-120 chars): distinctive title anchored to the Day Master & seasonal/Ten-God signature',
+          '- dayMasterSummary (20-500 chars): Day Master imagery, seasonal climate, rooting, and surface-vs-hidden nuance',
+          '- coreStrength (20-450 chars): concrete strength mechanism tied to Month Pillar & dominant Ten Gods',
+          '- everydayTension (20-450 chars): specific pressure flip-side tied to natal interactions or surface-vs-hidden tension',
+          '- shareCardQuote (10-160 chars): crisp, PII-free shareable quote',
           '- sampleChapterTitle (6-100 chars)',
-          '- sampleChapterBody (60-1200 chars; must explicitly include the word "hypothetical" to frame the example scenario)',
+          '- sampleChapterBody (60-1200 chars; tie directly to Month Pillar Ten God + Day Master, and explicitly include the word "hypothetical")',
           '- hypotheticalScenarioNote (10-200 chars; must include the word "hypothetical")',
         ].join('\n');
 
-  try {
-    const res = await generateText({
-      model,
-      maxOutputTokens: 4096,
-      output: Output.object({ schema: FreeProfileContentSchema }),
-      system: systemPrompt,
-      prompt: JSON.stringify({
+  let previousViolations: string[] = [];
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const promptPayload: Record<string, unknown> = {
         language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
         zodiac: chart.zodiac,
         evidence,
-      }),
-    });
-
-    const parsed = res.output;
-    const usage = res.usage;
-    const promptTokens = usage?.inputTokens ?? 0;
-    const completionTokens = usage?.outputTokens ?? 0;
-    const costMicros = Math.round(promptTokens * 0.1 + completionTokens * 0.4);
-
-    if (!parsed) {
-      if (process.env.NODE_ENV !== 'test') {
-        console.warn(`[free-profile-gen] Empty structured output from ${modelId}, falling back.`);
+      };
+      if (previousViolations.length > 0) {
+        promptPayload.correctionRequired = {
+          instruction:
+            'Your previous output failed validation. Fix ALL of the following issues strictly while keeping full chart specificity:',
+          violations: previousViolations,
+        };
       }
+
+      const res = await generateText({
+        model,
+        maxOutputTokens: 4096,
+        temperature: attempt === 1 ? 0.55 : 0.3,
+        output: Output.object({ schema: FreeProfileContentSchema }),
+        system: systemPrompt,
+        prompt: JSON.stringify(promptPayload),
+      });
+
+      const parsed = res.output;
+      const usage = res.usage;
+      const promptTokens = usage?.inputTokens ?? 0;
+      const completionTokens = usage?.outputTokens ?? 0;
+      const costMicros = Math.round(promptTokens * 0.1 + completionTokens * 0.4);
+
+      if (!parsed) {
+        await recordLlmCall({
+          refType: 'free',
+          refId: chartId,
+          section: 'free_profile',
+          model: modelId,
+          promptTokens,
+          completionTokens,
+          costMicros,
+          status: 'error',
+        });
+        previousViolations = ['Empty structured JSON output; return all 8 required fields cleanly.'];
+        continue;
+      }
+
+      const check = validateFreeProfileOutput(parsed, evidence, locale, { checkGrounding: true });
+      if (!check.valid) {
+        if (process.env.NODE_ENV !== 'test') {
+          console.warn(
+            `[free-profile-gen] Validator failed attempt ${attempt}/2 for ${modelId}: ${check.violations.join('; ')}`,
+          );
+        }
+        await recordLlmCall({
+          refType: 'free',
+          refId: chartId,
+          section: 'free_profile',
+          model: modelId,
+          promptTokens,
+          completionTokens,
+          costMicros,
+          status: 'val_failed',
+        });
+        previousViolations = check.violations;
+        continue;
+      }
+
       await recordLlmCall({
         refType: 'free',
         refId: chartId,
@@ -202,67 +308,30 @@ export async function generateOrFallbackFreeProfile(params: {
         promptTokens,
         completionTokens,
         costMicros,
+        status: 'ok',
+      });
+      return { content: parsed, source: 'llm', model: modelId };
+    } catch (err) {
+      if (process.env.NODE_ENV !== 'test') {
+        const msg = err instanceof Error ? err.message : 'Unknown LLM error';
+        console.warn(`[free-profile-gen] LLM call failed attempt ${attempt}/2 for ${modelId}: ${msg}`);
+      }
+      await recordLlmCall({
+        refType: 'free',
+        refId: chartId,
+        section: 'free_profile',
+        model: modelId,
+        promptTokens: 0,
+        completionTokens: 0,
+        costMicros: 0,
         status: 'error',
       });
-      return {
-        content: buildDeterministicFreeProfile(chart, evidence, locale),
-        source: 'deterministic_fallback',
-        model: 'deterministic-template',
-      };
     }
-
-    const check = validateFreeProfileOutput(parsed, evidence, locale);
-    if (!check.valid) {
-      if (process.env.NODE_ENV !== 'test') {
-        console.warn(`[free-profile-gen] Validator failed for ${modelId}: ${check.violations.join('; ')}`);
-      }
-      await recordLlmCall({
-        refType: 'free',
-        refId: chartId,
-        section: 'free_profile',
-        model: modelId,
-        promptTokens,
-        completionTokens,
-        costMicros,
-        status: 'val_failed',
-      });
-      return {
-        content: buildDeterministicFreeProfile(chart, evidence, locale),
-        source: 'deterministic_fallback',
-        model: 'deterministic-template',
-      };
-    }
-
-    await recordLlmCall({
-      refType: 'free',
-      refId: chartId,
-      section: 'free_profile',
-      model: modelId,
-      promptTokens,
-      completionTokens,
-      costMicros,
-      status: 'ok',
-    });
-    return { content: parsed, source: 'llm', model: modelId };
-  } catch (err) {
-    if (process.env.NODE_ENV !== 'test') {
-      const msg = err instanceof Error ? err.message : 'Unknown LLM error';
-      console.warn(`[free-profile-gen] LLM call failed for ${modelId}: ${msg}`);
-    }
-    await recordLlmCall({
-      refType: 'free',
-      refId: chartId,
-      section: 'free_profile',
-      model: modelId,
-      promptTokens: 0,
-      completionTokens: 0,
-      costMicros: 0,
-      status: 'error',
-    });
-    return {
-      content: buildDeterministicFreeProfile(chart, evidence, locale),
-      source: 'deterministic_fallback',
-      model: 'deterministic-template',
-    };
   }
+
+  return {
+    content: buildDeterministicFreeProfile(chart, evidence, locale),
+    source: 'deterministic_fallback',
+    model: 'deterministic-template',
+  };
 }

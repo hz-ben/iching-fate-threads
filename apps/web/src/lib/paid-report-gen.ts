@@ -2,10 +2,19 @@ import { buildTimingInterpretationEvidence, type ChapterEvidence, type ElementEn
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
 import { resolveLanguageModel } from './ai-provider';
+import {
+  getDayMasterProfile,
+  getMonthSeasonProfile,
+  getTenGodProfile,
+} from './bazi-trait-bank';
 import { deliverClaimedReportEmail } from './email';
 import { ELEMENT_ZH, localeFromPromptVersion, STEM_ELEMENT_ZH, type Locale } from './i18n';
 import { getOrderProductType } from './products';
-import { findForbiddenViolations, PAID_ONLY_FORBIDDEN_PATTERNS } from './report-guardrails';
+import {
+  PAID_ONLY_FORBIDDEN_PATTERNS,
+  findForbiddenViolations,
+  findGroundingViolations,
+} from './report-guardrails';
 import { getBaziChartById, getFreeProfileById, recordLlmCall, type StoredFreeProfile } from './store';
 import {
   claimReportJobLease,
@@ -22,6 +31,7 @@ import {
 import {
   generateTimingAlmanacChapter,
   TIMING_REPORT_TEMPLATE_VERSION,
+  type PriorChapterSummary,
 } from './timing-report-gen';
 
 export const PAID_REPORT_TEMPLATE_VERSION = 'paid-v2.0.0';
@@ -61,9 +71,34 @@ function collectChapterValidationText(chapter: PaidReportChapter): string {
   return parts.join('\n');
 }
 
+function buildPaidDayMasterTokens(evidence: InterpretationEvidence): string[] {
+  const tokens: string[] = [];
+  if (evidence.dayMaster) {
+    tokens.push(evidence.dayMaster.stemZh);
+    const shortEn = evidence.dayMaster.stemEn.split('(')[0].trim();
+    if (shortEn) tokens.push(shortEn);
+    const elZh = STEM_ELEMENT_ZH[evidence.dayMaster.stemZh];
+    if (elZh) tokens.push(`${evidence.dayMaster.stemZh}${elZh}`);
+  }
+  return tokens;
+}
+
+function summarizePriorChapters(chapters: PaidReportChapter[]): PriorChapterSummary[] {
+  return chapters
+    .slice()
+    .sort((a, b) => a.chapter - b.chapter)
+    .map((c) => ({
+      chapter: c.chapter,
+      title: c.title,
+      coreTakeaway: c.coreTakeaway ?? c.body.slice(0, 140),
+      usedAdvice: (c.actionableAdvice ?? []).slice(0, 2),
+    }));
+}
+
 export function validatePaidChapterOutput(
   chapter: PaidReportChapter,
   evidence: InterpretationEvidence,
+  options?: { checkGrounding?: boolean },
 ): { valid: true } | { valid: false; violations: string[] } {
   const text = collectChapterValidationText(chapter);
   const violations = findForbiddenViolations(
@@ -71,6 +106,15 @@ export function validatePaidChapterOutput(
     PAID_ONLY_FORBIDDEN_PATTERNS,
     evidence.hourPillarOmitted,
   );
+  if (options?.checkGrounding) {
+    violations.push(
+      ...findGroundingViolations({
+        text,
+        evidenceAnchors: chapter.evidenceAnchors,
+        dayMasterTokens: buildPaidDayMasterTokens(evidence),
+      }),
+    );
+  }
   return violations.length === 0 ? { valid: true } : { valid: false, violations };
 }
 
@@ -181,6 +225,16 @@ export function buildDeterministicPaidChapter(
   const pillarCountLabelEn = evidence.hourPillarOmitted
     ? '3 verified pillars / 6 visible characters'
     : '4 verified pillars / 8 visible characters';
+  const dmProfile = getDayMasterProfile(evidence.dayMaster?.stemZh);
+  const structure = evidence.natalStructure;
+  const dominantTgZh = structure?.dominantTenGods[0]?.tenGodZh;
+  const monthPillarObj = facts.monthPillar as Record<string, unknown> | undefined;
+  const monthTgZh = readStringFact(monthPillarObj, 'tenGodZh') || dominantTgZh;
+  const monthTgProfile = getTenGodProfile(monthTgZh);
+  const dominantTgProfile = getTenGodProfile(dominantTgZh ?? monthTgZh);
+  const seasonBranchRawZh =
+    readStringFact(facts, 'seasonMonthBranchZh') || readStringFact(facts, 'birthSeasonBranchZh') || '';
+  const seasonProfile = getMonthSeasonProfile(seasonBranchRawZh);
 
   if (locale === 'zh') {
     const dmZh = evidence.dayMaster
@@ -190,10 +244,15 @@ export function buildDeterministicPaidChapter(
     // Note: Keep 3-pillar notice strictly free of forbidden terms (时柱/晚年/子女宫)
     const scopePrefix = evidence.hourPillarOmitted ? '【三柱稳定核验版 · 聚焦年/月/日 6 字】' : '';
     const elSummaryZh = formatElementCountsSummary(counts, 'zh');
-    const seasonBranchZh = readStringFact(facts, 'seasonMonthBranchZh') || readStringFact(facts, 'birthSeasonBranchZh') || '当令月支';
+    const seasonBranchZh = seasonBranchRawZh || '当令月支';
+    const contrastZh = structure?.surfaceVsHiddenContrasts[0]?.labelZh ?? '';
+    const branchInterZh = structure?.branchInteractions[0]?.labelZh ?? '';
+    const stemInterZh = structure?.stemInteractions[0]?.labelZh ?? '';
+    const voidNoteZh = structure?.voidPlacements[0]?.labelZh ?? '';
+    const seasonalRelZh = structure?.seasonalRelation.labelZh ?? `${seasonProfile.seasonZh}`;
 
     const anchorsZh: string[] = [
-      `日主：${dmZh}`,
+      `日主：${dmZh}（${dmProfile.archetypeZh}）`,
       `核验范围：${pillarCountLabelZh}`,
     ];
     if (counts) anchorsZh.push(`明面五行：${elSummaryZh}`);
@@ -209,26 +268,29 @@ export function buildDeterministicPaidChapter(
         })
         .filter(Boolean)
         .join('；');
+      const rootCount = structure?.dayMasterRoots.length ?? 0;
 
       return {
         chapter: 1,
         title: zhTitle,
-        coreTakeaway: `你的底层基调围绕「${dmZh}」展开，明面五行呈现「${elSummaryZh}」的视觉重心，与购前画像「${lockedSample.profileContent.headline}」同源一致。`,
+        coreTakeaway: `你的底层基调围绕「${dmZh} · ${dmProfile.archetypeZh}」展开，${seasonalRelZh}，与购前画像「${lockedSample.profileContent.headline}」同源一致。`,
         evidenceAnchors: anchorsZh,
-        body: `${scopePrefix}立足「${dmZh}」核心结构，并与你购前锁定的免费画像标题「${lockedSample.profileContent.headline}」保持一致。明面干支数量仅反映外显气质的比重与沟通第一印象，而非机械的强弱评分。`,
+        body: `${scopePrefix}立足「${dmZh}」（${dmProfile.archetypeZh}）核心结构：${dmProfile.temperamentZh}已核验地支中见 ${rootCount} 处同类通根，明面干支数量反映外显气质的比重与第一印象，而非机械的强弱评分。`,
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
-            content: `明面分布为「${elSummaryZh}」，其中出现次数较多的元素构成了你处理日常事务时最容易被外界看见的反应模式；而地支内部还包含更细腻的藏干线索（${hiddenList || '以已核验地支主气与中余气为主'}），决定了你在独处或深思时真正的优先级。`,
+            content: `明面分布为「${elSummaryZh}」；地支藏干则保留着你独处或深思时的深层优先级（${hiddenList || '以已核验地支主气与中余气为主'}）。${contrastZh ? `特别值得留意：${contrastZh}。` : '表里之间相互制衡，构成你外显与内在的立体层次。'}`,
           },
           {
             heading: spec.subsectionHeadingsZh[1],
-            content: `出生月支「${seasonBranchZh}」为你提供了底层的季节气氛。当外部日程长期偏离你的自然节奏时，顺着「${dmZh}」的意象去调整作息、物理环境与信息输入密度，通常比勉强模仿他人的工作方式更能稳定恢复精力。`,
+            content: `出生月支「${seasonBranchZh}」对应${seasonProfile.seasonZh}（${seasonalRelZh}）。当外部日程长期偏离你的自然节奏时，${dmProfile.rechargeZh}`,
           },
         ],
         actionableAdvice: [
-          '记录未来一周中让你精力最集中与最易耗竭的两类任务，对照自身最显性的五行表达方式做日程微调。',
-          '若某一五行在明面计数中为 0，请将其理解为“外显比重较低”，留意它是否藏在地支藏干中，切勿误解为缺运或购买改运物品。',
+          `记录未来一周中让你精力最集中与最易耗竭的两类任务，顺着「${dmZh}」的回血方式（${dmProfile.rechargeZh}）做日程微调。`,
+          contrastZh
+            ? `结合「${contrastZh}」，将明面 0 计数理解为“外显低调、内藏伏笔”，切勿误解为缺运或购买改运物品。`
+            : '若某一五行在明面计数中为 0，请将其理解为“外显比重较低”，留意它是否藏在地支藏干中，切勿误解为缺运。',
         ],
         reflectionQuestions: [
           `当外在期待与你的「${dmZh}」直觉节奏发生冲突时，你最先妥协的通常是哪一环？`,
@@ -241,60 +303,60 @@ export function buildDeterministicPaidChapter(
         .map((t) => `${readStringFact(t, 'ganZhi')}（${readStringFact(t, 'tenGodZh') || readStringFact(t, 'tenGodEn')}）`)
         .filter(Boolean);
       if (tenGodsArr.length > 0) anchorsZh.push(`十神线索：${tenGodsArr.slice(0, 3).join(' · ')}`);
+      if (branchInterZh) anchorsZh.push(`原局互动：${branchInterZh.split('（')[0]}`);
 
       return {
         chapter: 2,
         title: zhTitle,
-        coreTakeaway: `天赋与盲区本质上是同一套「${dmZh}」反应机制在顺境与高压下的两面镜像。`,
+        coreTakeaway: `围绕「${dmZh}」与主导十神「${dominantTgZh ?? '月令主气'}」，你的天赋优势与高压盲区本质上是同一套反应机制的两面镜像。`,
         evidenceAnchors: anchorsZh,
-        body: `${scopePrefix}结合已核验柱位的十神分布（${tenGodsArr.join('、') || '日主与月令对话'}），本节不给性格贴固定好坏标签，而是拆解“同一个优势在压力升高时如何滑向过度代偿”。`,
+        body: `${scopePrefix}结合已核验柱位的十神分布（${tenGodsArr.join('、') || '日主与月令对话'}），${branchInterZh ? `以及原局「${branchInterZh}」的结构张力，` : ''}本节拆解“同一个优势在压力升高时如何滑向过度代偿”。`,
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
-            content: `对照你购前画像中的核心优势，你在秩序可控、目标定义明确的情境里往往能保持专注、稳健推进，并将观察转化成实际产出。十神结构中的主导关系让你习惯先梳理内在标准，再对外做出承诺。`,
+            content: `主导十神「${dominantTgZh ?? '核心结构'}」与「${dmZh}」叠加，赋予你清晰的行为长板：${dominantTgProfile.workStyleZh}${stemInterZh ? `同时原局存在「${stemInterZh}」，进一步强化了你在相关场景下的协作牵引力。` : ''}`,
           },
           {
             heading: spec.subsectionHeadingsZh[1],
-            content: `当节奏失控或外界反复催促时，原本审慎、负责或坚持标准的优势容易翻转为过度自我要求、犹豫或独自硬扛。留意“把所有细节都背在自己身上”的早期信号，比事后懊恼更有效。`,
+            content: `高压之下，「${dmZh}」容易触发惯性翻转：${dmProfile.stressFlipZh}同时「${dominantTgZh ?? '主导十神'}」的另一面也会浮现：${dominantTgProfile.blindSpotZh}${voidNoteZh ? `此外，${voidNoteZh}。` : ''}`,
           },
         ],
         actionableAdvice: [
-          '在重要交付前先写下“做到 80 分即可先交付验证”的标准线，防止追求稳妥演变成行动拖延。',
+          dmProfile.experimentZh,
           '每周安排一次 15 分钟复盘：区分哪些坚持基于真实标准，哪些只是压力下的惯性防御。',
         ],
         reflectionQuestions: [
-          '最近一次感到疲惫时，你是在执行真正重要的事，还是在替别人的模糊要求兜底？',
+          `最近一次感到疲惫时，你是否触发了「${dmZh}」的高压惯性，把本可拆分或拒绝的负担独自扛了下来？`,
         ],
       };
     }
 
     if (chEv.chapter === 3) {
-      const monthPillar = facts.monthPillar as Record<string, unknown> | undefined;
-      const monthTag = monthPillar ? `${readStringFact(monthPillar, 'ganZhi')} · ${readStringFact(monthPillar, 'tenGodZh')}` : '';
+      const monthTag = monthPillarObj ? `${readStringFact(monthPillarObj, 'ganZhi')} · ${readStringFact(monthPillarObj, 'tenGodZh')}` : '';
       if (monthTag) anchorsZh.push(`月柱焦点：${monthTag}`);
 
       return {
         chapter: 3,
         title: zhTitle,
-        coreTakeaway: `${dmZh} 在权责边界清晰、反馈可衡量的协作土壤中最易释放长期复利。`,
+        coreTakeaway: `${dmZh} 配月柱「${monthTag || '当令主轴'}」，在契合自身分工节奏的土壤中最易释放长期复利。`,
         evidenceAnchors: anchorsZh,
-        body: `${scopePrefix}${lockedSample.sampleChapter.body} 承接你购前看到的免费样章方向（${lockedSample.sampleChapter.hypotheticalScenarioNote}），${dmZh} 在成果标准清晰、反馈直接的协作环境中往往更容易发挥长期价值，而无需过度依赖模糊的职场表态。`,
+        body: `${scopePrefix}${lockedSample.sampleChapter.body} 承接你购前看到的免费样章方向（${lockedSample.sampleChapter.hypotheticalScenarioNote}），以下从月柱十神与协作边界进一步展开。`,
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
-            content: `月柱${monthTag ? `（${monthTag}）` : ''}揭示了你在工作场域里的自然分工偏好：比起高频无目的的社交对齐，你更适合有明确交付物、能沉淀个人方法论与专业信誉的协作结构。`,
+            content: `月柱${monthTag ? `（${monthTag}）` : ''}揭示了你在工作场域里的自然分工偏好：${monthTgProfile.workStyleZh}${branchInterZh ? `留意原局「${branchInterZh}」带来的动态切换需求，定期主动校准职责边界比被动等待安排更顺手。` : ''}`,
           },
           {
             heading: spec.subsectionHeadingsZh[1],
-            content: `假设情境：若你正评估跨部门统筹或新岗位机会，试着把模糊的“期待你多担待”拆解为可验证的里程碑与资源授权范围。明确边界不是挑剔，而是保护你的持续输出效率。`,
+            content: `假设情境：若你正评估跨部门统筹或新岗位机会，试着把模糊的“期待你多担待”拆解为可验证的里程碑与资源授权范围，并提前防范「${monthTgZh ?? '月柱十神'}」的职场盲区：${monthTgProfile.blindSpotZh}`,
           },
         ],
         actionableAdvice: [
           '在接手新项目前，用一页纸写清三件事：唯一关键结果、反馈周期、需要他人配合的接口人。',
-          '主动避开职责高度重叠却无决策权的“纯协调角色”，或先争取可量化的主导模块。',
+          `对照月柱「${monthTgZh ?? '主轴'}」特质，主动为自己争取可量化的主导模块，减少无决策权的纯消耗协调。`,
         ],
         reflectionQuestions: [
-          '当前工作环境里，哪一项日常汇报或会议流程最不符合你的自然节奏，能否简化？',
+          `当前工作环境里，哪一项日常流程最不符合你「${dmZh} · ${monthTgZh ?? '月令'}」的自然节奏，能否简化？`,
         ],
       };
     }
@@ -303,17 +365,17 @@ export function buildDeterministicPaidChapter(
       return {
         chapter: 4,
         title: zhTitle,
-        coreTakeaway: `建立与「${dmZh}」决策节奏匹配的规则型财务护栏，远胜于情绪化追逐短期波动。`,
+        coreTakeaway: `结合「${dmZh}」与「${dominantTgZh ?? '财印结构'}」的资源态度，建立规则型财务护栏远胜于情绪化追逐短期波动。`,
         evidenceAnchors: anchorsZh,
         body: `${scopePrefix}基于已核验柱位中的财星与印星意象，本章节探讨你在安全感、资源储备与机会试错之间的天然偏好（仅供自我行为观察参考，不构成任何投资或理财建议）。`,
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
-            content: `在你的结构中，稳健守成（对确定性的重视）与动态机会（对新路径的敏锐）各自占据不同权重。理解自己更容易“因为过度保守而错失窗口”还是“因为追求掌控而一次性投入过大”，有助于建立更冷静的资源习惯。`,
+            content: `从主导十神「${dominantTgZh ?? '核心结构'}」的资源视角看：${dominantTgProfile.moneyHabitZh}${contrastZh ? `结合「${contrastZh}」，你对资源储备或机会试错的态度往往比外界看到的更有层次。` : ''}`,
           },
           {
             heading: spec.subsectionHeadingsZh[1],
-            content: `假设情境：面对一项需要持续投入时间或金钱的新尝试时，建议先设立“固定比例试用预算”与“72 小时冷静确认期”，避免在情绪高压或外部焦虑渲染下匆忙做大额承诺。`,
+            content: `假设情境：面对一项需要持续投入时间或金钱的新尝试时，建议先设立“固定比例试用预算”与“72 小时冷静确认期”，避免在「${dmZh}」高压惯性或外部焦虑渲染下匆忙做大额承诺。`,
           },
         ],
         actionableAdvice: [
@@ -334,17 +396,17 @@ export function buildDeterministicPaidChapter(
       return {
         chapter: 5,
         title: zhTitle,
-        coreTakeaway: `把「先确认彼此真正的需求，再提出解决方案」作为关键沟通开关，能显著降低亲密与协作摩擦。`,
+        coreTakeaway: `立足「${dmZh}」与日支「${dayBranchZh}」的相处底色，把「先确认需求再给方案」作为关键沟通开关能显著降低摩擦。`,
         evidenceAnchors: anchorsZh,
         body: `${scopePrefix}结合日柱（${readStringFact(dayPillar, 'ganZhi') || dmZh}）与整体十神表达，本章检视你在亲密关系、密友与团队合作中的沟通温度、安全距离及冲突应对习惯（不预测婚期或具体伴侣身份）。`,
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
-            content: `日支「${dayBranchZh}」往往折射你在卸下社会角色后最舒适的相处氛围。你对真诚、可靠与言行一致有较高期待，但有时未必习惯把情绪诉求直接说出口。`,
+            content: `日支「${dayBranchZh}」折射你在卸下社会角色后最舒适的相处氛围。结合「${dmZh}」的关系习惯：${dmProfile.relationStyleZh}${stemInterZh ? `原局「${stemInterZh}」也提示你在重要关系中更看重默契与相互呼应。` : ''}`,
           },
           {
             heading: spec.subsectionHeadingsZh[1],
-            content: `假设情境：当身边亲近的人倾诉困扰时，你可能本能地想快速帮对方梳理逻辑或给出方案。试着先确认一句“你现在希望我先倾听，还是想一起想办法？”，往往能立即缓解无意间的错位。`,
+            content: `假设情境：当身边亲近的人倾诉困扰时，试着先确认一句“你现在希望我先倾听，还是想一起想办法？”，往往能立即缓解「${dmZh}」与对方表达节奏不同步带来的错位。`,
           },
         ],
         actionableAdvice: [
@@ -361,17 +423,17 @@ export function buildDeterministicPaidChapter(
       return {
         chapter: 6,
         title: zhTitle,
-        coreTakeaway: `尊重四季自然的积蓄与展开韵律，把重心放在当下可掌控的节律切换，而非寻找宿命时间表。`,
+        coreTakeaway: `顺应「${seasonBranchZh}月 · ${seasonProfile.seasonZh}」的自然韵律，把重心放在当下可掌控的积蓄与展开切换，而非寻找宿命时间表。`,
         evidenceAnchors: anchorsZh,
-        body: `${scopePrefix}严格立足已核验的出生月令与柱位结构，本章采用传统自然四季意象来讨论个人的积蓄期、推进期与收敛期切换原则（不包含任何特定年份或未核验岁运推演）。`,
+        body: `${scopePrefix}严格立足已核验的出生月令（${seasonBranchZh}月）与柱位结构，本章采用传统自然四季意象来讨论个人的积蓄期、推进期与收敛期切换原则（不包含任何特定年份或未核验岁运推演）。`,
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
-            content: `你的月支「${seasonBranchZh}」在传统意象里代表特定的季节气候。自然界从未全年保持同一种扩张速度：有时适合向外伸展、建立连接，有时更适合向内夯实基础、修剪枝叶。`,
+            content: `你的月支「${seasonBranchZh}」对应${seasonProfile.seasonZh}：${seasonProfile.metaphorZh}${voidNoteZh ? `同时结合「${voidNoteZh}」，在对应领域更适合以开放心态迭代，而不必执着于一步到位的完美蓝图。` : ''}`,
           },
           {
             heading: spec.subsectionHeadingsZh[1],
-            content: `将「沉淀」视为蓄能而非停滞，将「推进」建立在前期整理之上。当你发现连续数周效率走低时，往往意味着需要从高频产出切换回信息整理与体力恢复阶段。`,
+            content: `将「沉淀」视为蓄能而非停滞，将「推进」建立在前期整理之上。当你发现连续数周效率走低时，往往意味着需要回到「${dmZh}」的自然回血方式（${dmProfile.rechargeZh}）完成阶段切换。`,
           },
         ],
         actionableAdvice: [
@@ -388,7 +450,7 @@ export function buildDeterministicPaidChapter(
     return {
       chapter: 7,
       title: zhTitle,
-      coreTakeaway: `所有解读均锚定同一份确定性天文排盘快照（${evidence.rulesetVersion}），把文化启发转化为可检验的 30 天日常行动。`,
+      coreTakeaway: `所有解读均锚定同一份确定性天文排盘快照（${evidence.rulesetVersion}），把「${dmZh}」文化启发转化为可检验的 30 天日常行动。`,
       evidenceAnchors: [
         `规则版本：${evidence.rulesetVersion}`,
         `核验范围：${pillarCountLabelZh}`,
@@ -398,11 +460,11 @@ export function buildDeterministicPaidChapter(
       subsections: [
         {
           heading: spec.subsectionHeadingsZh[0],
-          content: `你的命盘经过双轨历法核验（年月按绝对交节瞬间切换，日时按当地真太阳时与 23:00 换日边界校验）。${evidence.hourPillarOmitted ? '由于精确出生时分暂未覆盖完整单柱范围，本版报告严格限定于年、月、日三柱稳定事实，确保每条论述均有客观依据。' : '四柱信息完整稳定，明面八字与地支藏干均已纳入对应章节的结构化依据。'}`,
+          content: `你的命盘经过双轨历法核验（年月按绝对交节瞬间切换，日时按当地真太阳时与 23:00 换日边界校验）。${evidence.hourPillarOmitted ? '由于精确出生时分暂未覆盖完整单柱范围，本版报告严格限定于年、月、日三柱稳定事实，确保每条论述均有客观依据。' : '四柱信息完整稳定，明面八字、地支藏干与原局干支互动均已纳入对应章节的结构化依据。'}`,
         },
         {
           heading: spec.subsectionHeadingsZh[1],
-          content: `建议在接下来 30 天里只挑 1 个微小实验开始：例如在工作或沟通中刻意设置一个更清晰边界，每周日晚花 10 分钟记录实际体感与结果反馈。真正的改变来自现实观察与微小校准。`,
+          content: `建议在接下来 30 天里只挑 1 个微小实验开始：${dmProfile.experimentZh}每周日晚花 10 分钟记录实际体感与结果反馈，真正的改变来自现实观察与微小校准。`,
         },
       ],
       actionableAdvice: [
@@ -420,16 +482,21 @@ export function buildDeterministicPaidChapter(
   // === English deterministic template ===
   const dm = evidence.dayMaster?.stemEn ?? 'your Day Master';
   const dmShort = dm.split('(')[0].trim();
-  // Note: Keep 3-pillar notice strictly free of forbidden tokens (Hour Pillar / late-life / children palace)
   const scopePrefix = evidence.hourPillarOmitted
     ? '[Verified 3-Pillar Scope · Year, Month & Day Pillars] '
     : '';
   const elSummaryEn = formatElementCountsSummary(counts, 'en');
   const seasonBranchEn =
     readStringFact(facts, 'seasonMonthBranch') || readStringFact(facts, 'birthSeasonBranch') || 'your birth month branch';
+  const contrastEn = structure?.surfaceVsHiddenContrasts[0]?.labelEn ?? '';
+  const branchInterEn = structure?.branchInteractions[0]?.labelEn ?? '';
+  const stemInterEn = structure?.stemInteractions[0]?.labelEn ?? '';
+  const voidNoteEn = structure?.voidPlacements[0]?.labelEn ?? '';
+  const seasonalRelEn = structure?.seasonalRelation.labelEn ?? seasonProfile.seasonEn;
+  const dominantTgEn = structure?.dominantTenGods[0]?.tenGodEn.split('(')[0].trim() ?? 'primary Ten God';
 
   const anchorsEn: string[] = [
-    `Day Master: ${dmShort}`,
+    `Day Master: ${dmShort} (${dmProfile.archetypeEn})`,
     `Verified Scope: ${pillarCountLabelEn}`,
   ];
   if (counts) anchorsEn.push(`Surface Elements: ${elSummaryEn}`);
@@ -444,26 +511,29 @@ export function buildDeterministicPaidChapter(
       })
       .filter(Boolean)
       .join('; ');
+    const rootCount = structure?.dayMasterRoots.length ?? 0;
 
     return {
       chapter: 1,
       title: chEv.title,
-      coreTakeaway: `Your baseline temperament centers on ${dmShort}, expressed through a surface pattern of ${elSummaryEn}—directly aligned with "${lockedSample.profileContent.headline}".`,
+      coreTakeaway: `Your baseline temperament centers on ${dmShort} (${dmProfile.archetypeEn})—${seasonalRelEn}, directly aligned with "${lockedSample.profileContent.headline}".`,
       evidenceAnchors: anchorsEn,
-      body: `${scopePrefix}Rooted in ${dm} and aligned with your verified preview (${lockedSample.profileContent.headline}), this chapter translates your surface character counts and underlying branch layers into plain everyday patterns.`,
+      body: `${scopePrefix}Rooted in ${dm} (${dmProfile.archetypeEn}): ${dmProfile.temperamentEn} With ${rootCount} same-element hidden root(s) in your verified branches, your surface counts describe outward visibility rather than a simplistic strength score.`,
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
-          content: `Across your visible surface characters (${elSummaryEn}), the highest-frequency elements shape your immediate, outward style. Beneath that surface, hidden stems inside your branches (${hiddenList || 'documented in your pillar snapshot'}) show quieter inner drivers that explain why your private priorities can feel more nuanced than first impressions suggest.`,
+          content: `Across your visible surface characters (${elSummaryEn}), outward frequency sets first impressions while hidden stems inside your branches (${hiddenList || 'documented in your pillar snapshot'}) carry quieter private priorities. ${contrastEn ? `Notably, ${contrastEn}.` : 'Together they explain why your inner discernment runs deeper than surface appearances.'}`,
         },
         {
           heading: spec.subsectionHeadingsEn[1],
-          content: `Born in the ${seasonBranchEn} month, your chart carries a distinct seasonal climate. Adjusting your daily workspace, pacing, and recovery habits to suit ${dmShort}'s natural rhythm works far better than forcing yourself into someone else's productivity mold.`,
+          content: `Born in the ${seasonBranchEn} month (${seasonProfile.seasonEn}), your chart carries a distinct seasonal climate. ${dmProfile.rechargeEn}`,
         },
       ],
       actionableAdvice: [
-        'Track two tasks this week that noticeably recharge you versus two that drain you fastest, and note which elemental theme they echo.',
-        'Treat any 0-count surface element purely as lower outward prominence—check whether it sits inside your hidden stems rather than assuming anything is lacking.',
+        `Track two tasks this week that noticeably recharge your ${dmShort} focus versus two that drain you fastest, and adjust your schedule accordingly.`,
+        contrastEn
+          ? `Remember that ${contrastEn}—treat 0-count surface elements purely as quiet outward presence rather than anything lacking.`
+          : 'Treat any 0-count surface element purely as lower outward prominence—check whether it sits inside your hidden stems rather than assuming anything is lacking.',
       ],
       reflectionQuestions: [
         `When outside demands clash with your ${dmShort} pacing, which part of your routine do you usually sacrifice first?`,
@@ -476,54 +546,54 @@ export function buildDeterministicPaidChapter(
       .map((t) => `${readStringFact(t, 'ganZhi')} (${readStringFact(t, 'tenGodEn').split('(')[0].trim()})`)
       .filter(Boolean);
     if (tenGodsArr.length > 0) anchorsEn.push(`Ten Gods: ${tenGodsArr.slice(0, 3).join(' · ')}`);
+    if (branchInterEn) anchorsEn.push(`Natal Dynamic: ${branchInterEn}`);
 
     return {
       chapter: 2,
       title: chEv.title,
-      coreTakeaway: `Your clearest strengths and recurring blind spots stem from the exact same ${dmShort} instinct operating at different stress levels.`,
+      coreTakeaway: `With ${dmShort} paired alongside ${dominantTgEn}, your clearest strengths and recurring blind spots stem from the exact same instinct at different stress levels.`,
       evidenceAnchors: anchorsEn,
-      body: `${scopePrefix}Drawing from your verified Ten-God relationships (${tenGodsArr.join(', ') || dmShort}), this chapter maps how your natural strengths behave when things run smoothly versus when urgency spikes.`,
+      body: `${scopePrefix}Drawing from your verified Ten-God relationships (${tenGodsArr.join(', ') || dmShort})${branchInterEn ? ` and your natal ${branchInterEn}` : ''}, this chapter maps how your natural strengths behave smoothly versus under urgency.`,
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
-          content: `Echoing your pre-purchase profile, you bring recognizable steadiness and clarity when goals and ownership lines are tangible. Your visible Ten-God mix favors building trust through follow-through rather than empty theatrics.`,
+          content: `Your primary ${dominantTgEn} axis shapes how you create reliable value: ${dominantTgProfile.workStyleEn}${stemInterEn ? ` Meanwhile, ${stemInterEn} reinforces your pull toward aligned collaboration.` : ''}`,
         },
         {
           heading: spec.subsectionHeadingsEn[1],
-          content: `Under sustained pressure, that same conscientiousness can tighten into over-preparation, reluctance to delegate, or absorbing ambiguous expectations silently. Catching that pivot early keeps high standards from turning into unnecessary friction.`,
+          content: `Under sustained pressure, ${dmShort} tends to tighten: ${dmProfile.stressFlipEn} At the same time, the flip side of ${dominantTgEn} surfaces: ${dominantTgProfile.blindSpotEn}${voidNoteEn ? ` Also note: ${voidNoteEn}.` : ''}`,
         },
       ],
       actionableAdvice: [
-        'Define an "80% ready to share" milestone before starting complex deliverables so carefulness does not stall momentum.',
-        'Schedule a 10-minute Friday check-in to separate true quality standards from perfectionism triggered by stress.',
+        dmProfile.experimentEn,
+        'Schedule a 10-minute Friday check-in to separate true quality standards from stress-triggered overcompensation.',
       ],
       reflectionQuestions: [
-        'During your last exhausting week, were you solving the real bottleneck or quietly carrying someone else’s unclear expectations?',
+        `During your last exhausting week, did your ${dmShort} pressure reflex lead you to carry someone else’s unclear expectations silently?`,
       ],
     };
   }
 
   if (chEv.chapter === 3) {
-    const monthPillar = facts.monthPillar as Record<string, unknown> | undefined;
-    const monthTag = monthPillar
-      ? `${readStringFact(monthPillar, 'ganZhi')} · ${readStringFact(monthPillar, 'tenGodEn').split('(')[0].trim()}`
+    const monthTag = monthPillarObj
+      ? `${readStringFact(monthPillarObj, 'ganZhi')} · ${readStringFact(monthPillarObj, 'tenGodEn').split('(')[0].trim()}`
       : '';
     if (monthTag) anchorsEn.push(`Month Pillar: ${monthTag}`);
 
     return {
       chapter: 3,
       title: chEv.title,
-      coreTakeaway: `${dmShort} builds strongest long-term momentum in environments with clear deliverables and direct feedback loops.`,
+      coreTakeaway: `${dmShort} paired with Month Pillar ${monthTag || 'dynamics'} builds strongest momentum when accountability matches your natural work cadence.`,
       evidenceAnchors: anchorsEn,
-      body: `${scopePrefix}${lockedSample.sampleChapter.body} Extending that preview (${lockedSample.sampleChapter.hypotheticalScenarioNote}), notice how ${dm} expresses clearest momentum when success criteria are concrete rather than purely political.`,
+      body: `${scopePrefix}${lockedSample.sampleChapter.body} Extending that preview (${lockedSample.sampleChapter.hypotheticalScenarioNote}), below we unpack how your Month Pillar shapes collaboration and role boundaries.`,
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
-          content: `Your Month Pillar${monthTag ? ` (${monthTag})` : ''} points to how you prefer to collaborate: environments that reward tangible craft, clear accountability, and steady iteration energize you far more than vague consensus loops.`,
+          content: `Your Month Pillar${monthTag ? ` (${monthTag})` : ''} highlights how you operate best: ${monthTgProfile.workStyleEn}${branchInterEn ? ` With ${branchInterEn} in your natal structure, proactively renegotiating scope beats waiting for vague consensus.` : ''}`,
         },
         {
           heading: spec.subsectionHeadingsEn[1],
-          content: `Hypothetical scenario: if you are weighing a cross-functional role or new project lead opportunity, translate fuzzy expectations into one concrete deliverable and explicit decision authority before committing.`,
+          content: `Hypothetical scenario: if you are weighing a cross-functional role or new project lead opportunity, translate fuzzy expectations into one concrete deliverable and watch out for the ${dominantTgEn} blind spot: ${monthTgProfile.blindSpotEn}`,
         },
       ],
       actionableAdvice: [
@@ -531,7 +601,7 @@ export function buildDeterministicPaidChapter(
         'Limit open-ended coordination commitments that lack measurable ownership.',
       ],
       reflectionQuestions: [
-        'Which recurring meeting or workflow in your current week adds noise without helping you ship clearer work?',
+        `Which recurring meeting or workflow in your current week clashes most with your ${dmShort} work rhythm?`,
       ],
     };
   }
@@ -540,13 +610,13 @@ export function buildDeterministicPaidChapter(
     return {
       chapter: 4,
       title: chEv.title,
-      coreTakeaway: `Pairing simple automated guardrails with your natural ${dmShort} pacing reduces money friction far better than chasing short-term optics.`,
+      coreTakeaway: `Pairing simple automated guardrails with your ${dmShort} and ${dominantTgEn} stewardship habits reduces money friction far better than chasing short-term optics.`,
       evidenceAnchors: anchorsEn,
       body: `${scopePrefix}Grounded in your Wealth and Resource Ten-God placements, this chapter examines your natural habits around security, stewardship, and opportunity sizing (for cultural self-reflection only, not financial or investment advice).`,
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
-          content: `Whether your Wealth and Resource indicators sit prominently on the surface or quietly inside branch hidden stems, they illuminate how easily you balance steady reserves against exploratory bets.`,
+          content: `Through your ${dominantTgEn} lens: ${dominantTgProfile.moneyHabitEn}${contrastEn ? ` Moreover, ${contrastEn} adds nuance between outward restraint and private ambition.` : ''}`,
         },
         {
           heading: spec.subsectionHeadingsEn[1],
@@ -571,17 +641,17 @@ export function buildDeterministicPaidChapter(
     return {
       chapter: 5,
       title: chEv.title,
-      coreTakeaway: `Checking whether someone wants listening or problem-solving first unlocks cleaner closeness for ${dmShort}.`,
+      coreTakeaway: `Rooted in ${dmShort} and your ${dayBranchEn.split('(')[0].trim()} Day Branch, checking whether someone wants listening or problem-solving first unlocks cleaner closeness.`,
       evidenceAnchors: anchorsEn,
       body: `${scopePrefix}Looking at your Day Branch (${dayBranchEn}) alongside your visible Ten-God signals, this chapter reflects on how you set boundaries, express care, and respond during interpersonal tension (without predicting partner identity or fate).`,
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
-          content: `Your Day Branch reflects the private relational atmosphere you trust most: reliability, clarity, and mutual respect matter deeply to you, even when you prefer showing care through steady actions over dramatic declarations.`,
+          content: `Your Day Branch reflects the private relational atmosphere you trust most. For ${dmShort}: ${dmProfile.relationStyleEn}${stemInterEn ? ` Your natal ${stemInterEn} further highlights a natural pull toward mutual resonance.` : ''}`,
         },
         {
           heading: spec.subsectionHeadingsEn[1],
-          content: `Hypothetical scenario: when someone close shares frustration, your instinct may jump straight to organizing fixes. Asking first—"Do you want a sounding board right now or help troubleshooting?"—prevents avoidable friction.`,
+          content: `Hypothetical scenario: when someone close shares frustration, asking first—"Do you want a sounding board right now or help troubleshooting?"—prevents avoidable mismatch with your ${dmShort} instinct.`,
         },
       ],
       actionableAdvice: [
@@ -598,17 +668,17 @@ export function buildDeterministicPaidChapter(
     return {
       chapter: 6,
       title: chEv.title,
-      coreTakeaway: `Aligning with natural seasons of preparation and outward action keeps momentum sustainable without fatalistic timelines.`,
+      coreTakeaway: `Aligning with your ${seasonProfile.seasonEn} birth climate keeps momentum sustainable without fatalistic timelines.`,
       evidenceAnchors: anchorsEn,
       body: `${scopePrefix}Using your verified birth season (${seasonBranchEn}) and pillar structure as a nature metaphor, this chapter explores non-fatalistic pacing across accumulation, expansion, and consolidation phases (excluding specific calendar years or luck-cycle predictions).`,
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
-          content: `In classical Five Elements imagery, ${seasonBranchEn} mirrors a distinct phase of the natural year. Just as seasons alternate between root-building and visible bloom, steady personal growth depends on recognizing when to deepen craft versus when to launch externally.`,
+          content: `In classical Five Elements imagery, ${seasonBranchEn} mirrors ${seasonProfile.seasonEn}: ${seasonProfile.metaphorEn}${voidNoteEn ? ` Keep in mind ${voidNoteEn}, which invites lighter experimentation rather than rigid perfection.` : ''}`,
         },
         {
           heading: spec.subsectionHeadingsEn[1],
-          content: `Treat quieter consolidation stretches as deliberate preparation rather than falling behind. When output starts feeling brittle, shifting back toward study, simplification, and physical recovery restores clear judgment.`,
+          content: `Treat quieter consolidation stretches as deliberate preparation rather than falling behind. When output starts feeling brittle, return to ${dmShort}'s natural reset: ${dmProfile.rechargeEn}`,
         },
       ],
       actionableAdvice: [
@@ -625,7 +695,7 @@ export function buildDeterministicPaidChapter(
   return {
     chapter: 7,
     title: chEv.title,
-    coreTakeaway: `Every insight traces directly to your deterministic snapshot (${evidence.rulesetVersion}), turning symbolism into a grounded 30-day self-observation plan.`,
+    coreTakeaway: `Every insight traces directly to your deterministic snapshot (${evidence.rulesetVersion}), turning ${dmShort} symbolism into a grounded 30-day self-observation plan.`,
     evidenceAnchors: [
       `Ruleset: ${evidence.rulesetVersion}`,
       `Scope: ${pillarCountLabelEn}`,
@@ -635,11 +705,11 @@ export function buildDeterministicPaidChapter(
     subsections: [
       {
         heading: spec.subsectionHeadingsEn[0],
-        content: `Your blueprint combines absolute UTC solar-term calculation for Year/Month with True Solar Time and the 23:00 day boundary for Day/Hour. ${evidence.hourPillarOmitted ? 'Because exact birth minutes could not narrow the fourth pillar to a single branch, this edition restricts every claim strictly to your three invariant pillars.' : 'All four pillars are verified, keeping surface element counts and branch hidden stems clearly distinguished.'}`,
+        content: `Your blueprint combines absolute UTC solar-term calculation for Year/Month with True Solar Time and the 23:00 day boundary for Day/Hour. ${evidence.hourPillarOmitted ? 'Because exact birth minutes could not narrow the fourth pillar to a single branch, this edition restricts every claim strictly to your three invariant pillars.' : 'All four pillars are verified, keeping surface element counts, hidden stems, and natal stem/branch dynamics clearly distinguished.'}`,
       },
       {
         heading: spec.subsectionHeadingsEn[1],
-        content: `Over the next 30 days, choose just one friction point from Chapters 1–6 and run a gentle weekly check-in. Real clarity comes from noticing concrete patterns in daily life rather than treating symbols as fixed fate.`,
+        content: `Over the next 30 days, run one gentle experiment tailored to ${dmShort}: ${dmProfile.experimentEn} Real clarity comes from noticing concrete patterns in daily life rather than treating symbols as fixed fate.`,
       },
     ],
     actionableAdvice: [
@@ -729,6 +799,7 @@ export async function runReportJobWorker(
           lockedSample,
           locale,
           orderId: order.id,
+          priorChapters: summarizePriorChapters(completedTiming),
         });
         if (hooks.onBeforeWriteChapter) {
           await hooks.onBeforeWriteChapter(chEv.chapter, epoch);
@@ -795,29 +866,31 @@ export async function runReportJobWorker(
   const systemPrompt =
     locale === 'zh'
       ? [
-          '请使用温和、严谨、通俗易懂的简体中文撰写付费深度报告的单个章节，严格遵守 allowedFacts 且不得与购前锁定的免费样章自相矛盾。',
-          '结构要求：先提炼一句核心洞察，再结合确定性依据展开主体论述，并分出 2 个结构清晰的子板块（如有具体生活/职场示例，必须明确标明“假设情境”），最后给出可落地的日常微调建议与反思问题。',
-          '重要禁令：正文中任何字段都绝对不要出现“身旺”“身弱”“喜用神”“五行缺X”“十年大运”“起运年龄”“大运流年”等字眼（即便是否定或免责声明也不要出现）。如果 hourPillarOmitted 为 true，所有字段都绝对不要出现“时柱”“晚年”“子女宫”等字眼。',
+          '你是一位兼具传统子平八字功底与现代认知心理学视野的资深撰稿人，正在用温和、锐利、通俗且非宿命论的简体中文撰写《本命典》付费深度档案的单个章节。',
+          '【真实性与正确性红线】严格以输入的 allowedFacts（日主、各柱干支十神、地支藏干、通根、月令气候、原局天干五合/相冲、地支冲合害刑/三合半合、空亡落宫、明暗五行反差）为唯一事实依据；不得捏造原局不存在的干支或互动，且不得与 lockedFreeProfile / lockedSampleChapter 自相矛盾。严禁在任何字段出现“身旺”“身弱”“喜用神”“五行缺X”“十年大运”“起运年龄”“大运流年”等字眼（即便是否定或免责声明也不要出现）。若 hourPillarOmitted 为 true，所有字段绝对不要出现“时柱”“晚年”“子女宫”。',
+          '【独特性 / 反巴纳姆效应与专业推演法则】每一节严格遵循“确定性命盘事实（具体干支/十神/宫位：年=背景社交气场，月=事业工作节奏，日=核心自我与亲密氛围）→ 结构机制推演 → 顺境表现 → 高压翻转盲区 → 可落地微调”的逻辑链。严禁写放之四海而皆准的星座/鸡汤套话（如果删掉干支和十神名后这段话能套在任何人身上，必须重写）。如有具体生活/职场示例，必须明确标明“假设情境”。',
+          '【跨章连贯与去重】参考 priorChapters 中前序章节已写过的核心结论与建议，本章严禁重复相同建议、相同比喻或车轱辘话，确保全书 7 章层次递进。',
           '严格只输出一个合法 JSON 对象（不要使用 Markdown 代码块，不要传 null 或空字符串），必须包含以下全部 7 个字段：',
           '- title (字符串，4~160字): 本章中文标题（例如“第一章 ...”）',
-          '- coreTakeaway (字符串，15~240字): 一句话提炼本章最核心的可执行洞察',
-          '- evidenceAnchors (字符串数组，2~4条，每条 4~70字): 直接摘自 allowedFacts 的客观锚点（如“日主：庚金”“月柱：乙巳 · 正财”）',
+          '- coreTakeaway (字符串，15~240字): 一句话提炼本章最具辨识度的可执行洞察（须锚定真实干支/十神）',
+          '- evidenceAnchors (字符串数组，2~4条，每条 4~70字): 直接摘自 allowedFacts 的客观锚点（如“日主：庚金”“月柱：乙巳 · 正财”“原局互动：寅申相冲”）',
           '- body (字符串，80~1500字): 本章主干综述（第 3 章须自然承接并延展 lockedSampleChapter 的核心方向）',
-          '- subsections (对象数组，2~3项，每项含 heading: 4~80字、content: 40~900字): 章节内子结构剖析',
-          '- actionableAdvice (字符串数组，2~3条，每条 12~200字): 务实、非宿命论的日常微调建议',
+          '- subsections (对象数组，2~3项，每项含 heading: 4~80字、content: 40~900字): 章节内子结构深度剖析',
+          '- actionableAdvice (字符串数组，2~3条，每条 12~200字): 务实、非宿命论且不与前章重复的日常微调建议',
           '- reflectionQuestions (字符串数组，每条 8~200字；第 1~6 章提供 1~2 条，第 7 章提供 3~4 条自省问题)',
         ].join('\n')
       : [
-          'You write a grounded, plain-English cultural self-reflection dossier chapter. Strictly obey allowedFacts and never contradict the locked free preview.',
-          'Structure each chapter clearly: start with a crisp executive takeaway, anchor claims to verified chart facts, unpack 2 focused subsections (explicitly label any concrete work/life example as a "hypothetical scenario"), and conclude with practical everyday adjustments and reflection prompts.',
-          'Important: do NOT write words like "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "dayun", "10-year luck", "starting age", "身旺", "身弱", or "喜用神" anywhere in any field (not even in negative disclaimers). If hourPillarOmitted is true, do NOT write "Hour Pillar", "late-life", "late life", or "children palace" anywhere.',
+          'You are a senior BaZi & Five Elements cultural analyst combining classical structural precision with grounded modern psychology to write one chapter of "The Natal Blueprint" dossier in vivid, plain English.',
+          'AUTHENTICITY & ACCURACY: Rely strictly on allowedFacts (Day Master, pillars, Ten Gods, hidden stems, rooting, seasonal alignment, natal stem/branch interactions, void placements, and surface-vs-hidden contrasts). Never invent pillars or interactions absent from allowedFacts, and never contradict lockedFreeProfile or lockedSampleChapter. NEVER write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "dayun", "10-year luck", "starting age", "身旺", "身弱", or "喜用神" anywhere (not even in disclaimers). If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", "late life", or "children palace" anywhere.',
+          'UNIQUENESS (ANTI-BARNUM METHOD): Follow "Verified Chart Fact & Palace Context (Year=outer aura/roots, Month=career/work rhythm, Day=self & private relational tone) -> Structural Mechanism -> Healthy Expression -> Pressure Flip-Side -> Concrete Adjustment". Eliminate generic horoscope filler: if deleting the Day Master and pillar names leaves a sentence that could describe anyone, rewrite it specifically for this chart. Explicitly label any concrete work/life example as a "hypothetical scenario".',
+          'CROSS-CHAPTER COHERENCE: Review priorChapters and do NOT repeat earlier takeaways, metaphors, or action steps—make Chapters 1–7 read as one cohesive, progressive personal dossier.',
           'Return strictly one valid JSON object (no markdown fences, no null values, no empty strings) containing ALL 7 required keys:',
           '- title (string, 4-160 chars)',
-          '- coreTakeaway (string, 15-240 chars): one-sentence executive takeaway for this chapter',
+          '- coreTakeaway (string, 15-240 chars): one-sentence executive takeaway anchored to verified chart facts',
           '- evidenceAnchors (array of 2-4 strings, 4-70 chars each): exact deterministic facts from allowedFacts',
           '- body (string, 80-1500 chars): cohesive chapter overview (Chapter 3 must naturally extend lockedSampleChapter without contradicting it)',
           '- subsections (array of 2-3 objects, each { heading: 4-80 chars, content: 40-900 chars }): clear intra-chapter sub-sections',
-          '- actionableAdvice (array of 2-3 strings, 12-200 chars each): grounded, non-fatalistic practical steps',
+          '- actionableAdvice (array of 2-3 strings, 12-200 chars each): grounded, non-fatalistic steps distinct from priorChapters',
           '- reflectionQuestions (array of strings, 8-200 chars each: 1-2 prompts for Chapters 1-6, and 3-4 prompts for Chapter 7)',
         ].join('\n');
 
@@ -843,27 +916,40 @@ export async function runReportJobWorker(
       }
 
       const spec = CHAPTER_SUBSECTION_SPECS[chEv.chapter] ?? CHAPTER_SUBSECTION_SPECS[1];
+      const priorChapters = summarizePriorChapters(completedChapters);
 
       let chapterObj!: PaidReportChapter;
       if (resolved) {
         const { model, modelId } = resolved;
         let lastChapterErr: unknown = null;
+        let previousViolations: string[] = [];
         for (let chapterTry = 1; chapterTry <= 2; chapterTry++) {
           try {
+            const promptPayload: Record<string, unknown> = {
+              language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
+              chapter: chEv,
+              recommendedSubsectionHeadings:
+                locale === 'zh' ? spec.subsectionHeadingsZh : spec.subsectionHeadingsEn,
+              lockedFreeProfile: lockedSample.profileContent,
+              lockedSampleChapter: lockedSample.sampleChapter,
+              hourPillarOmitted: evidence.hourPillarOmitted,
+              ...(priorChapters.length > 0 ? { priorChapters } : {}),
+            };
+            if (previousViolations.length > 0) {
+              promptPayload.correctionRequired = {
+                instruction:
+                  'Your previous output failed verification. Fix ALL of the following issues strictly while keeping rich chart-specific depth:',
+                violations: previousViolations,
+              };
+            }
+
             const res = await generateText({
               model,
               maxOutputTokens: 6144,
+              temperature: chapterTry === 1 ? 0.55 : 0.25,
               output: Output.object({ schema: PaidChapterOutputSchema }),
               system: systemPrompt,
-              prompt: JSON.stringify({
-                language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
-                chapter: chEv,
-                recommendedSubsectionHeadings:
-                  locale === 'zh' ? spec.subsectionHeadingsZh : spec.subsectionHeadingsEn,
-                lockedFreeProfile: lockedSample.profileContent,
-                lockedSampleChapter: lockedSample.sampleChapter,
-                hourPillarOmitted: evidence.hourPillarOmitted,
-              }),
+              prompt: JSON.stringify(promptPayload),
             });
             const usage = res.usage;
             const promptTokens = usage?.inputTokens ?? 0;
@@ -881,6 +967,7 @@ export async function runReportJobWorker(
                 costMicros,
                 status: 'error',
               });
+              previousViolations = ['Empty LLM output; return all 7 required JSON fields cleanly.'];
               throw new Error(`Empty LLM output on ${key}`);
             }
 
@@ -900,13 +987,14 @@ export async function runReportJobWorker(
               ...(actionableAdvice ? { actionableAdvice } : {}),
               ...(reflectionQuestions ? { reflectionQuestions } : {}),
             };
-            const check = validatePaidChapterOutput(candidate, evidence);
+            const check = validatePaidChapterOutput(candidate, evidence, { checkGrounding: true });
             const structCheck = validateV2PaidChapterStructure(candidate);
             if (!check.valid || !structCheck.valid) {
-              const reasonText = [
+              const reasons = [
                 ...(!check.valid ? check.violations : []),
                 ...(!structCheck.valid ? [`Missing required v2 fields: ${structCheck.missing.join(', ')}`] : []),
-              ].join('; ');
+              ];
+              previousViolations = reasons;
               await recordLlmCall({
                 refType: 'paid',
                 refId: order.id,
@@ -917,7 +1005,7 @@ export async function runReportJobWorker(
                 costMicros,
                 status: 'val_failed',
               });
-              throw new Error(`Validator failed on ${key}: ${reasonText}`);
+              throw new Error(`Validator failed on ${key}: ${reasons.join('; ')}`);
             }
             await recordLlmCall({
               refType: 'paid',
@@ -945,7 +1033,7 @@ export async function runReportJobWorker(
         }
       } else {
         chapterObj = buildDeterministicPaidChapter(chEv, evidence, lockedSample, locale);
-        const check = validatePaidChapterOutput(chapterObj, evidence);
+        const check = validatePaidChapterOutput(chapterObj, evidence, { checkGrounding: true });
         if (!check.valid) {
           throw new Error(`Fallback validator failed on ${key}: ${check.violations.join('; ')}`);
         }

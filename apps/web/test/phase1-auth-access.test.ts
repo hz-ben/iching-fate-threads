@@ -474,7 +474,7 @@ describe('Phase 1: Auth, Unified Access & Security Isolation', () => {
     await postStripeWebhookRoute(
       new Request('http://localhost/api/webhooks/stripe', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-skip-worker-dispatch': '1' },
         body: JSON.stringify({
           eventId: 'evt_ac02_2',
           eventType: 'checkout.session.completed',

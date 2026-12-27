@@ -6,8 +6,14 @@ import type {
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
 import { resolveLanguageModel } from './ai-provider';
+import { getDayMasterProfile } from './bazi-trait-bank';
 import { ELEMENT_ZH, STEM_ELEMENT_ZH, type Locale } from './i18n';
-import { findForbiddenViolations, TIMING_ONLY_FORBIDDEN_PATTERNS } from './report-guardrails';
+import {
+  TIMING_ONLY_FORBIDDEN_PATTERNS,
+  findForbiddenViolations,
+  findGroundingViolations,
+  findMonthlyGuidanceViolations,
+} from './report-guardrails';
 import { recordLlmCall, type StoredFreeProfile } from './store';
 import type {
   PaidChapterSubsection,
@@ -16,6 +22,13 @@ import type {
 } from './store-commercial';
 
 export const TIMING_REPORT_TEMPLATE_VERSION = 'timing-v1.0.0';
+
+export interface PriorChapterSummary {
+  chapter: number;
+  title: string;
+  coreTakeaway: string;
+  usedAdvice: string[];
+}
 
 const TimingSubsectionSchema = z.object({
   heading: z.string().min(2).max(120),
@@ -71,9 +84,48 @@ function collectTimingValidationText(chapter: PaidReportChapter): string {
   return parts.join('\n');
 }
 
+function buildTimingGroundingTokens(
+  chEv: TimingChapterEvidence,
+  evidence: TimingInterpretationEvidence,
+): { dayMasterTokens: string[]; chapterFactTokens: string[] } {
+  const dayMasterTokens: string[] = [];
+  if (evidence.dayMaster) {
+    dayMasterTokens.push(evidence.dayMaster.stemZh);
+    const shortEn = evidence.dayMaster.stemEn.split('(')[0].trim();
+    if (shortEn) dayMasterTokens.push(shortEn);
+    const elZh = STEM_ELEMENT_ZH[evidence.dayMaster.stemZh];
+    if (elZh) dayMasterTokens.push(`${evidence.dayMaster.stemZh}${elZh}`);
+  }
+
+  const chapterFactTokens: string[] = [];
+  const almanac = evidence.almanac;
+  if (almanac) {
+    if (chEv.chapter === 2 || chEv.chapter === 5) {
+      chapterFactTokens.push(almanac.currentYear.ganZhi, String(almanac.currentYear.solarYear));
+      if (almanac.nextYear) {
+        chapterFactTokens.push(almanac.nextYear.ganZhi, String(almanac.nextYear.solarYear));
+      }
+    } else if (chEv.chapter === 3) {
+      for (const m of almanac.rollingMonths.slice(0, 6)) {
+        chapterFactTokens.push(m.ganZhi, m.jieNameZh, m.jieNameEn.split('(')[0].trim());
+      }
+    } else if (chEv.chapter === 4) {
+      for (const m of almanac.rollingMonths.slice(6, 12)) {
+        chapterFactTokens.push(m.ganZhi, m.jieNameZh, m.jieNameEn.split('(')[0].trim());
+      }
+    }
+  }
+  return { dayMasterTokens, chapterFactTokens };
+}
+
 export function validateTimingChapterOutput(
   chapter: PaidReportChapter,
   evidence: TimingInterpretationEvidence,
+  options?: {
+    chEv?: TimingChapterEvidence;
+    rawMonthlyGuidance?: Array<{ index: number; focus: string; precaution: string }>;
+    expectedMonthIndices?: number[];
+  },
 ): { valid: true } | { valid: false; violations: string[] } {
   const text = collectTimingValidationText(chapter);
   const violations = findForbiddenViolations(
@@ -81,6 +133,22 @@ export function validateTimingChapterOutput(
     TIMING_ONLY_FORBIDDEN_PATTERNS,
     evidence.hourPillarOmitted,
   );
+  if (options?.chEv) {
+    const { dayMasterTokens, chapterFactTokens } = buildTimingGroundingTokens(options.chEv, evidence);
+    violations.push(
+      ...findGroundingViolations({
+        text,
+        evidenceAnchors: chapter.evidenceAnchors,
+        dayMasterTokens,
+        chapterFactTokens,
+      }),
+    );
+  }
+  if (options?.expectedMonthIndices && options.expectedMonthIndices.length > 0) {
+    violations.push(
+      ...findMonthlyGuidanceViolations(options.rawMonthlyGuidance, options.expectedMonthIndices),
+    );
+  }
   return violations.length === 0 ? { valid: true } : { valid: false, violations };
 }
 
@@ -89,50 +157,78 @@ function defaultMonthFocusAndPrecaution(
   locale: Locale,
 ): { focus: string; precaution: string } {
   const firstInteraction = m.natalInteractions[0];
+  const firstStemInter = m.stemInteractions?.[0];
+  const firstPillarDyn = m.pillarDynamics?.[0];
+  const firstOverlap = m.annualMonthOverlap?.[0];
+
   if (locale === 'zh') {
     const tg = m.tenGodZh;
     const focusMap: Record<string, string> = {
-      比肩: '围绕独立负责的核心事项稳步推进，适合与同频伙伴清晰分工。',
-      劫财: '聚焦主动拓展与外部协作，把精力放在有明确边界的共同目标上。',
-      食神: '适合打磨专业产出、内容表达与生活节奏修复，靠稳定作品建立口碑。',
-      伤官: '创意与突破欲望较强，适合重构旧流程、提出新方案并验证可行性。',
-      偏财: '对外机会与资源流动感增强，适合做小步快跑的渠道拓展与价值交换。',
-      正财: '回归务实交付、现金流管理与长期积累，把基础盘做扎实。',
-      七杀: '执行压力与攻坚任务集中，适合集中火力啃下一项关键硬骨头。',
-      正官: '秩序感与规则意识提升，适合确立权责边界、对齐目标与长期承诺。',
-      偏印: '适合深度研究、独立复盘与非传统视角破题，给自己留出思考空间。',
-      正印: '学习吸收与贵人支持感较好，适合系统充电、整理方法论与恢复精力。',
+      比肩: `围绕「${m.ganZhi}·比肩」主题推进独立负责的核心事项，适合与同频伙伴清晰分工。`,
+      劫财: `借「${m.ganZhi}·劫财」行动力做主动拓展与外部协作，把精力聚焦在边界明确的共同目标上。`,
+      食神: `顺应「${m.ganZhi}·食神」节奏打磨专业作品、内容表达与生活节律修复，靠质感建立口碑。`,
+      伤官: `借「${m.ganZhi}·伤官」锐度重构旧流程、提出差异化新方案并做小步原型验证。`,
+      偏财: `把握「${m.ganZhi}·偏财」资源流动窗，适合小步快跑的渠道拓展与务实价值交换。`,
+      正财: `立足「${m.ganZhi}·正财」回归扎实交付、现金流梳理与基础盘沉淀。`,
+      七杀: `集中「${m.ganZhi}·七杀」攻坚火力啃下一项关键硬骨头，用里程碑拆解高压任务。`,
+      正官: `借「${m.ganZhi}·正官」秩序感确立权责边界、对齐长期承诺与专业规范。`,
+      偏印: `利用「${m.ganZhi}·偏印」沉静洞察做深度研究、独立复盘与非共识策略推演。`,
+      正印: `借「${m.ganZhi}·正印」蓄能期系统充电、沉淀方法论并向信任的前辈/伙伴请益。`,
     };
-    const baseFocus = focusMap[tg] ?? `围绕「${tg}」主题推进当月重点任务，保持节奏清晰。`;
+    const stemBonusZh =
+      firstStemInter?.kind === 'combine' && firstStemInter.involvesDayMaster
+        ? `（${firstStemInter.labelZh}，机会与协作牵引感增强）`
+        : '';
+    const baseFocus = `${focusMap[tg] ?? `围绕「${m.ganZhi}·${tg}」推进当月重点任务。`}${stemBonusZh}`;
+
+    const signalsZh: string[] = [];
+    if (firstPillarDyn) signalsZh.push(firstPillarDyn.labelZh);
+    else if (firstInteraction) signalsZh.push(firstInteraction.labelZh);
+    if (firstOverlap) signalsZh.push(firstOverlap.labelZh);
+    if (firstStemInter?.kind === 'clash') signalsZh.push(firstStemInter.labelZh);
+    const signalPrefix = signalsZh.length > 0 ? `本月${signalsZh.join('；')}，` : '';
+
     const precaution =
       m.rhythmTag === 'active_shift'
-        ? `${firstInteraction ? `本月${firstInteraction.labelZh}，` : ''}变动与沟通摩擦概率略高，重要承诺先书面确认，避免在情绪上头时仓促拍板。`
+        ? `${signalPrefix}日程变动或沟通摩擦概率升高，重要承诺务必书面确认并预留 72 小时冷静期，避免情绪上头仓促拍板。`
         : m.rhythmTag === 'harmony_support'
-          ? `${firstInteraction ? `本月${firstInteraction.labelZh}，` : ''}配合度较顺，但也要防过度承诺或分散精力，优先守住 1–2 个核心里程碑。`
-          : '节奏相对平稳，注意防范“因为没有紧迫感而拖延重要小事”，建议每周固定复盘一次进度。';
+          ? `${signalPrefix}协作顺滑、外部邀约增多，需防范过度承诺或分散带宽，优先守住 1–2 个高复利里程碑。`
+          : `${signalPrefix}整体节奏平稳，注意防范“缺乏紧迫感而拖延重要维护事项”，建议每周固定复盘一次进度。`;
     return { focus: baseFocus, precaution };
   }
 
   const tgShort = m.tenGodEn.split('(')[0].trim();
   const focusMapEn: Record<string, string> = {
-    Friend: 'Advance self-owned deliverables steadily and align with peers through clear division of work.',
-    'Rob Wealth': 'Channel active social momentum into collaborative projects with explicit ownership lines.',
-    'Eating God': 'Prioritize craft quality, steady creative output, and sustainable daily pacing.',
-    'Hurting Officer': 'Ideal window to refresh stale workflows, voice original ideas, and test bold prototypes.',
-    'Indirect Wealth': 'Stay alert to practical side opportunities and network exchanges with capped downside.',
-    'Direct Wealth': 'Focus on reliable execution, clean budgeting, and compounding core responsibilities.',
-    'Seven Killings': 'Tackle one demanding bottleneck head-on with structured milestones and recovery buffers.',
-    'Direct Officer': 'Clarify expectations, formalize commitments, and lean into structured leadership.',
-    'Indirect Resource': 'Protect deep-work blocks for unconventional research, synthesis, and strategy.',
-    'Direct Resource': 'Invest in learning, mentorship conversations, and rebuilding baseline energy.',
+    Friend: `Lean into ${m.ganZhi} (${tgShort}) to advance self-owned deliverables with clean peer boundaries.`,
+    'Rob Wealth': `Channel ${m.ganZhi} (${tgShort}) initiative into active outreach with explicit ownership terms.`,
+    'Eating God': `Use ${m.ganZhi} (${tgShort}) for craft quality, steady creative output, and sustainable daily pacing.`,
+    'Hurting Officer': `Apply ${m.ganZhi} (${tgShort}) momentum to redesign stale workflows and prototype original ideas.`,
+    'Indirect Wealth': `Explore practical ${m.ganZhi} (${tgShort}) opportunities and network exchanges with capped downside.`,
+    'Direct Wealth': `Focus ${m.ganZhi} (${tgShort}) energy on reliable execution, clean budgeting, and core deliverables.`,
+    'Seven Killings': `Direct ${m.ganZhi} (${tgShort}) intensity at one demanding bottleneck with structured recovery buffers.`,
+    'Direct Officer': `Use ${m.ganZhi} (${tgShort}) structure to formalize expectations, governance, and durable commitments.`,
+    'Indirect Resource': `Protect deep-work blocks under ${m.ganZhi} (${tgShort}) for research, synthesis, and strategy.`,
+    'Direct Resource': `Invest ${m.ganZhi} (${tgShort}) in learning, mentorship conversations, and restoring baseline reserves.`,
   };
-  const baseFocus = focusMapEn[tgShort] ?? `Anchor this month around ${tgShort} themes with clear priorities.`;
+  const stemBonusEn =
+    firstStemInter?.kind === 'combine' && firstStemInter.involvesDayMaster
+      ? ` (${firstStemInter.labelEn} adds noticeable pull toward collaboration).`
+      : '';
+  const baseFocus = `${focusMapEn[tgShort] ?? `Anchor ${m.ganZhi} around ${tgShort} priorities.`}${stemBonusEn}`;
+
+  const signalsEn: string[] = [];
+  if (firstPillarDyn) signalsEn.push(firstPillarDyn.labelEn);
+  else if (firstInteraction) signalsEn.push(firstInteraction.labelEn);
+  if (firstOverlap) signalsEn.push(firstOverlap.labelEn);
+  if (firstStemInter?.kind === 'clash') signalsEn.push(firstStemInter.labelEn);
+  const signalPrefixEn = signalsEn.length > 0 ? `${signalsEn.join('; ')} — ` : '';
+
   const precaution =
     m.rhythmTag === 'active_shift'
-      ? `${firstInteraction ? `${firstInteraction.labelEn} — ` : ''}Expect faster shifts or friction; confirm key terms in writing and avoid reactive decisions.`
+      ? `${signalPrefixEn}expect faster shifts or friction; confirm key terms in writing and apply a 72-hour pause on irreversible calls.`
       : m.rhythmTag === 'harmony_support'
-        ? `${firstInteraction ? `${firstInteraction.labelEn} — ` : ''}Collaboration flows smoothly, so guard against over-committing your bandwidth.`
-        : 'Steady cadence; watch out for quiet procrastination on important maintenance tasks and run a brief weekly check-in.';
+        ? `${signalPrefixEn}collaboration flows smoothly, so guard against over-committing your calendar beyond 1–2 core milestones.`
+        : `${signalPrefixEn}steady cadence; watch out for quiet procrastination on maintenance work and run a brief weekly check-in.`;
   return { focus: baseFocus, precaution };
 }
 
@@ -152,7 +248,10 @@ function buildMonthlyCards(
       ganZhi: m.ganZhi,
       jieName: locale === 'zh' ? m.jieNameZh : m.jieNameEn.split('(')[0].trim(),
       dateRange: `${m.startDate} ~ ${m.endDate}`,
-      tenGodLabel: locale === 'zh' ? `${m.tenGodZh} · ${ELEMENT_ZH[m.stemElement]}/${ELEMENT_ZH[m.branchElement]}` : `${m.tenGodEn.split('(')[0].trim()} · ${m.stemElement}/${m.branchElement}`,
+      tenGodLabel:
+        locale === 'zh'
+          ? `${m.tenGodZh} · ${ELEMENT_ZH[m.stemElement]}/${ELEMENT_ZH[m.branchElement]}`
+          : `${m.tenGodEn.split('(')[0].trim()} · ${m.stemElement}/${m.branchElement}`,
       rhythmTag: m.rhythmTag,
       focus,
       precaution,
@@ -169,6 +268,7 @@ export function buildDeterministicTimingChapter(
   const almanac = evidence.almanac!;
   const scopePrefixZh = evidence.hourPillarOmitted ? '【三柱稳定核验版 · 聚焦年/月/日 6 字】' : '';
   const scopePrefixEn = evidence.hourPillarOmitted ? '[Verified 3-Pillar Scope · Year, Month & Day Pillars] ' : '';
+  const dmProfile = getDayMasterProfile(evidence.dayMaster?.stemZh);
 
   if (locale === 'zh') {
     const dmZh = evidence.dayMaster
@@ -179,40 +279,49 @@ export function buildDeterministicTimingChapter(
     const nxtYr = almanac.nextYear;
 
     if (chEv.chapter === 1) {
+      const sigs = (chEv.allowedFacts?.structuralSignaturesZh as string[] | undefined) ?? [];
       return {
         chapter: 1,
         title,
-        coreTakeaway: `在看流年流月前，先锚定你的「${dmZh}」本命底色与核心杠杆——所有外部时间节奏，都是在这套底色上产生共鸣。`,
+        coreTakeaway: `在看流年流月前，先锚定你的「${dmZh} · ${dmProfile.archetypeZh}」底色——外部时间节律始终是通过这套结构产生共鸣。`,
         evidenceAnchors: [
-          `日主：${dmZh}`,
+          `日主：${dmZh}（${dmProfile.archetypeZh}）`,
           `基准日期：${almanac.asOfDate}`,
           evidence.hourPillarOmitted ? '核验范围：3 柱 / 6 字' : '核验范围：4 柱 / 8 字',
         ],
-        body: `${scopePrefixZh}本节浓缩你本命结构中最具实用价值的精华，并与购前锁定画像「${lockedSample.profileContent.headline}」保持完全一致。${lockedSample.profileContent.dayMasterSummary}`,
+        body: `${scopePrefixZh}本节浓缩你本命结构中最具实用价值的精华，并与购前锁定画像「${lockedSample.profileContent.headline}」保持完全一致。${lockedSample.profileContent.dayMasterSummary}${sigs[0] ? `核心结构坐标：${sigs[0]}。` : ''}`,
         subsections: [
           {
-            heading: '核心优势杠杆（顺风期如何放大）',
-            content: lockedSample.profileContent.coreStrength,
+            heading: '核心优势杠杆（顺风月如何放大）',
+            content: `${lockedSample.profileContent.coreStrength} 结合「${dmZh}」回血方式：${dmProfile.rechargeZh}`,
           },
           {
-            heading: '高频盲区预警（高压月如何止损）',
-            content: `${lockedSample.profileContent.everydayTension} 在接下来 12 个节气流月中，凡遇到节奏偏快的变动月份，最先要留意的正是这条内在张力。`,
+            heading: '高频盲区预警（变动月如何止损）',
+            content: `${lockedSample.profileContent.everydayTension} 在接下来 12 个节气流月中，凡遇到节奏偏快的变动月份，最先要留意的正是「${dmZh}」的压力翻转点：${dmProfile.stressFlipZh}`,
           },
         ],
         actionableAdvice: [
-          '把本命核心优势当成未来一年的主发力点，不跟风切换陌生赛道。',
-          '为自己的高压盲区准备一条固定“刹车信号”（如连续两天睡眠或耐心下降即主动减负）。',
+          `把「${dmZh}」核心优势当成未来 12 个月的主发力点，不跟风切换陌生赛道。`,
+          dmProfile.experimentZh,
         ],
         reflectionQuestions: [
-          `过去一年里，哪一次顺利推进最直接体现了你的「${dmZh}」优势？`,
+          `过去一年里，哪一次顺利推进最直接体现了你「${dmZh}」的顺势发力方式？`,
         ],
       };
     }
 
     if (chEv.chapter === 2) {
-      const curInter = curYr.natalInteractions.map((i) => i.labelZh).join('；') || '与原局地支无强烈冲害，整体偏向平顺展开';
+      const curInter = [
+        ...(curYr.pillarDynamics ?? []).map((d) => d.labelZh),
+        ...(curYr.stemInteractions ?? []).map((s) => s.labelZh),
+        ...curYr.natalInteractions.map((i) => i.labelZh),
+      ].join('；') || '与原局干支无强烈冲害，整体偏向平顺展开';
       const nxtInter = nxtYr
-        ? nxtYr.natalInteractions.map((i) => i.labelZh).join('；') || '与原局地支互动温和，适合稳步切换节奏'
+        ? [
+            ...(nxtYr.pillarDynamics ?? []).map((d) => d.labelZh),
+            ...(nxtYr.stemInteractions ?? []).map((s) => s.labelZh),
+            ...nxtYr.natalInteractions.map((i) => i.labelZh),
+          ].join('；') || '与原局干支互动温和，适合稳步切换节奏'
         : '';
 
       return {
@@ -220,7 +329,7 @@ export function buildDeterministicTimingChapter(
         title,
         coreTakeaway: nxtYr
           ? `当前处于 ${curYr.solarYear} ${curYr.ganZhi}年（${curYr.tenGodZh}主调），并将于 ${nxtYr.liChunDate} 立春切入 ${nxtYr.solarYear} ${nxtYr.ganZhi}年（${nxtYr.tenGodZh}主调），核心课题是从收尾整理平稳过渡到新周期部署。`
-          : `本年度 ${curYr.solarYear} ${curYr.ganZhi}年以「${curYr.tenGodZh}」为核心主题，顺势而为比硬碰硬更省力。`,
+          : `本年度 ${curYr.solarYear} ${curYr.ganZhi}年以「${curYr.tenGodZh}」为核心主题，顺着「${dmZh}」节奏聚焦 2–3 件主线更省力。`,
         evidenceAnchors: [
           `当前流年：${curYr.solarYear} ${curYr.ganZhi}（${curYr.tenGodZh}）`,
           ...(nxtYr ? [`跨年立春：${nxtYr.liChunDate} → ${nxtYr.ganZhi}（${nxtYr.tenGodZh}）`] : []),
@@ -230,7 +339,7 @@ export function buildDeterministicTimingChapter(
         subsections: [
           {
             heading: `${curYr.solarYear} ${curYr.ganZhi}年核心主题与原局互动`,
-            content: `本年天干「${curYr.tenGodZh}」决定了外部最容易推到你面前的任务类型，地支与原局互动为：${curInter}。请将“相冲/相害”理解为需要主动调整结构与沟通方式的提醒，而非消极宿命。`,
+            content: `本年天干「${curYr.tenGodZh}」决定了外部最容易推到你面前的任务类型，干支与原局的完整互动为：${curInter}。请将“相冲/相害/相刑”理解为需要主动调整结构与沟通方式的提醒，而非消极宿命。`,
           },
           {
             heading: nxtYr ? `${nxtYr.solarYear} ${nxtYr.ganZhi}年跨年衔接（${nxtYr.liChunDate} 立春起）` : '年度核心节奏分配原则',
@@ -242,11 +351,11 @@ export function buildDeterministicTimingChapter(
         actionableAdvice: [
           nxtYr
             ? `在 ${nxtYr.liChunDate} 立春前后预留一次半天复盘，明确哪些旧承诺需要体面收尾，哪些新方向值得投入。`
-            : '每季度对照本年流年十神主题复盘一次，确保精力优先分配给高复利事项。',
-          '遇到与原局产生相冲/相害的节点时，优先通过书面确认、拆分步骤和预留缓冲时间来降低摩擦。',
+            : `每季度对照 ${curYr.ganZhi} 年「${curYr.tenGodZh}」主题复盘一次，确保精力优先分配给高复利事项。`,
+          '遇到与原局产生相冲/相刑/天克地冲的节点时，优先通过书面确认、拆分步骤和预留缓冲时间来降低摩擦。',
         ],
         reflectionQuestions: [
-          `面对当前「${curYr.tenGodZh}」流年主题，你最想在接下来 12 个月里夯实哪一项长期能力？`,
+          `面对当前 ${curYr.ganZhi} 年「${curYr.tenGodZh}」流年主题，你最想在接下来 12 个月里夯实哪一项长期能力？`,
         ],
       };
     }
@@ -255,13 +364,15 @@ export function buildDeterministicTimingChapter(
       const slice = chEv.chapter === 3 ? almanac.rollingMonths.slice(0, 6) : almanac.rollingMonths.slice(6, 12);
       const cards = buildMonthlyCards(slice, 'zh');
       const activeCount = slice.filter((m) => m.rhythmTag === 'active_shift').length;
+      const overlapMonths = slice.filter((m) => (m.annualMonthOverlap?.length ?? 0) > 0);
       const rangeLabel = `${slice[0].startDate} 至 ${slice[slice.length - 1].endDate}`;
 
       return {
         chapter: chEv.chapter,
         title,
-        coreTakeaway: `${chEv.chapter === 3 ? '近半年' : '后半年'}（${rangeLabel}）共覆盖 6 个节气流月，其中 ${activeCount} 个月属于重点变动/留心窗口，其余月份适合稳步推进与沉淀。`,
+        coreTakeaway: `${chEv.chapter === 3 ? '近半年' : '后半年'}（${rangeLabel}）共覆盖 6 个节气流月，其中 ${activeCount} 个月属于重点变动/留心窗口${overlapMonths.length > 0 ? `（含 ${overlapMonths.map((m) => m.ganZhi).join('、')} 岁/月双重引动月）` : ''}，其余月份适合稳步推进与沉淀。`,
         evidenceAnchors: [
+          `日主：${dmZh}`,
           `时间跨度：${rangeLabel}`,
           `流月序列：${slice.map((m) => m.ganZhi).join(' → ')}`,
         ],
@@ -269,7 +380,7 @@ export function buildDeterministicTimingChapter(
         subsections: [
           {
             heading: `${chEv.chapter === 3 ? '近半年' : '后半年'}整体节奏走势`,
-            content: `这六个月依次经历 ${slice.map((m) => `${m.ganZhi}（${m.tenGodZh}）`).join('、')}。变动提示较明显的月份适合放慢重大拍板速度、加强复核；配合度高的月份适合推进协作与关键交付。`,
+            content: `这六个月依次经历 ${slice.map((m) => `${m.ganZhi}（${m.tenGodZh}）`).join('、')}。${overlapMonths.length > 0 ? `其中 ${overlapMonths.map((m) => `${m.ganZhi}月（${m.annualMonthOverlap![0].labelZh}）`).join('；')} 属于流年与流月叠加共振节点，最值得提前排期护航。` : '变动提示较明显的月份适合放慢重大拍板速度、加强复核；配合度高的月份适合推进协作与关键交付。'}`,
           },
           {
             heading: '月度切换实用提醒',
@@ -282,7 +393,7 @@ export function buildDeterministicTimingChapter(
           '在「协和顺行」或「稳步推进」月份集中推进核心交付与关键对话。',
         ],
         reflectionQuestions: [
-          `在这六个月中，哪一个时间窗最适合安排你今年最重要的一次阶段性推进？`,
+          `在这六个月（${slice[0].ganZhi}至${slice[slice.length - 1].ganZhi}）中，哪一个时间窗最适合安排你今年最重要的一次阶段性推进？`,
         ],
       };
     }
@@ -293,9 +404,10 @@ export function buildDeterministicTimingChapter(
     return {
       chapter: 5,
       title,
-      coreTakeaway: `未来 12 个月的核心策略是：在重点变动月守好边界与节奏，在顺行月集中交付，把历法节律变成可执行的季度行动表。`,
+      coreTakeaway: `围绕「${dmZh}」与 ${curYr.ganZhi} 流年主轴，未来 12 个月的核心策略是：在重点变动月守好边界与节奏，在顺行月集中交付。`,
       evidenceAnchors: [
-        `基准日期：${almanac.asOfDate}`,
+        `日主：${dmZh}`,
+        `流年：${curYr.solarYear} ${curYr.ganZhi}`,
         `变动留心月：${activeMonths.length} 个`,
         `协和顺行月：${supportMonths.length} 个`,
       ],
@@ -305,7 +417,7 @@ export function buildDeterministicTimingChapter(
           heading: '全年重点避坑与留意月份清单',
           content:
             activeMonths.length > 0
-              ? `重点留心月份包括：${activeMonths.map((m) => `${m.ganZhi}月（${m.startDate}–${m.endDate}，${m.natalInteractions.map((i) => i.labelZh).join('、')}）`).join('；')}。这些阶段更容易出现日程突发调整、意见分歧或节奏加快，核心应对原则是“先核对事实、放慢拍板、留足余量”。`
+              ? `重点留心月份包括：${activeMonths.map((m) => `${m.ganZhi}月（${m.startDate}–${m.endDate}，${[...(m.pillarDynamics ?? []).map((d) => d.labelZh), ...m.natalInteractions.map((i) => i.labelZh)].join('、') || m.tenGodZh}）`).join('；')}。这些阶段更容易出现日程突发调整、意见分歧或节奏加快，核心应对原则是“先核对事实、放慢拍板、留足余量”。`
               : '未来 12 个月内原局无强烈冲害节点，整体以平稳演进为主，最需防范的是因舒适区惯性而错失主动升级的窗口。',
         },
         {
@@ -319,7 +431,7 @@ export function buildDeterministicTimingChapter(
       ],
       reflectionQuestions: [
         `对照未来 12 个月的节奏分布，哪一件一直拖延的重要事项最适合放在下一个顺行月启动？`,
-        '在可能出现摩擦的变动月份里，你能提前设置哪一条沟通或时间边界来保护自己？',
+        `结合你「${dmZh}」高压下容易出现的惯性，在变动月份里你能提前设置哪一条沟通或时间边界？`,
         '三个月后回看这份《岁时历》，你希望自己在哪一个习惯上看到最明显的改善？',
       ],
     };
@@ -332,29 +444,30 @@ export function buildDeterministicTimingChapter(
   const nxtYr = almanac.nextYear;
 
   if (chEv.chapter === 1) {
+    const sigs = (chEv.allowedFacts?.structuralSignaturesEn as string[] | undefined) ?? [];
     return {
       chapter: 1,
       title: chEv.title,
-      coreTakeaway: `Before reading annual or monthly cycles, anchor to your ${dmShort} baseline—external timing always interacts with your core temperament first.`,
+      coreTakeaway: `Before reading annual or monthly cycles, anchor to your ${dmShort} (${dmProfile.archetypeEn}) baseline—external timing always resonates through this core structure first.`,
       evidenceAnchors: [
-        `Day Master: ${dmShort}`,
+        `Day Master: ${dmShort} (${dmProfile.archetypeEn})`,
         `Reference Date: ${almanac.asOfDate}`,
         evidence.hourPillarOmitted ? 'Scope: 3 Pillars / 6 Chars' : 'Scope: 4 Pillars / 8 Chars',
       ],
-      body: `${scopePrefixEn}This opening chapter distills the highest-signal essentials from your natal chart, aligned verbatim with "${lockedSample.profileContent.headline}". ${lockedSample.profileContent.dayMasterSummary}`,
+      body: `${scopePrefixEn}This opening chapter distills the highest-signal essentials from your natal chart, aligned verbatim with "${lockedSample.profileContent.headline}". ${lockedSample.profileContent.dayMasterSummary}${sigs[0] ? ` Key structural coordinate: ${sigs[0]}.` : ''}`,
       subsections: [
         {
           heading: 'Primary Leverage Strength (What to Compound)',
-          content: lockedSample.profileContent.coreStrength,
+          content: `${lockedSample.profileContent.coreStrength} Your natural ${dmShort} recharge pattern: ${dmProfile.rechargeEn}`,
         },
         {
           heading: 'Core Stress Blind Spot (What to Guard in Busy Months)',
-          content: `${lockedSample.profileContent.everydayTension} Across the next 12 solar-term months, watching this exact tension during high-activity windows protects both focus and relationships.`,
+          content: `${lockedSample.profileContent.everydayTension} Across the next 12 solar-term months, watch this specific ${dmShort} pressure flip-side: ${dmProfile.stressFlipEn}`,
         },
       ],
       actionableAdvice: [
-        'Build your upcoming 12-month priorities around your natural core strength rather than chasing reactive pivots.',
-        'Pick one concrete early-warning cue (e.g., rushing commitments when fatigued) to trigger a deliberate pause.',
+        `Build your upcoming 12-month priorities around your ${dmShort} leverage rather than chasing reactive pivots.`,
+        dmProfile.experimentEn,
       ],
       reflectionQuestions: [
         `Which moment over the past year best demonstrated your ${dmShort} strength working smoothly?`,
@@ -363,9 +476,17 @@ export function buildDeterministicTimingChapter(
   }
 
   if (chEv.chapter === 2) {
-    const curInter = curYr.natalInteractions.map((i) => i.labelEn).join('; ') || 'No sharp clashes with your verified natal branches, favoring steady execution';
+    const curInter = [
+      ...(curYr.pillarDynamics ?? []).map((d) => d.labelEn),
+      ...(curYr.stemInteractions ?? []).map((s) => s.labelEn),
+      ...curYr.natalInteractions.map((i) => i.labelEn),
+    ].join('; ') || 'No sharp clashes with your verified natal pillars, favoring steady execution';
     const nxtInter = nxtYr
-      ? nxtYr.natalInteractions.map((i) => i.labelEn).join('; ') || 'Gentle branch interaction supporting measured transitions'
+      ? [
+          ...(nxtYr.pillarDynamics ?? []).map((d) => d.labelEn),
+          ...(nxtYr.stemInteractions ?? []).map((s) => s.labelEn),
+          ...nxtYr.natalInteractions.map((i) => i.labelEn),
+        ].join('; ') || 'Gentle pillar interaction supporting measured transitions'
       : '';
 
     return {
@@ -373,7 +494,7 @@ export function buildDeterministicTimingChapter(
       title: chEv.title,
       coreTakeaway: nxtYr
         ? `You are closing out ${curYr.solarYear} (${curYr.ganZhi} · ${curYr.tenGodEn.split('(')[0].trim()}) and stepping into ${nxtYr.solarYear} (${nxtYr.ganZhi} · ${nxtYr.tenGodEn.split('(')[0].trim()}) at LiChun on ${nxtYr.liChunDate}.`
-        : `${curYr.solarYear} (${curYr.ganZhi}) highlights ${curYr.tenGodEn.split('(')[0].trim()} themes—pacing with this current yields steadier momentum.`,
+        : `${curYr.solarYear} (${curYr.ganZhi}) highlights ${curYr.tenGodEn.split('(')[0].trim()} themes for ${dmShort}—pacing with this current yields steadier momentum.`,
       evidenceAnchors: [
         `Current Solar Year: ${curYr.solarYear} ${curYr.ganZhi} (${curYr.tenGodEn.split('(')[0].trim()})`,
         ...(nxtYr ? [`LiChun Shift: ${nxtYr.liChunDate} → ${nxtYr.ganZhi} (${nxtYr.tenGodEn.split('(')[0].trim()})`] : []),
@@ -383,7 +504,7 @@ export function buildDeterministicTimingChapter(
       subsections: [
         {
           heading: `${curYr.solarYear} ${curYr.ganZhi} Theme & Natal Interactions`,
-          content: `This year's ${curYr.tenGodEn} signature shapes the types of responsibilities and opportunities surfacing most visibly. Branch interaction notes: ${curInter}. Treat clash or friction notes as proactive adjustment cues rather than fatalistic warnings.`,
+          content: `This year's ${curYr.tenGodEn} signature shapes the responsibilities surfacing most visibly. Verified stem/branch interactions: ${curInter}. Treat clash or tension notes as proactive adjustment cues rather than fatalistic warnings.`,
         },
         {
           heading: nxtYr ? `Crossing LiChun into ${nxtYr.solarYear} ${nxtYr.ganZhi} (${nxtYr.liChunDate})` : 'Annual Pacing Framework',
@@ -395,11 +516,11 @@ export function buildDeterministicTimingChapter(
       actionableAdvice: [
         nxtYr
           ? `Schedule a half-day review around ${nxtYr.liChunDate} (LiChun) to close outdated commitments and set 2–3 clear focus goals.`
-          : 'Run a brief quarterly review anchored to this year’s Ten-God theme to prune distractions.',
-        'During active branch-clash windows, slow down irreversible agreements and confirm expectations in writing.',
+          : `Run a brief quarterly review anchored to ${curYr.ganZhi}'s ${curYr.tenGodEn.split('(')[0].trim()} theme to prune distractions.`,
+        'During active clash or FanYin windows, slow down irreversible agreements and confirm expectations in writing.',
       ],
       reflectionQuestions: [
-        `How can you align your top goal over the next 12 months with this ${curYr.tenGodEn.split('(')[0].trim()} theme?`,
+        `How can you align your top goal over the next 12 months with this ${curYr.ganZhi} ${curYr.tenGodEn.split('(')[0].trim()} theme?`,
       ],
     };
   }
@@ -408,13 +529,15 @@ export function buildDeterministicTimingChapter(
     const slice = chEv.chapter === 3 ? almanac.rollingMonths.slice(0, 6) : almanac.rollingMonths.slice(6, 12);
     const cards = buildMonthlyCards(slice, 'en');
     const activeCount = slice.filter((m) => m.rhythmTag === 'active_shift').length;
+    const overlapMonths = slice.filter((m) => (m.annualMonthOverlap?.length ?? 0) > 0);
     const rangeLabel = `${slice[0].startDate} to ${slice[slice.length - 1].endDate}`;
 
     return {
       chapter: chEv.chapter,
       title: chEv.title,
-      coreTakeaway: `Across these 6 solar-term months (${rangeLabel}), ${activeCount} window(s) call for extra pacing & precaution while the remaining months favor steady execution.`,
+      coreTakeaway: `Across these 6 solar-term months (${rangeLabel}), ${activeCount} window(s) call for extra pacing & precaution${overlapMonths.length > 0 ? ` (including dual annual×monthly resonance in ${overlapMonths.map((m) => m.ganZhi).join(', ')})` : ''} while the rest favor steady execution.`,
       evidenceAnchors: [
+        `Day Master: ${dmShort}`,
         `Window: ${rangeLabel}`,
         `Months: ${slice.map((m) => m.ganZhi).join(' → ')}`,
       ],
@@ -422,7 +545,7 @@ export function buildDeterministicTimingChapter(
       subsections: [
         {
           heading: `${chEv.chapter === 3 ? 'First-Half' : 'Second-Half'} Momentum Arc`,
-          content: `These six months move through ${slice.map((m) => `${m.ganZhi} (${m.tenGodEn.split('(')[0].trim()})`).join(', ')}. Treat active-shift windows as checkpoints to verify assumptions, and harmony/steady windows as stretches for visible shipping.`,
+          content: `These six months move through ${slice.map((m) => `${m.ganZhi} (${m.tenGodEn.split('(')[0].trim()})`).join(', ')}. ${overlapMonths.length > 0 ? `Pay special attention to ${overlapMonths.map((m) => `${m.ganZhi} (${m.annualMonthOverlap![0].labelEn})`).join('; ')}, where annual and monthly cycles activate the same natal pillar simultaneously.` : 'Treat active-shift windows as checkpoints to verify assumptions, and harmony/steady windows as stretches for visible shipping.'}`,
         },
         {
           heading: 'Solar-Term Transition Hygiene',
@@ -435,7 +558,7 @@ export function buildDeterministicTimingChapter(
         'Batch major launches or sensitive conversations inside steadier or harmony-support windows.',
       ],
       reflectionQuestions: [
-        'Which upcoming solar-term month in this 6-month stretch looks best suited for your most important milestone?',
+        `Which upcoming solar-term month between ${slice[0].ganZhi} and ${slice[slice.length - 1].ganZhi} looks best suited for your most important milestone?`,
       ],
     };
   }
@@ -446,9 +569,10 @@ export function buildDeterministicTimingChapter(
   return {
     chapter: 5,
     title: chEv.title,
-    coreTakeaway: 'Protect margins during active-shift months, ship decisively during supportive windows, and revisit this Almanac at each solar-term change.',
+    coreTakeaway: `For ${dmShort} moving through ${curYr.ganZhi}, protect margins during active-shift months, ship decisively during supportive windows, and revisit this Almanac at each solar-term shift.`,
     evidenceAnchors: [
-      `As of: ${almanac.asOfDate}`,
+      `Day Master: ${dmShort}`,
+      `Solar Year: ${curYr.solarYear} ${curYr.ganZhi}`,
       `Active-Shift Months: ${activeMonths.length}`,
       `Harmony-Support Months: ${supportMonths.length}`,
     ],
@@ -458,12 +582,12 @@ export function buildDeterministicTimingChapter(
         heading: 'Priority Precaution Windows (When to Slow Down & Verify)',
         content:
           activeMonths.length > 0
-            ? `Key adjustment windows: ${activeMonths.map((m) => `${m.ganZhi} (${m.startDate}–${m.endDate}: ${m.natalInteractions.map((i) => i.labelEn).join(', ')})`).join('; ')}. In these windows, double-check details, avoid impulsive commitments, and communicate boundaries early.`
+            ? `Key adjustment windows: ${activeMonths.map((m) => `${m.ganZhi} (${m.startDate}–${m.endDate}: ${[...(m.pillarDynamics ?? []).map((d) => d.labelEn), ...m.natalInteractions.map((i) => i.labelEn)].join(', ') || m.tenGodEn.split('(')[0].trim()})`).join('; ')}. In these windows, double-check details, avoid impulsive commitments, and communicate boundaries early.`
             : 'No sharp natal branch clashes appear in this 12-month window—the main precaution is guarding against quiet drift by setting concrete quarterly milestones.',
       },
       {
         heading: 'Supportive Windows & Astronomical Basis',
-        content: `${supportMonths.length > 0 ? `Harmony-support windows: ${supportMonths.map((m) => `${m.ganZhi} (${m.startDate}–${m.endDate})`).join(', ')}—well suited for partnerships and steady consolidation.` : 'Cadence stays balanced across the year, rewarding consistent weekly habits.'} Annual transitions follow exact LiChun and monthly windows follow UTC+8 astronomical Jie solar terms without speculative 10-year luck forecasts.`,
+        content: `${supportMonths.length > 0 ? `Harmony-support windows: ${supportMonths.map((m) => `${m.ganZhi} (${m.startDate}–${m.endDate})`).join(', ')}—well suited for partnerships and steady consolidation.` : 'Cadence stays balanced across the year, rewarding consistent weekly habits.'} Annual transitions follow exact LiChun and monthly windows follow UTC+8 astronomical Jie solar terms without speculative multi-decade forecasts.`,
       },
     ],
     actionableAdvice: [
@@ -472,7 +596,7 @@ export function buildDeterministicTimingChapter(
     ],
     reflectionQuestions: [
       'Which postponed priority deserves a dedicated slot in your next supportive solar-term month?',
-      'What single communication or schedule boundary will best protect your focus during active-shift windows?',
+      `Knowing your ${dmShort} pressure reflex, what single communication or schedule boundary will best protect your focus during active-shift windows?`,
       'Three months from now, what concrete habit shift would tell you this Timing Almanac paid off?',
     ],
   };
@@ -484,14 +608,15 @@ export async function generateTimingAlmanacChapter(params: {
   lockedSample: StoredFreeProfile;
   locale: Locale;
   orderId: string;
+  priorChapters?: PriorChapterSummary[];
 }): Promise<PaidReportChapter> {
-  const { chEv, evidence, lockedSample, locale, orderId } = params;
+  const { chEv, evidence, lockedSample, locale, orderId, priorChapters = [] } = params;
   const key = `ch${chEv.chapter}`;
   const resolved = resolveLanguageModel('paid');
 
   if (!resolved) {
     const chObj = buildDeterministicTimingChapter(chEv, evidence, lockedSample, locale);
-    const check = validateTimingChapterOutput(chObj, evidence);
+    const check = validateTimingChapterOutput(chObj, evidence, { chEv });
     if (!check.valid) {
       throw new Error(`Timing fallback validator failed on ${key}: ${check.violations.join('; ')}`);
     }
@@ -516,54 +641,72 @@ export async function generateTimingAlmanacChapter(params: {
       : chEv.chapter === 4
         ? evidence.almanac!.rollingMonths.slice(6, 12)
         : [];
+  const expectedMonthIndices = monthsSlice.map((m) => m.index);
 
   const systemPrompt =
     locale === 'zh'
       ? [
-          '请使用温和、务实、非宿命论的简体中文撰写《岁时历》（流年与滚动 12 个节气流月指南）的单个章节，严格遵守 allowedFacts 且不得与购前锁定画像矛盾。',
-          '重要禁令：任何字段都绝对不要出现“身旺”“身弱”“喜用神”“五行缺X”“十年大运”“起运年龄”等字眼；不提供投资、炒股、买房或医疗诊断建议。如果 hourPillarOmitted 为 true，所有字段绝对不要出现“时柱”“晚年”“子女宫”等字眼。',
+          '你是一位兼具传统子平历法功底与现代时间管理视野的资深撰稿人，正在用温和、锐利、务实、非宿命论的简体中文撰写《岁时历》（流年与滚动 12 个节气流月指南）的单个章节。',
+          '【真实性与正确性红线】严格以输入的 allowedFacts（日主、流年/跨年立春干支、流月十神、地支冲合害刑/半合、天干五合/相冲、天克地冲/伏吟、以及 annualMonthOverlap 岁/月双重引动）为唯一事实依据；不得捏造任何未在 allowedFacts 中出现的冲合或年份；必须保持与 lockedFreeProfile 同源一致。严禁在任何字段出现“身旺”“身弱”“喜用神”“五行缺X”“十年大运”“起运年龄”等字眼；不提供投资/医疗诊断建议。若 hourPillarOmitted 为 true，绝对不要出现“时柱”“晚年”“子女宫”。',
+          '【独特性与专业推演法则】严格按“具体流年/流月干支十神与原局互动 → 引动对应宫位（年=外部环境/长辈，月=事业工作节奏，日=个人心态与亲密协作）的机制 → 现实生活/职场具体体现 → 可执行应对策略”展开。严禁千篇一律的星座/鸡汤套话（如“保持心态平稳、多复盘”）；逐月卡片的 focus 与 precaution 必须结合该月真实干支、十神与互动信号（尤其是天克地冲、合日主、岁/月双重引动）写出明显区分度。',
+          '【跨章连贯与去重】参考 priorChapters 中前序章节已写过的核心结论与建议，本章严禁重复相同建议或相同比喻，确保整本 5 章读起来如同一部结构递进的完整年历手册。',
           '严格只输出一个合法 JSON 对象（不要使用 Markdown 代码块，不要传 null 或空字符串），必须包含以下全部 8 个字段：',
           '- title (字符串，4~160字): 本章中文标题',
-          '- coreTakeaway (字符串，15~240字): 一句话提炼本章最核心的行动洞察',
-          '- evidenceAnchors (字符串数组，2~4条，每条 4~70字): 直接摘自 allowedFacts 的客观干支/节气锚点',
+          '- coreTakeaway (字符串，15~240字): 一句话提炼本章最具辨识度的行动洞察（须锚定真实干支/十神）',
+          '- evidenceAnchors (字符串数组，2~4条，每条 4~70字): 直接摘自 allowedFacts 的客观干支/节气/互动锚点',
           '- body (字符串，80~1500字): 本章主干综述',
-          '- subsections (对象数组，2~3项，每项含 heading: 4~80字、content: 40~900字): 章节内子结构分析',
+          '- subsections (对象数组，2~3项，每项含 heading: 4~80字、content: 40~900字): 章节内子结构深度剖析',
           isMonthlyChapter
-            ? '- monthlyGuidance (对象数组，必须恰好覆盖 allowedFacts.months 中的 6 个月份，每项含 index: 对应月序号 1..12、focus: 15~180字当月发力重点、precaution: 15~180字当月注意事项与避坑提示)'
+            ? `- monthlyGuidance (对象数组，必须恰好覆盖 allowedFacts.months 中的全部 6 个月序号 [${expectedMonthIndices.join(', ')}]，每项含 index: 对应月序号、focus: 15~220字紧扣该月干支十神的发力重点、precaution: 15~220字紧扣该月原局互动的精准注意事项)`
             : '- monthlyGuidance (空数组 []): 非逐月章节请返回 []',
-          '- actionableAdvice (字符串数组，2~3条，每条 12~200字): 可落地的节奏与避坑建议',
+          '- actionableAdvice (字符串数组，2~3条，每条 12~200字): 具体、可落地的日程与决策护栏（不得与前章重复）',
           '- reflectionQuestions (字符串数组，每条 8~200字；第 1~4 章 1~2 条，第 5 章 3~4 条)',
         ].join('\n')
       : [
-          'You write a grounded, plain-English chapter of "The Timing Almanac" (Annual & Rolling 12-Month Solar-Term Guide). Strictly obey allowedFacts and never contradict the locked free preview.',
-          'Important: do NOT write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "dayun", "10-year luck", "starting age", "身旺", "身弱", or "喜用神" anywhere; never give medical or financial advice. If hourPillarOmitted is true, do NOT write "Hour Pillar", "late-life", "late life", or "children palace" anywhere.',
+          'You are a senior BaZi & solar-term strategist writing one chapter of "The Timing Almanac" (Annual & Rolling 12-Month Solar-Term Guide) in grounded, vivid, plain English.',
+          'AUTHENTICITY & ACCURACY: Rely strictly on allowedFacts (Day Master, current/next solar-year GanZhi, monthly Ten Gods, branch clash/combine/harm/punishment/half-harmony, stem combinations/clashes, FanYin/FuYin, and annualMonthOverlap dual activations). Never invent interactions absent from allowedFacts, and stay aligned with lockedFreeProfile. NEVER write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "dayun", "10-year luck", "starting age", "身旺", "身弱", or "喜用神" anywhere; never give medical or investment advice. If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", "late life", or "children palace" anywhere.',
+          'UNIQUENESS (ANTI-BARNUM METHOD): Follow "Verified Transit Fact & Natal Palace Activated (Year=outer environment, Month=career/work rhythm, Day=self & close ties) -> Behavioral Mechanism -> Concrete Action/Guardrail". Avoid generic calendar clichés ("stay calm and reflect"). In monthly chapters, make every month’s focus and precaution distinctly reflect its exact GanZhi, Ten God, and interactions (especially FanYin, Day-Master stem combines, and Annual×Monthly overlaps).',
+          'CROSS-CHAPTER COHERENCE: Review priorChapters and do NOT repeat earlier takeaways, metaphors, or action items—build progressively across Chapters 1–5.',
           'Return strictly one valid JSON object (no markdown fences, no null values, no empty strings) with ALL 8 required keys:',
           '- title (string, 4-160 chars)',
-          '- coreTakeaway (string, 15-240 chars): one-sentence executive takeaway',
+          '- coreTakeaway (string, 15-240 chars): one-sentence executive takeaway anchored to real GanZhi/Ten-God facts',
           '- evidenceAnchors (array of 2-4 strings, 4-70 chars each): deterministic facts from allowedFacts',
           '- body (string, 80-1500 chars): cohesive chapter overview',
           '- subsections (array of 2-3 objects, each { heading: 4-80 chars, content: 40-900 chars })',
           isMonthlyChapter
-            ? '- monthlyGuidance (array of 6 objects matching allowedFacts.months indices: { index: number, focus: 15-220 chars, precaution: 15-220 chars })'
+            ? `- monthlyGuidance (array of 6 objects covering EXACTLY indices [${expectedMonthIndices.join(', ')}]: { index: number, focus: 15-240 chars tied to that month's GanZhi/Ten God, precaution: 15-240 chars tied to that month's natal interactions })`
             : '- monthlyGuidance (empty array []): return [] for non-monthly chapters',
-          '- actionableAdvice (array of 2-3 strings, 12-200 chars each)',
+          '- actionableAdvice (array of 2-3 strings, 12-200 chars each; distinct from priorChapters)',
           '- reflectionQuestions (array of strings, 8-200 chars each: 1-2 for Ch1-4, 3-4 for Ch5)',
         ].join('\n');
 
   let lastErr: unknown = null;
+  let previousViolations: string[] = [];
+
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
+      const promptPayload: Record<string, unknown> = {
+        language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
+        chapter: chEv,
+        lockedFreeProfile: lockedSample.profileContent,
+        hourPillarOmitted: evidence.hourPillarOmitted,
+        ...(priorChapters.length > 0 ? { priorChapters } : {}),
+      };
+      if (previousViolations.length > 0) {
+        promptPayload.correctionRequired = {
+          instruction:
+            'Your previous output failed verification. Fix ALL of the following issues strictly while keeping rich chart-specific depth:',
+          violations: previousViolations,
+        };
+      }
+
       const res = await generateText({
         model,
         maxOutputTokens: 6144,
+        temperature: attempt === 1 ? 0.55 : 0.25,
         output: Output.object({ schema: TimingChapterOutputSchema }),
         system: systemPrompt,
-        prompt: JSON.stringify({
-          language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
-          chapter: chEv,
-          lockedFreeProfile: lockedSample.profileContent,
-          hourPillarOmitted: evidence.hourPillarOmitted,
-        }),
+        prompt: JSON.stringify(promptPayload),
       });
       const promptTokens = res.usage?.inputTokens ?? 0;
       const completionTokens = res.usage?.outputTokens ?? 0;
@@ -580,6 +723,7 @@ export async function generateTimingAlmanacChapter(params: {
           costMicros,
           status: 'error',
         });
+        previousViolations = ['Empty LLM output; return all 8 required JSON fields.'];
         throw new Error(`Empty LLM output on timing_${key}`);
       }
 
@@ -606,7 +750,11 @@ export async function generateTimingAlmanacChapter(params: {
         reflectionQuestions,
       };
 
-      const check = validateTimingChapterOutput(candidate, evidence);
+      const check = validateTimingChapterOutput(candidate, evidence, {
+        chEv,
+        rawMonthlyGuidance: res.output.monthlyGuidance,
+        expectedMonthIndices,
+      });
       const missingCore =
         !candidate.coreTakeaway ||
         evidenceAnchors.length === 0 ||
@@ -615,6 +763,11 @@ export async function generateTimingAlmanacChapter(params: {
         reflectionQuestions.length === 0;
 
       if (!check.valid || missingCore) {
+        const allReasons = [
+          ...(!check.valid ? check.violations : []),
+          ...(missingCore ? ['Missing required v2 fields'] : []),
+        ];
+        previousViolations = allReasons;
         await recordLlmCall({
           refType: 'paid',
           refId: orderId,
@@ -625,9 +778,7 @@ export async function generateTimingAlmanacChapter(params: {
           costMicros,
           status: 'val_failed',
         });
-        throw new Error(
-          `Timing validator failed on ${key}: ${!check.valid ? check.violations.join('; ') : 'Missing required v2 fields'}`,
-        );
+        throw new Error(`Timing validator failed on ${key}: ${allReasons.join('; ')}`);
       }
 
       await recordLlmCall({

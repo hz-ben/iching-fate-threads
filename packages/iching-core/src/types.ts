@@ -206,6 +206,71 @@ export interface ChapterEvidence {
   forbiddenInferences: string[];
 }
 
+export interface NatalStemInteractionFact {
+  positions: ['year' | 'month' | 'day' | 'hour', 'year' | 'month' | 'day' | 'hour'];
+  stemsZh: [string, string];
+  kind: 'combine' | 'clash';
+  involvesDayMaster: boolean;
+  resultElement?: ElementEn;
+  labelZh: string;
+  labelEn: string;
+}
+
+export interface NatalBranchInteractionFact {
+  positions: Array<'year' | 'month' | 'day' | 'hour'>;
+  branchesZh: string[];
+  kind: 'clash' | 'combine' | 'harm' | 'punishment' | 'half_harmony' | 'three_harmony' | 'same';
+  resultElement?: ElementEn;
+  labelZh: string;
+  labelEn: string;
+}
+
+export interface DayMasterRootFact {
+  position: 'year' | 'month' | 'day' | 'hour';
+  branchZh: string;
+  hiddenStemZh: string;
+  role: 'MAIN' | 'MIDDLE' | 'RESIDUAL';
+  tenGodZh: string;
+}
+
+export interface SurfaceHiddenContrastFact {
+  element: ElementEn;
+  elementZh: string;
+  hiddenLocations: Array<{
+    position: 'year' | 'month' | 'day' | 'hour';
+    branchZh: string;
+    stemZh: string;
+    role: 'MAIN' | 'MIDDLE' | 'RESIDUAL';
+    tenGodZh: string;
+  }>;
+  labelZh: string;
+  labelEn: string;
+}
+
+export interface NatalVoidPlacementFact {
+  position: 'year' | 'month' | 'day' | 'hour';
+  branchZh: string;
+  labelZh: string;
+  labelEn: string;
+}
+
+export interface NatalStructureSummary {
+  seasonalRelation: {
+    kind: 'same_element' | 'month_generates_dm' | 'dm_generates_month' | 'dm_controls_month' | 'month_controls_dm';
+    labelZh: string;
+    labelEn: string;
+  };
+  dayMasterRoots: DayMasterRootFact[];
+  tenGodCounts: Record<string, number>;
+  dominantTenGods: Array<{ tenGodZh: string; tenGodEn: string; count: number }>;
+  stemInteractions: NatalStemInteractionFact[];
+  branchInteractions: NatalBranchInteractionFact[];
+  voidPlacements: NatalVoidPlacementFact[];
+  surfaceVsHiddenContrasts: SurfaceHiddenContrastFact[];
+  structuralSignaturesZh: string[];
+  structuralSignaturesEn: string[];
+}
+
 export interface InterpretationEvidence {
   rulesetVersion: string;
   chartFingerprint: string;
@@ -213,16 +278,43 @@ export interface InterpretationEvidence {
   hourPillarOmitted: boolean;
   dayMaster: BaziChartResult['dayMaster'];
   visibleElementCounts: Record<ElementEn, number> | null;
+  natalStructure?: NatalStructureSummary;
   chapters: ChapterEvidence[];
 }
 
-export type BranchInteractionKind = 'clash' | 'combine' | 'harm' | 'same';
+export type BranchInteractionKind =
+  | 'clash'
+  | 'combine'
+  | 'harm'
+  | 'punishment'
+  | 'half_harmony'
+  | 'same';
 
 export interface BranchInteractionFact {
   natalPosition: 'year' | 'month' | 'day' | 'hour';
   natalBranchZh: string;
   transitBranchZh: string;
   kind: BranchInteractionKind;
+  labelZh: string;
+  labelEn: string;
+}
+
+export interface TransitStemInteractionFact {
+  natalPosition: 'year' | 'month' | 'day' | 'hour';
+  natalStemZh: string;
+  transitStemZh: string;
+  kind: 'combine' | 'clash';
+  involvesDayMaster: boolean;
+  resultElement?: ElementEn;
+  labelZh: string;
+  labelEn: string;
+}
+
+export interface TransitPillarDynamicFact {
+  natalPosition: 'year' | 'month' | 'day' | 'hour';
+  natalGanZhi: string;
+  transitGanZhi: string;
+  kind: 'fan_yin' | 'fu_yin';
   labelZh: string;
   labelEn: string;
 }
@@ -244,6 +336,8 @@ export interface AnnualCycleFact {
   naYin: string;
   liChunDate: string;
   natalInteractions: BranchInteractionFact[];
+  stemInteractions?: TransitStemInteractionFact[];
+  pillarDynamics?: TransitPillarDynamicFact[];
 }
 
 export interface MonthlyCycleFact {
@@ -266,6 +360,13 @@ export interface MonthlyCycleFact {
   mainHiddenTenGodZh: string;
   mainHiddenTenGodEn: string;
   natalInteractions: BranchInteractionFact[];
+  stemInteractions?: TransitStemInteractionFact[];
+  pillarDynamics?: TransitPillarDynamicFact[];
+  annualMonthOverlap?: Array<{
+    natalPosition: 'year' | 'month' | 'day' | 'hour';
+    labelZh: string;
+    labelEn: string;
+  }>;
   rhythmTag: 'active_shift' | 'harmony_support' | 'steady_pace';
 }
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IChingNames · 数据库 Schema 明细与架构讲解（17 表全量基线）</title>
+<title>IChingNames · 数据库 Schema 明细与架构讲解（25 表全量基线）</title>
 <style>
 *{box-sizing:border-box}
 html{scroll-padding-top:22px;font-variant-numeric:tabular-nums}
@@ -86,9 +86,9 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
 <header>
   <div>
     <div class="gua">☷</div>
-    <small>ARCHITECTURE · POSTGRESQL SCHEMA · 2026-12-23</small>
+    <small>ARCHITECTURE · POSTGRESQL SCHEMA · 2026-12-25</small>
     <h1>IChingNames · 数据库 Schema 明细与架构讲解</h1>
-    <p>基于 <code>apps/web/src/db/schema.ts</code> 与 <code>apps/web/drizzle/0001–0003</code> 迁移脚本整理。全库共 <strong>17 张 PostgreSQL 业务表</strong>，覆盖用户认证、八字命盘与个人档案、双产品订单与并发履约、Paddle/Creem/Stripe 多渠道支付账本、易经问答及 LLM 成本核算。</p>
+    <p>基于 <code>apps/web/src/db/schema.ts</code> 与 <code>apps/web/drizzle/0001–0004</code> 迁移脚本整理。全库共 <strong>25 张 PostgreSQL 业务表</strong>，覆盖用户认证、八字命盘与个人档案、Credits 账本与兑换码、双产品订单与并发履约、Paddle/Creem/Stripe 多渠道支付账本、易经问答及 LLM 成本核算。</p>
   </div>
 </header>
 
@@ -98,9 +98,10 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
   <a href="#charts">03 命盘与档案（3表）</a>
   <a href="#orders">04 订单与履约（4表）</a>
   <a href="#payments">05 支付与退款账本（3表）</a>
-  <a href="#iching">06 易经问答（1表）</a>
-  <a href="#ops">07 成本与埋点（2表）</a>
-  <a href="#migrations">08 关键设计 &amp; 迁移</a>
+  <a href="#credits">06 Credits 与兑换码（8表）</a>
+  <a href="#iching">07 易经问答（1表）</a>
+  <a href="#ops">08 成本与埋点（2表）</a>
+  <a href="#migrations">09 关键设计 &amp; 迁移</a>
   <button type="button" onclick="window.print()">打印 / 导出 PDF</button>
 </nav>
 
@@ -132,16 +133,23 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
         <p><code>payment_webhook_events</code>、<code>payment_refunds</code>、<code>stripe_events</code>（历史兼容）。支撑 Paddle/Creem/Stripe 幂等回调。</p>
       </div>
       <div class="box">
-        <div class="tag">05 · I Ching（1表）</div>
+        <div class="tag">05 · Credits Ledger &amp; Redemption（8表）</div>
+        <p><code>credit_accounts</code>、<code>credit_lots</code>、<code>credit_ledger_entries</code>、<code>topup_orders</code>、<code>redemption_batches</code>、<code>redemption_codes</code>、<code>redemption_claims</code>、<code>signup_bonus_claims</code>。</p>
+      </div>
+      <div class="box">
+        <div class="tag">06 · I Ching（1表）</div>
         <p><code>iching_readings</code>。创建即落盘 6 爻防刷，支持逐爻揭晓与幂等重试。</p>
       </div>
       <div class="box">
-        <div class="tag">06 · Accounting &amp; Funnel（2表）</div>
+        <div class="tag">07 · Accounting &amp; Funnel（2表）</div>
         <p><code>llm_call_logs</code>、<code>analytics_events</code>。记录每次 LLM 调用成本（含失败/质检拦截）与无 PII 漏斗事件。</p>
       </div>
     </div>
 
     <pre>users (1) ──┬── (N) auth_identities / auth_sessions
+            ├── (1) credit_accounts ── (N) credit_lots / credit_ledger_entries
+            ├── (N) topup_orders (pack | direct_shortfall) ── (N) payment_refunds
+            ├── (N) redemption_claims ← (N) redemption_codes ← (1) redemption_batches
             ├── (N) profiles (每人至多 1 个未删除 is_primary=true)
             ├── (N) bazi_charts (也可仅凭 visitor_token_hash 匿名存在，登录后认领)
             ├── (N) iching_readings
@@ -273,7 +281,7 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
     <h2><span>04</span>订单与履约域（4 张表）</h2>
 
     <h3>4.1 <code>orders</code> — 商业订单主表</h3>
-    <p class="meta">支持双产品（<code>natal_blueprint</code> $19.99 / <code>timing_almanac</code> $12.99）与多支付商，严控购买来源与渠道合法性。</p>
+    <p class="meta">支持双产品（<code>natal_blueprint</code> 1,900 Credits / $19.00；<code>timing_almanac</code> 1,200 Credits / $12.00）、纯 Credits 结算与多支付商，严控购买来源与渠道合法性。</p>
     <table>
       <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
       <tbody>
@@ -285,7 +293,11 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
         <tr><td><code>order_session_hash</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>结账浏览器临时会话 Cookie 哈希</td></tr>
         <tr><td><code>order_source</code></td><td><code>text</code> / <code>'purchase'</code></td><td><span class="badge b-chk">CHK</span></td><td><code>'purchase' | 'redeem'</code></td></tr>
         <tr><td><code>product_type</code></td><td><code>text</code> / <code>'natal_blueprint'</code></td><td><code>IDX(user_id, chart_id, product_type)</code></td><td><code>'natal_blueprint' | 'timing_almanac'</code></td></tr>
-        <tr><td><code>payment_provider</code></td><td><code>text</code></td><td><span class="badge b-chk">orders_source_provider_chk</span></td><td><code>'paddle' | 'creem' | 'stripe' | 'demo'</code>（<code>redeem</code> 时为 <code>NULL</code>）</td></tr>
+        <tr><td><code>payment_provider</code></td><td><code>text</code></td><td><span class="badge b-chk">orders_source_provider_chk</span></td><td><code>'paddle' | 'creem' | 'stripe' | 'demo'</code>（<code>settlement_mode='credits'</code> 或 <code>redeem</code> 时为 <code>NULL</code>）</td></tr>
+        <tr><td><code>settlement_mode</code></td><td><code>text</code> / <code>'legacy_fiat'</code></td><td><code>NOT NULL</code></td><td><code>'credits' | 'legacy_fiat'</code>（<code>0004</code> 新增）</td></tr>
+        <tr><td><code>price_credits</code></td><td><code>integer</code></td><td>nullable</td><td>订单锁定的 Credits 定价（<code>1900</code> / <code>1200</code>）</td></tr>
+        <tr><td><code>paid_credits_used / bonus_credits_used</code></td><td><code>integer</code> / <code>0</code></td><td><code>NOT NULL</code></td><td>实充本金与活动赠金拆分明细</td></tr>
+        <tr><td><code>topup_order_id</code></td><td><code>uuid</code></td><td><code>IDX</code> · nullable</td><td>方案 B 差额直购关联的 <code>topup_orders.id</code></td></tr>
         <tr><td><code>provider_checkout_id</code></td><td><code>text</code></td><td><span class="badge b-uq">PARTIAL UQ(provider, id)</span></td><td>如 Paddle Transaction ID（<code>txn_...</code>）</td></tr>
         <tr><td><code>provider_payment_id</code></td><td><code>text</code></td><td><span class="badge b-uq">PARTIAL UQ(provider, id)</span></td><td>支付平台付款流水 ID</td></tr>
         <tr><td><code>stripe_session_id / stripe_payment_intent_id</code></td><td><code>text</code></td><td><span class="badge b-uq">UNIQUE</span></td><td>历史 Stripe 兼容字段</td></tr>
@@ -363,6 +375,7 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
         <tr><td><code>event_type</code></td><td><code>text</code></td><td><code>NOT NULL</code></td><td>事件类型（如 <code>transaction.completed</code>）</td></tr>
         <tr><td><code>provider_payment_id</code></td><td><code>text</code></td><td><code>IDX(provider, provider_payment_id)</code></td><td>支付流水 ID（用于匹配订单）</td></tr>
         <tr><td><code>order_id_hint</code></td><td><code>uuid</code></td><td>nullable</td><td>从 <code>custom_data.order_id</code> 提取的提示 ID</td></tr>
+        <tr><td><code>topup_order_id_hint</code></td><td><code>uuid</code></td><td>nullable</td><td>从 <code>custom_data.topup_order_id</code> 提取的充值单提示 ID（<code>0004</code> 新增）</td></tr>
         <tr><td><code>status</code></td><td><code>text</code> / <code>'processed'</code></td><td><code>IDX(provider, status)</code></td><td><code>processed | unmatched_retry | ignored | needs_review | dead_letter</code></td></tr>
         <tr><td><code>payload</code></td><td><code>jsonb</code></td><td><code>NOT NULL</code></td><td>归一化事件载荷快照</td></tr>
         <tr><td><code>received_at</code></td><td><code>timestamptz</code> / <code>now()</code></td><td><code>NOT NULL</code></td><td>接收时间</td></tr>
@@ -375,7 +388,8 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
       <thead><tr><th>列名</th><th>类型 / 默认值</th><th>约束 / 索引</th><th>说明</th></tr></thead>
       <tbody>
         <tr><td><code>id</code></td><td><code>uuid</code> / <code>gen_random_uuid()</code></td><td><span class="badge b-pk">PK</span></td><td>退款流水主键</td></tr>
-        <tr><td><code>order_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → orders.id</span> · <code>IDX</code></td><td>关联订单</td></tr>
+        <tr><td><code>order_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → orders.id</span> · nullable · <span class="badge b-chk">payment_refunds_ref_chk</span></td><td>关联报告订单（纯档位充值退款时为 <code>NULL</code>）</td></tr>
+        <tr><td><code>topup_order_id</code></td><td><code>uuid</code></td><td><span class="badge b-fk">FK → topup_orders.id</span> · <code>IDX</code> · nullable</td><td>关联充值单（<code>order_id</code> 与 <code>topup_order_id</code> 至少一个非空）</td></tr>
         <tr><td><code>provider</code></td><td><code>text</code></td><td><span class="badge b-uq">UQ(provider, provider_refund_id)</span></td><td>支付通道名</td></tr>
         <tr><td><code>provider_refund_id</code></td><td><code>text</code></td><td>复合唯一键</td><td>支付商退款/调整 ID（如 Paddle <code>adj_...</code>）</td></tr>
         <tr><td><code>amount_cents</code></td><td><code>integer</code></td><td><code>NOT NULL</code></td><td>本次确认退款金额（美分）</td></tr>
@@ -396,8 +410,26 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
     </table>
   </section>
 
+  <section id="credits">
+    <h2><span>06</span>Credits 账本、充值与兑换码域（8 张表 · <code>0004</code> 新增）</h2>
+    <p class="meta">全局统一锁序：<code>topup_orders → orders → credit_accounts → credit_lots / redemption_codes</code>；不变量：<code>SUM(paid credit_lots.remaining_credits) === max(0, credit_accounts.paid_balance)</code>。</p>
+    <table>
+      <thead><tr><th>表名</th><th>主键 / 核心约束</th><th>核心字段</th><th>职责说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>credit_accounts</code></td><td><span class="badge b-pk">PK(user_id)</span> <span class="badge b-fk">FK → users</span></td><td><code>paid_balance</code>, <code>bonus_balance</code>, <code>lifetime_*</code></td><td>用户 1:1 账户汇总与行级锁锚点（允许 <code>paid_balance &lt; 0</code> 表示拒付欠额）</td></tr>
+        <tr><td><code>credit_lots</code></td><td><span class="badge b-pk">PK(id)</span> <span class="badge b-chk">bucket / initial&gt;0 / remaining&gt;=0</span></td><td><code>bucket</code>, <code>source_type</code>, <code>source_id</code>, <code>initial_credits</code>, <code>remaining_credits</code>, <code>expires_at</code>, <code>expired_at</code></td><td>批次桶：支撑 FEFO 到期扣减、过期清零及退款/争议精确回扣；含 <code>credit_lots_due_expiry_idx</code> 部分索引</td></tr>
+        <tr><td><code>credit_ledger_entries</code></td><td><span class="badge b-pk">PK(id)</span> <span class="badge b-uq">UQ(idempotency_key)</span></td><td><code>entry_type</code>, <code>delta_paid</code>, <code>delta_bonus</code>, <code>paid_balance_after</code>, <code>bonus_balance_after</code>, <code>lot_allocations</code>, <code>metadata</code></td><td>不可变追加式账本流水（充值、赠金、扣款、退回、回扣、争议冻结/释放、过期清零、运维调账、注销清零）</td></tr>
+        <tr><td><code>topup_orders</code></td><td><span class="badge b-pk">PK(id)</span> <span class="badge b-chk">kind / provider</span> <span class="badge b-uq">PARTIAL UQ</span></td><td><code>kind</code> (<code>pack|direct_shortfall</code>), <code>pack_code</code>, <code>amount_cents</code>, <code>refunded_cents</code>, <code>base_credits</code>, <code>bonus_credits</code>, <code>payment_status</code>, <code>credit_status</code>, <code>target_order_id</code>, <code>fulfilled_order_id</code>, <code>allow_existing_balance</code></td><td>法币充值与方案 B 差额直购主单（按 <code>(provider, checkout_id)</code> / <code>(provider, payment_id)</code> 唯一）</td></tr>
+        <tr><td><code>redemption_batches</code></td><td><span class="badge b-pk">PK(id)</span></td><td><code>name</code>, <code>code_mode</code> (<code>single_use|multi_use</code>), <code>credits_amount</code>, <code>expires_in_days</code>, <code>max_claims_per_user</code>, <code>valid_from/until</code>, <code>status</code></td><td>兑换码活动批次与有效期/状态控制（<code>active | paused | revoked</code>）</td></tr>
+        <tr><td><code>redemption_codes</code></td><td><span class="badge b-pk">PK(id)</span> <span class="badge b-uq">UQ(code_normalized)</span></td><td><code>batch_id</code>, <code>code_normalized</code>, <code>max_redemptions</code>, <code>redeemed_count</code>, <code>status</code></td><td>规范化兑换码记录（忽略大小写/空格/连字符）</td></tr>
+        <tr><td><code>redemption_claims</code></td><td><span class="badge b-pk">PK(id)</span> <span class="badge b-uq">UQ(code_id, user_id)</span></td><td><code>code_id</code>, <code>batch_id</code>, <code>user_id</code>, <code>credits_granted</code></td><td>兑换核销记录，防同一用户并发重复领取</td></tr>
+        <tr><td><code>signup_bonus_claims</code></td><td><span class="badge b-pk">PK(email_hash)</span></td><td><code>user_id</code> (nullable), <code>credits_granted</code></td><td>新用户注册赠金防刷表（账号注销仅置空 <code>user_id</code>，保留 <code>email_hash</code>）</td></tr>
+      </tbody>
+    </table>
+  </section>
+
   <section id="iching">
-    <h2><span>06</span>易经问答域（1 张表）</h2>
+    <h2><span>07</span>易经问答域（1 张表）</h2>
 
     <h3>6.1 <code>iching_readings</code> — 易经起卦与解读会话表</h3>
     <p class="meta">创建会话时即生成并持久化 6 爻（<code>raw_lines</code>）防止刷卦，通过条件唯一索引保证同用户/同访客 <code>idempotency_key</code> 幂等创建。</p>
@@ -423,7 +455,7 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
   </section>
 
   <section id="ops">
-    <h2><span>07</span>成本核算与商业漏斗域（2 张表）</h2>
+    <h2><span>08</span>成本核算与商业漏斗域（2 张表）</h2>
 
     <h3>7.1 <code>llm_call_logs</code> — LLM 单次调用成本账本</h3>
     <p class="meta">全量记录免费画像、付费报告与易经解读的每次模型调用（含失败与质检打回），用于控制 <code>FREE_LLM_DAILY_BUDGET_USD</code> 日预算熔断。</p>
@@ -457,36 +489,38 @@ footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49
   </section>
 
   <section id="migrations">
-    <h2><span>08</span>关键约束、并发机制与迁移脚本</h2>
+    <h2><span>09</span>关键约束、并发机制与迁移脚本</h2>
     <div class="grid">
       <article>
         <h3>1. 迁移文件演进（<code>apps/web/drizzle/</code>）</h3>
         <ul>
-          <li><code>0001_phase1_3_backfill_and_constraints.sql</code>：幂等创建 <code>users</code>、<code>auth_*</code>、<code>profiles</code>、<code>payment_webhook_events</code>、<code>payment_refunds</code>，补全多渠道字段并回填历史 Stripe/Demo 订单。</li>
+          <li><code>0001_phase1_3_backfill_and_constraints.sql</code>：幂等创建 <code>users</code>、<code>auth_*</code>、<code>profiles</code>、<code>payment_webhook_events</code>、<code>payment_refunds</code>，补全多渠道字段并跳过纯 Credits 订单回填。</li>
           <li><code>0002_p2_hardening.sql</code>：新增 <code>orders.product_type</code>（回填 <code>timing_almanac</code>）、<code>orders_user_chart_product_idx</code> 及 <code>iching_readings</code> 条件幂等唯一索引。</li>
-          <li><code>0003_paddle_provider_chk.sql</code>：重建 <code>orders_source_provider_chk</code> 约束，将 <code>'paddle'</code> 纳入合法支付通道（已于 2026-12-22 在 Railway Postgres 执行）。</li>
+          <li><code>0003_paddle_provider_chk.sql</code>：重建 <code>orders_source_provider_chk</code> 约束，将 <code>'paddle'</code> 纳入合法支付通道。</li>
+          <li><code>0004_credits_system.sql</code>：新增 8 张 Credits 与兑换码表，扩展 <code>orders</code>（<code>settlement_mode</code> / <code>price_credits</code> / <code>topup_order_id</code> 等）、<code>payment_webhook_events.topup_order_id_hint</code> 与 <code>payment_refunds</code>（<code>order_id</code> 可空、<code>topup_order_id</code>、<code>payment_refunds_ref_chk</code>）。</li>
         </ul>
       </article>
       <article>
-        <h3>2. 线上执行方式（<code>scripts/db-migrate.mjs</code>）</h3>
-        <p>Docker 运行镜像仅启动 <code>node apps/web/server.js</code>，<strong>不会自动执行迁移</strong>。新增 SQL 迁移文件后，需按如下流程执行：</p>
+        <h3>2. 容器启动自动幂等迁移（<code>scripts/db-migrate.mjs</code>）</h3>
+        <p><code>Dockerfile</code> 已打包 <code>scripts/db-migrate.mjs</code> 与 <code>apps/web/drizzle/*.sql</code>，<strong>容器启动时自动执行迁移后再启动 Next.js 服务</strong>（无需再手动开启 Railway Postgres TCP Proxy）：</p>
         <ol>
-          <li>在 Railway Postgres 临时开启 Public Networking（TCP Proxy）。</li>
-          <li>本地运行：<code>DATABASE_URL="&lt;Public_URL&gt;" node scripts/db-migrate.mjs</code>。</li>
-          <li>确认全部 SQL 幂等执行成功后，立即关闭并移除 TCP Proxy 恢复内网隔离。</li>
+          <li>使用单连接 <code>pg_advisory_lock(73241901)</code> 防止多副本并发迁移冲突。</li>
+          <li>通过 <code>schema_migrations</code> 表追踪已执行迁移文件，重复启动自动跳过。</li>
+          <li>支持 Next.js standalone Bun <code>node_modules/.bun</code> 内置 <code>pg</code> 模块自动解析。</li>
         </ol>
       </article>
     </div>
 
     <aside>
-      <strong>CHECK 约束核心规则（<code>orders_source_provider_chk</code>）：</strong>
-      当 <code>order_source = 'purchase'</code> 时，<code>payment_provider</code> 必须为 <code>('paddle', 'creem', 'stripe', 'demo')</code> 之一；当 <code>order_source = 'redeem'</code> 时，<code>payment_provider</code> 必须为 <code>NULL</code>。任何越界写入都会被数据库直接拒绝。
+      <strong>CHECK 约束核心规则：</strong>
+      (1) <code>orders_source_provider_chk</code>：允许 <code>(settlement_mode='credits' AND payment_provider IS NULL)</code>、<code>(order_source='purchase' AND payment_provider IN ('paddle','creem','stripe','demo'))</code> 或 <code>(order_source='redeem' AND payment_provider IS NULL)</code>；
+      (2) <code>payment_refunds_ref_chk</code>：<code>order_id IS NOT NULL OR topup_order_id IS NOT NULL</code>。
     </aside>
   </section>
 </main>
 
 <footer>
-  <p>文档源码基线：<code>apps/web/src/db/schema.ts</code> · <code>apps/web/drizzle/0001–0003</code> · <code>scripts/db-migrate.mjs</code> · 更新于 2026-12-23</p>
+  <p>文档源码基线：<code>apps/web/src/db/schema.ts</code> · <code>apps/web/drizzle/0001–0004</code> · <code>scripts/db-migrate.mjs</code> · 更新于 2026-12-25</p>
 </footer>
 </body>
 </html>

@@ -56,3 +56,80 @@ export function findForbiddenViolations(
   }
   return violations;
 }
+
+export interface GroundingCheckInput {
+  /** Combined chapter text (title + coreTakeaway + anchors + body + subsections + advice + questions) */
+  text: string;
+  /** Evidence anchors array emitted by the model */
+  evidenceAnchors?: string[];
+  /** At least one of these Day Master tokens (e.g. ['庚', 'Geng', 'Metal']) must appear in text */
+  dayMasterTokens: string[];
+  /** Optional chapter-specific fact tokens (e.g. pillar GanZhi, Ten God, Solar Year/Jie) where >=1 must appear */
+  chapterFactTokens?: string[];
+}
+
+/**
+ * Whitelist fact-grounding validator: ensures LLM output actually anchors to the user's
+ * verified chart/timing facts instead of emitting generic astrology/Barnum prose.
+ */
+export function findGroundingViolations(input: GroundingCheckInput): string[] {
+  const violations: string[] = [];
+  const lower = input.text.toLowerCase();
+
+  const dmTokens = input.dayMasterTokens.filter((t) => t.trim().length > 0);
+  if (dmTokens.length > 0 && !dmTokens.some((t) => lower.includes(t.toLowerCase()))) {
+    violations.push(
+      `Missing Day Master grounding: output must reference at least one verified Day Master token (${dmTokens.slice(0, 3).join(' / ')})`,
+    );
+  }
+
+  const chTokens = (input.chapterFactTokens ?? []).filter((t) => t.trim().length > 0);
+  if (chTokens.length > 0 && !chTokens.some((t) => lower.includes(t.toLowerCase()))) {
+    violations.push(
+      `Missing chapter-specific chart/timing fact: output must reference at least one verified fact from allowedFacts (${chTokens.slice(0, 5).join(' / ')})`,
+    );
+  }
+
+  if (input.evidenceAnchors && input.evidenceAnchors.length > 0) {
+    const anchorsJoined = input.evidenceAnchors.join(' ').toLowerCase();
+    const allTokens = [...dmTokens, ...chTokens];
+    if (allTokens.length > 0 && !allTokens.some((t) => anchorsJoined.includes(t.toLowerCase()))) {
+      violations.push(
+        'evidenceAnchors must cite concrete verified facts (Day Master, pillar GanZhi, Ten God, or solar-term cycle) rather than abstract labels',
+      );
+    }
+  }
+
+  return violations;
+}
+
+/**
+ * Validates that a monthly chapter's LLM monthlyGuidance covers the exact 6 expected month indices
+ * (1..6 for Ch3, 7..12 for Ch4) without missing or hallucinated indices.
+ */
+export function findMonthlyGuidanceViolations(
+  guidance: Array<{ index: number; focus: string; precaution: string }> | undefined,
+  expectedIndices: number[],
+): string[] {
+  if (expectedIndices.length === 0) return [];
+  if (!guidance || guidance.length === 0) {
+    return [`monthlyGuidance must provide entries for all ${expectedIndices.length} months (${expectedIndices.join(', ')})`];
+  }
+  const seen = new Set<number>();
+  const expectedSet = new Set(expectedIndices);
+  const violations: string[] = [];
+
+  for (const item of guidance) {
+    if (!expectedSet.has(item.index)) {
+      violations.push(`Hallucinated monthlyGuidance index ${item.index}; expected only ${expectedIndices.join(', ')}`);
+    } else if (seen.has(item.index)) {
+      violations.push(`Duplicate monthlyGuidance index ${item.index}`);
+    }
+    seen.add(item.index);
+  }
+  const missing = expectedIndices.filter((idx) => !seen.has(idx));
+  if (missing.length > 0) {
+    violations.push(`Missing monthlyGuidance entries for month index(es): ${missing.join(', ')}`);
+  }
+  return violations;
+}

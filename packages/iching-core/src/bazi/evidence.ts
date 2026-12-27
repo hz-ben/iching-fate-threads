@@ -1,4 +1,5 @@
 import type { BaziChartResult, ChapterEvidence, InterpretationEvidence } from '../types';
+import { analyzeNatalStructure } from './interactions';
 
 export function buildInterpretationEvidence(chart: BaziChartResult): InterpretationEvidence {
   if (chart.sellability === 'PREVIEW_ONLY_BLOCKED' || !chart.pillars.year || !chart.pillars.month || !chart.pillars.day || !chart.dayMaster) {
@@ -20,6 +21,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
     chart.pillars.day,
     ...(chart.pillars.hour ? [chart.pillars.hour] : []),
   ];
+  const natalStructure = analyzeNatalStructure(chart);
 
   const pillarOverview = activePillars.map((p) => ({
     position: p.position,
@@ -86,6 +88,11 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
           ganZhi: p.ganZhi,
           hiddenStems: p.hiddenStems,
         })),
+        seasonalRelation: natalStructure?.seasonalRelation,
+        dayMasterRoots: natalStructure?.dayMasterRoots ?? [],
+        surfaceVsHiddenContrasts: natalStructure?.surfaceVsHiddenContrasts ?? [],
+        structuralSignaturesZh: natalStructure?.structuralSignaturesZh ?? [],
+        structuralSignaturesEn: natalStructure?.structuralSignaturesEn ?? [],
         zodiac: chart.zodiac,
         hourPillarOmitted,
       },
@@ -115,6 +122,11 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
           ganZhi: p.ganZhi,
           mainHidden: p.hiddenStems.find((h) => h.role === 'MAIN'),
         })),
+        dominantTenGods: natalStructure?.dominantTenGods ?? [],
+        tenGodCounts: natalStructure?.tenGodCounts ?? {},
+        natalStemInteractions: natalStructure?.stemInteractions ?? [],
+        natalBranchInteractions: natalStructure?.branchInteractions ?? [],
+        voidPlacements: natalStructure?.voidPlacements ?? [],
         hourPillarOmitted,
       },
       allowedThemes: [
@@ -136,6 +148,12 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
           tenGodZh: p.tenGodZh,
           tenGodEn: p.tenGodEn,
         })),
+        monthRelatedInteractions: [
+          ...(natalStructure?.stemInteractions.filter((s) => s.positions.includes('month')) ?? []),
+          ...(natalStructure?.branchInteractions.filter((b) => b.positions.includes('month')) ?? []),
+        ],
+        monthVoidNote: natalStructure?.voidPlacements.find((v) => v.position === 'month') ?? null,
+        dominantTenGods: natalStructure?.dominantTenGods ?? [],
         hourPillarOmitted,
       },
       allowedThemes: [
@@ -165,6 +183,8 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
           })),
         ]),
         visibleElementCounts: chart.visibleElementCounts,
+        surfaceVsHiddenContrasts: natalStructure?.surfaceVsHiddenContrasts ?? [],
+        natalBranchInteractions: natalStructure?.branchInteractions ?? [],
         hourPillarOmitted,
       },
       allowedThemes: [
@@ -196,6 +216,10 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
           branchZh: chart.pillars.day.branchZh,
           hiddenStems: chart.pillars.day.hiddenStems,
         },
+        dayRelatedInteractions: [
+          ...(natalStructure?.stemInteractions.filter((s) => s.involvesDayMaster) ?? []),
+          ...(natalStructure?.branchInteractions.filter((b) => b.positions.includes('day')) ?? []),
+        ],
         visibleTenGods: activePillars.map((p) => ({
           position: p.position,
           ganZhi: p.ganZhi,
@@ -230,6 +254,9 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
           naYin: p.naYin,
         })),
         visibleElementCounts: chart.visibleElementCounts,
+        seasonalRelation: natalStructure?.seasonalRelation,
+        voidPlacements: natalStructure?.voidPlacements ?? [],
+        natalBranchInteractions: natalStructure?.branchInteractions ?? [],
         hourPillarOmitted,
       },
       allowedThemes: [
@@ -278,6 +305,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
     hourPillarOmitted,
     dayMaster: chart.dayMaster,
     visibleElementCounts: chart.visibleElementCounts,
+    natalStructure,
     chapters,
   };
 }

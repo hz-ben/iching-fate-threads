@@ -1,4 +1,4 @@
-import { EarthBranch, HeavenStem, HideHeavenStemType, SixtyCycle, SolarDay, SolarTerm, SolarTime } from 'tyme4ts';
+import { HeavenStem, HideHeavenStemType, SixtyCycle, SolarDay, SolarTerm, SolarTime } from 'tyme4ts';
 import type {
   AnnualCycleFact,
   BaziChartResult,
@@ -8,7 +8,10 @@ import type {
   TimingAlmanacSnapshot,
   TimingChapterEvidence,
   TimingInterpretationEvidence,
+  TransitPillarDynamicFact,
+  TransitStemInteractionFact,
 } from '../types';
+import { analyzeNatalStructure, computeTransitToNatalInteractions } from './interactions';
 import { BRANCH_META, STEM_META, TEN_GOD_EN } from './pillars';
 
 const JIE_NAME_EN: Record<string, string> = {
@@ -95,59 +98,6 @@ function findLiChunDate(solarYear: number): string {
   return formatYmd(st.getYear(), st.getMonth(), st.getDay());
 }
 
-function computeNatalBranchInteractions(
-  transitBranch: EarthBranch,
-  activePillars: PillarFact[],
-): BranchInteractionFact[] {
-  const tName = transitBranch.getName();
-  const oppName = transitBranch.getOpposite().getName();
-  const combName = transitBranch.getCombine().getName();
-  const harmName = transitBranch.getHarm().getName();
-
-  const out: BranchInteractionFact[] = [];
-  for (const p of activePillars) {
-    const nName = p.branchZh;
-    if (nName === oppName) {
-      out.push({
-        natalPosition: p.position,
-        natalBranchZh: nName,
-        transitBranchZh: tName,
-        kind: 'clash',
-        labelZh: `${tName}${nName}相冲（引动${POSITION_ZH[p.position]}）`,
-        labelEn: `${tName}-${nName} Clash (activates ${POSITION_EN[p.position]})`,
-      });
-    } else if (nName === combName) {
-      out.push({
-        natalPosition: p.position,
-        natalBranchZh: nName,
-        transitBranchZh: tName,
-        kind: 'combine',
-        labelZh: `${tName}${nName}六合（协和${POSITION_ZH[p.position]}）`,
-        labelEn: `${tName}-${nName} Combine (harmonizes ${POSITION_EN[p.position]})`,
-      });
-    } else if (nName === harmName) {
-      out.push({
-        natalPosition: p.position,
-        natalBranchZh: nName,
-        transitBranchZh: tName,
-        kind: 'harm',
-        labelZh: `${tName}${nName}相害（留意${POSITION_ZH[p.position]}细节摩擦）`,
-        labelEn: `${tName}-${nName} Friction (watch ${POSITION_EN[p.position]} nuances)`,
-      });
-    } else if (nName === tName) {
-      out.push({
-        natalPosition: p.position,
-        natalBranchZh: nName,
-        transitBranchZh: tName,
-        kind: 'same',
-        labelZh: `${tName}${nName}同支共振（强化${POSITION_ZH[p.position]}议题）`,
-        labelEn: `${tName}-${nName} Resonance (amplifies ${POSITION_EN[p.position]})`,
-      });
-    }
-  }
-  return out;
-}
-
 function summarizeSixtyCycleTransit(
   sc: SixtyCycle,
   dayStem: HeavenStem,
@@ -155,6 +105,7 @@ function summarizeSixtyCycleTransit(
 ) {
   const stem = sc.getHeavenStem();
   const branch = sc.getEarthBranch();
+  const ganZhi = sc.getName();
   const stemZh = stem.getName();
   const branchZh = branch.getName();
   const stemMeta = STEM_META[stemZh];
@@ -168,10 +119,15 @@ function summarizeSixtyCycleTransit(
   const mainHiddenTgZh = dayStem.getTenStar(mainHidden.getHeavenStem()).getName();
   const mainHiddenTgEn = TEN_GOD_EN[mainHiddenTgZh] ?? mainHiddenTgZh;
 
-  const natalInteractions = computeNatalBranchInteractions(branch, activePillars);
+  const { branchInteractions, stemInteractions, pillarDynamics } = computeTransitToNatalInteractions(
+    ganZhi,
+    stemZh,
+    branchZh,
+    activePillars,
+  );
 
   return {
-    ganZhi: sc.getName(),
+    ganZhi,
     stemZh,
     stemEn: `${stemMeta.pinyin} (${stemMeta.polarity} ${stemMeta.element})`,
     stemElement: stemMeta.element,
@@ -184,22 +140,58 @@ function summarizeSixtyCycleTransit(
     mainHiddenTenGodZh: mainHiddenTgZh,
     mainHiddenTenGodEn: mainHiddenTgEn,
     naYin: sc.getSound().getName(),
-    natalInteractions,
+    natalInteractions: branchInteractions,
+    stemInteractions,
+    pillarDynamics,
   };
 }
 
 function classifyRhythmTag(
   interactions: BranchInteractionFact[],
+  stemInteractions: TransitStemInteractionFact[],
+  pillarDynamics: TransitPillarDynamicFact[],
+  hasAnnualMonthOverlap: boolean,
 ): 'active_shift' | 'harmony_support' | 'steady_pace' {
+  // Strongest signals: 天克地冲 (fan_yin), Day Master stem clash, or Day/Month branch clash/harm/punishment
+  if (pillarDynamics.some((d) => d.kind === 'fan_yin')) return 'active_shift';
+  if (stemInteractions.some((s) => s.kind === 'clash' && s.involvesDayMaster)) return 'active_shift';
   const hasHighShift = interactions.some(
-    (i) => (i.kind === 'clash' || i.kind === 'harm') && (i.natalPosition === 'day' || i.natalPosition === 'month'),
+    (i) =>
+      (i.kind === 'clash' || i.kind === 'harm' || i.kind === 'punishment') &&
+      (i.natalPosition === 'day' || i.natalPosition === 'month'),
   );
   if (hasHighShift) return 'active_shift';
-  const hasAnyClash = interactions.some((i) => i.kind === 'clash');
-  if (hasAnyClash) return 'active_shift';
-  const hasCombine = interactions.some((i) => i.kind === 'combine');
-  if (hasCombine) return 'harmony_support';
+  if (interactions.some((i) => i.kind === 'clash')) return 'active_shift';
+  if (hasAnnualMonthOverlap && interactions.some((i) => i.kind === 'harm' || i.kind === 'punishment' || i.kind === 'same')) {
+    return 'active_shift';
+  }
+  const hasSupport =
+    interactions.some((i) => i.kind === 'combine' || i.kind === 'half_harmony') ||
+    stemInteractions.some((s) => s.kind === 'combine' && s.involvesDayMaster);
+  if (hasSupport) return 'harmony_support';
   return 'steady_pace';
+}
+
+function computeAnnualMonthOverlap(
+  monthInteractions: BranchInteractionFact[],
+  yearInteractions: BranchInteractionFact[],
+): Array<{ natalPosition: 'year' | 'month' | 'day' | 'hour'; labelZh: string; labelEn: string }> {
+  const yearByPos = new Map<string, BranchInteractionFact>();
+  for (const yi of yearInteractions) {
+    yearByPos.set(yi.natalPosition, yi);
+  }
+  const overlaps: Array<{ natalPosition: 'year' | 'month' | 'day' | 'hour'; labelZh: string; labelEn: string }> = [];
+  for (const mi of monthInteractions) {
+    const yi = yearByPos.get(mi.natalPosition);
+    if (yi) {
+      overlaps.push({
+        natalPosition: mi.natalPosition,
+        labelZh: `岁/月双重引动${POSITION_ZH[mi.natalPosition]}（流年${yi.labelZh.split('（')[0]} + 流月${mi.labelZh.split('（')[0]}）`,
+        labelEn: `Annual × Monthly Dual Activation on ${POSITION_EN[mi.natalPosition]} (${yi.kind} + ${mi.kind})`,
+      });
+    }
+  }
+  return overlaps;
 }
 
 /**
@@ -262,9 +254,12 @@ export function calculateTimingAlmanac(
     naYin: curYearSummary.naYin,
     liChunDate: findLiChunDate(currentSolarYear),
     natalInteractions: curYearSummary.natalInteractions,
+    stemInteractions: curYearSummary.stemInteractions,
+    pillarDynamics: curYearSummary.pillarDynamics,
   };
 
   let nextYearCycle: SixtyCycle | null = null;
+  let nextYearSummary: ReturnType<typeof summarizeSixtyCycleTransit> | null = null;
   const rollingMonths: MonthlyCycleFact[] = [];
 
   for (let i = 0; i < 12; i++) {
@@ -282,10 +277,15 @@ export function calculateTimingAlmanac(
     const monthSolarYear = isSameSolarYear ? currentSolarYear : currentSolarYear + 1;
     if (!isSameSolarYear && !nextYearCycle) {
       nextYearCycle = monthYearCycle;
+      nextYearSummary = summarizeSixtyCycleTransit(nextYearCycle, dayStem, activePillars);
     }
 
     const mSum = summarizeSixtyCycleTransit(monthCycle, dayStem, activePillars);
     const jieZh = curJie.getName();
+    const activeYearInteractions = isSameSolarYear
+      ? curYearSummary.natalInteractions
+      : (nextYearSummary?.natalInteractions ?? []);
+    const annualMonthOverlap = computeAnnualMonthOverlap(mSum.natalInteractions, activeYearInteractions);
 
     rollingMonths.push({
       index: i + 1,
@@ -307,13 +307,21 @@ export function calculateTimingAlmanac(
       mainHiddenTenGodZh: mSum.mainHiddenTenGodZh,
       mainHiddenTenGodEn: mSum.mainHiddenTenGodEn,
       natalInteractions: mSum.natalInteractions,
-      rhythmTag: classifyRhythmTag(mSum.natalInteractions),
+      stemInteractions: mSum.stemInteractions,
+      pillarDynamics: mSum.pillarDynamics,
+      annualMonthOverlap,
+      rhythmTag: classifyRhythmTag(
+        mSum.natalInteractions,
+        mSum.stemInteractions,
+        mSum.pillarDynamics,
+        annualMonthOverlap.length > 0,
+      ),
     });
   }
 
   let nextYear: AnnualCycleFact | null = null;
-  if (nextYearCycle) {
-    const nySum = summarizeSixtyCycleTransit(nextYearCycle, dayStem, activePillars);
+  if (nextYearCycle && nextYearSummary) {
+    const nySum = nextYearSummary;
     nextYear = {
       solarYear: currentSolarYear + 1,
       ganZhi: nySum.ganZhi,
@@ -331,6 +339,8 @@ export function calculateTimingAlmanac(
       naYin: nySum.naYin,
       liChunDate: findLiChunDate(currentSolarYear + 1),
       natalInteractions: nySum.natalInteractions,
+      stemInteractions: nySum.stemInteractions,
+      pillarDynamics: nySum.pillarDynamics,
     };
   }
 
@@ -377,6 +387,7 @@ export function buildTimingInterpretationEvidence(
     chart.pillars.day,
     ...(chart.pillars.hour ? [chart.pillars.hour] : []),
   ];
+  const natalStructure = analyzeNatalStructure(chart);
 
   const baseForbidden = [
     'Do NOT infer chart strength (身旺/身弱) or favorable element (喜用神) from raw character counts.',
@@ -428,6 +439,9 @@ export function buildTimingInterpretationEvidence(
           tenGodEn: p.tenGodEn,
           naYin: p.naYin,
         })),
+        structuralSignaturesZh: natalStructure?.structuralSignaturesZh ?? [],
+        structuralSignaturesEn: natalStructure?.structuralSignaturesEn ?? [],
+        dominantTenGods: natalStructure?.dominantTenGods ?? [],
         zodiac: chart.zodiac,
         hourPillarOmitted,
       },
@@ -502,6 +516,9 @@ export function buildTimingInterpretationEvidence(
           tenGodZh: m.tenGodZh,
           tenGodEn: m.tenGodEn,
           natalInteractions: m.natalInteractions,
+          stemInteractions: m.stemInteractions ?? [],
+          pillarDynamics: m.pillarDynamics ?? [],
+          annualMonthOverlap: m.annualMonthOverlap ?? [],
         })),
         supportMonths: supportMonths.map((m) => ({
           index: m.index,

@@ -8,13 +8,14 @@
 
 - **产品定位**：面向海外用户的 AI 易经（I Ching）与八字五行（BaZi & Five Elements）自助 Web 应用。默认英文（`en`），全站支持中/英双语切换（`EN | 中文`），核心体验**免注册、免登录**。
 - **核心设计原则**：**确定性程序计算命盘/流年流月/卦象，AI 仅在可追溯的确定性证据（`InterpretationEvidence`）与双语护栏内撰写解读**，定位为文化体验与自我反思，禁止宿命论与未验证的命理臆断。
-- **技术栈**：Bun Monorepo · TypeScript · Next.js 16（App Router, Node.js Runtime）· React 19 · Tailwind CSS v4 · Drizzle ORM · PostgreSQL（本地 PG 17 TCP / 云端 Neon HTTP / 内存三模式）· Stripe Checkout & Webhooks · Resend · Vercel AI SDK v7（`@ai-sdk/openai-compatible` / Vercel AI Gateway / 零成本确定性回退）。
-- **核心产品线**：
+- **技术栈**：Bun Monorepo · TypeScript · Next.js 16（App Router, Node.js Runtime）· React 19 · Tailwind CSS v4 · Drizzle ORM · PostgreSQL（本地 PG 17 TCP / 云端 Neon HTTP / 内存三模式）· **Paddle Billing（主 MoR，Inline Price）** / Creem / Stripe / Demo · Resend · Vercel AI SDK v7 · Railway Docker（`Dockerfile` + 启动自动幂等迁移 `scripts/db-migrate.mjs`）。
+- **核心产品线与计费**：
   1. **路径 A · 免费八字五行画像与样章**：输入生日、时间（支持精确/时段 `range`/未知 `unknown`）与出生地点，输出真太阳时排盘、双口径生肖、五行分布、免费样章与无 PII 分享卡 SVG。
-  2. **付费品 1 · 《本命典》（`natal_blueprint` · \$19.99）**：7 章出版级八字深度档案（报告模板 v2，支持 A4 打印/PDF，向后兼容 v1 订单）。
-  3. **付费品 2 · 《岁时历》（`timing_almanac` · \$12.99）**：P1 独立产品，含 5 章流年解析 + 滚动 12 张节气流月卡片（精简本命 + 流年流月十神与原局地支互动）。
-  4. **路径 B · 易经“一事一问”（`/iching`）**：模拟三枚铜钱投掷六次，创建即持久化 6 爻防刷、逐爻幂等揭晓、朱熹取辞与 AI 解读。
-- **当前阶段**：P0（M0–M4）、全站双语、本地 PG 17 与兼容网关适配、《本命典》v2、P1《岁时历》均已完成，全量 42 项 Vitest 测试（`core` 16 项 + `web` 26 项）与 `next build` 通过。下一步为云端生产环境配置与人工内容核验。
+  2. **Credits 计费体系（`100 Credits = $1.00 USD`）**：固定充值档位（`pack_500` / `pack_1200` / `pack_2000` / `pack_5000`）、注册赠金（按不可逆 `email_hash` 终身限领一次）、单次/多次兑换码、FEFO 扣减（即将过期赠金 → 永久赠金 → 实充本金）及方案 B 差额直购（最低 `$1.00`）。
+  3. **付费品 1 · 《本命典》（`natal_blueprint` · `1,900` Credits / \$19.00）**：7 章出版级八字深度档案（报告模板 v2，支持 A4 打印/PDF，向后兼容 v1 订单）。
+  4. **付费品 2 · 《岁时历》（`timing_almanac` · `1,200` Credits / \$12.00）**：P1 独立产品，含 5 章流年解析 + 滚动 12 张节气流月卡片（精简本命 + 流年流月十神与原局地支互动）。
+  5. **路径 B · 易经“一事一问”（`/iching`）**：模拟三枚铜钱投掷六次，创建即持久化 6 爻防刷、逐爻幂等揭晓、朱熹取辞与 AI 解读。
+- **当前阶段**：P0（M0–M4）、全站双语、多档案与 OTP 登录、多渠道支付（Paddle 主通道）、《本命典》v2、P1《岁时历》及 **Phase 4 Credits 计费体系（方案 B + 兑换码）** 均已完成并部署至 Railway（`https://app.ichingnames.com`，Paddle Sandbox 环境，25 张 PG 表，commit `d2fd390`）；`bun run ci`（core 16 + web 60 项）与真实 PG `bun run test:pg`（7 项）全通。下一步为 Sandbox 线上实测联调、Paddle Live KYB 切换与 Sweeper 定时任务配置。
 - **框架特别提醒**：`apps/web/AGENTS.md` 是 Next.js 16 自动维护的规则文件（提醒 Next.js 16 存在破坏性变更，改动 `apps/web` 时可查阅 `apps/web/node_modules/next/dist/docs/`）。**不要手动删除 `apps/web/AGENTS.md` 中的自动标记块。**
 
 ---
@@ -96,10 +97,12 @@
 | | `POST /api/bazi/profile` | 校验输入、算盘、落库 `bazi_charts`、生成/复用 `free_profiles`（受 IP 限流与日预算熔断保护） |
 | | `GET /api/bazi/charts/[id]` | 获取已保存命盘与对应语种免费画像（支持切换语言即时补全缓存） |
 | | `GET /api/share-card/[chartId]` | 生成无 PII 的中/英文 SVG 分享卡 |
-| 商业与支付 | `POST /api/checkout` | 创建订单（锁定 `free_profile_id` 与 `productType`）并跳转 Stripe Checkout（无 Key 时进入本地 Demo 模式） |
-| | `POST /api/webhooks/stripe` | 验签、事件去重、乱序一致的三态机更新、触发异步报告生成 |
-| | `GET /api/orders/[orderId]/status` | 查询订单与报告生成进度，签发 `iching_rtok` 正式访问 Cookie |
-| | `POST /api/orders/[orderId]/refund` | `failed_terminal` 状态下用户自助退款或管理员人工重跑（带互斥锁） |
+| 商业与支付 | `POST /api/checkout` | 方案 B 结算：已登录余额充足走纯 Credits 原子扣款秒解；不足或访客创建 `direct_shortfall` 充值单（最低 `$1.00`，访客严格隔离） |
+| | `POST /api/webhooks/[provider]` | 多渠道（`paddle` / `creem` / `stripe` / `demo`）验签、幂等去重、乱序一致状态机与自动履约 |
+| | `GET /api/credits/me`、`POST /api/credits/topup`、`POST /api/credits/redeem`、`GET /api/topups/[topupOrderId]/status` | Credits 钱包余额与流水、固定档位充值、兑换码核销与充值单状态轮询 |
+| | `POST/GET/PATCH /api/ops/redemption-batches`、`POST /api/ops/credits/adjust`、`POST /api/ops/topups/[topupOrderId]/refund` | 运维接口（受 `x-ops-secret: <OPS_ADMIN_SECRET>` 保护）：兑换码批次管理、人工调账、充值退款（未消费校验 / `force: true`） |
+| | `GET /api/orders/[orderId]/status` | 查询订单与报告生成进度、返回 `selfRefundMode` / `remainingFiatRefundCents`，签发 `iching_rtok` 正式访问 Cookie |
+| | `POST /api/orders/[orderId]/refund` | `failed_terminal` 状态下用户自助退款（已登录默认退 Credits，访客或已部分法币退款默认退剩余法币）或运维人工重跑 |
 | 报告与找回 | `GET /api/reports/[orderId]` | 校验 Bearer Token / Cookie 与权益状态后返回完整付费报告 |
 | | `POST /api/recover` | 发送邮件找回链接（防枚举） |
 | 易经问答 | `POST /api/iching/sessions` | 创建/幂等复用易经会话（立即生成并持久化 6 爻） |
@@ -115,7 +118,9 @@
 
 | 分类 | 文件路径 | 核心职责 |
 | --- | --- | --- |
-| 数据库 Schema（10 表） | `apps/web/src/db/schema.ts` | `bazi_charts`、`free_profiles`、`orders`、`report_jobs`、`report_access_tokens`、`email_deliveries`、`iching_readings`、`stripe_events`、`llm_call_logs`、`analytics_events` |
+| 数据库 Schema（25 表） | `apps/web/src/db/schema.ts` | 认证（4 表）+ 命盘与档案（3 表）+ 订单与履约（4 表）+ 多渠道支付与退款（3 表）+ **Credits 账本与兑换码（8 表）** + 易经（1 表）+ 成本与埋点（2 表）；迁移位于 `apps/web/drizzle/0001–0004` |
+| Credits 核心库 | `apps/web/src/lib/credits/` | `packs.ts`（汇率/档位/赠金）、`ledger.ts`（账户/Lots/FEFO/退款/争议冻结与恢复/过期清零/注册赠金）、`redemption.ts`（兑换码批次与并发核销）、`topups.ts`（充值单存取与事件路由） |
+| 支付适配器与退款 | `apps/web/src/lib/payments/` | `index.ts`、`providers/{paddle,creem,stripe,demo}.ts`、`refund.ts`、`webhook.ts`、`types.ts` |
 | 数据库驱动路由 | `apps/web/src/db/client.ts` | `getDb()` / `getDbDriverMode()`：无 `DATABASE_URL` → 内存模式；`.neon.tech` 或 `DATABASE_DRIVER=neon` → Neon HTTP；其余 PG URL → `pg` TCP 连接池 |
 | 数据存取层 | `apps/web/src/lib/store.ts` | 命盘、免费画像缓存、LLM 成本记账、埋点读写（PG 与内存双实现） |
 | | `apps/web/src/lib/store-commercial.ts` | 订单、报告任务（Fencing Token 租约、章节 Checkpoint）、访问凭证、邮件原子认领锁、Stripe 乱序状态机 |
@@ -153,7 +158,10 @@
 | 产品定位、需求与商业验证 | `docs/html/requirements/working/iching-requirements-research.html` | 讨论稿 1.0：海外目标用户、首版体验边界、竞品定价与 7 天转化/复访验证指标。 |
 | M0 可售率与 NOAA 均时差验证 | `docs/html/research/working/iching-m0-validation-report.html` | 10 城 × 7 年代（25,550 天）可售率数据与 NOAA 972 点均时差误差报告（最大 3.50s）。 |
 | M0 英文样章试读包 | `docs/html/research/working/iching-m0-english-samples.html` | 纽约四柱、伦敦下午时段三柱、悉尼立春前猪年四柱 3 位 Persona 试读样章。 |
-| 账号、Profile 与 Creem.io 支付方案 | `docs/html/solutions/working/iching-account-profile-payment-solution.html` | **未来规划方案（v1.0，尚未实施）**。规划 Email OTP 账号、去 PII 个人档案投影与 `PaymentProvider`（Creem.io）抽象层。**注意不要将其误认为当前已上线代码。** |
+| 线上部署与 Paddle 接入进度 | `docs/DEPLOYMENT-PAYMENT-TODO.md` | Railway 自动迁移部署（`d2fd390`）、Paddle Sandbox & Live Credits 商品/Webhook ID 及 Live 切换清单。 |
+| Credits 计费与用户管理手册 | `docs/PAYMENT-AND-USER-MANAGEMENT.md` | 汇率、档位赠金、方案 B 直购、兑换码生成 API、退款争议规则及 OTP/档案/注销说明。 |
+| 数据库 Schema 明细（HTML） | `docs/html/architecture/working/iching-db-schema.html` | 25 张 PostgreSQL 业务表全字段、约束、索引与 `0001–0004` 迁移讲解。 |
+| 账号、Profile 与多渠道支付方案 | `docs/html/solutions/working/iching-account-profile-payment-solution.html` | **已实施基线（v2.1）**：Email OTP 账号、个人档案投影、权限隔离与多渠道 `PaymentProvider`。 |
 | 中文起名方向定价与营收测算 | `docs/html/research/working/I-Ching-Names.html` / `.pdf` | 早期独立研究方向的财务测算模型（保留作对比参考，非当前主线）。 |
 
 ---
@@ -169,9 +177,11 @@
    - 严禁出现未计算的推断词（`身旺`/`身弱`/`喜用神`、`五行缺X`、`十年大运`/`起运年龄`、`favorable element`、`DaYun` 等）与迷信导流。
    - 三柱模式（`hourPillarOmitted = true`）严禁提及 `时柱`/`晚年`/`子女宫`（`Hour Pillar`/`late-life`/`children's palace`）。
    - 修改结构化输出 Zod Schema 时，必须保持**全部属性 `required` 且无 `null` union**，以同时兼容 Gemini `strict: true`（`json_schema`）和 DeepSeek `json_object`。
-3. **商业状态机与并发安全**：
-   - `orders` 严格拆分 `payment_status`、`entitlement_status` 与 `deleted_at`，必须兼容乱序 Stripe Webhook（例如先收到全额退款再收到支付成功，权益仍保持 `revoked`）。
-   - `report_jobs` 写入章节与结果必须携带 Fencing Token（`lease_epoch`）防旧 Worker 覆写；用户隐私删除必须阻断进行中的任务。
+3. **商业状态机、Credits 账本与并发安全**：
+   - **Paid Lot 守恒不变量**：每次账本变更后必须严格满足 `SUM(paid credit_lots.remaining_credits) === Math.max(0, credit_accounts.paid_balance)`；已过期未用赠金必须通过 `bonus_expired` 流水清零，不得计为已消费赠金反扣本金。
+   - **全局统一锁序（PG `FOR UPDATE` 与内存异步锁）**：`topup_orders -> orders -> credit_accounts -> credit_lots / redemption_codes`。禁止在 `db.transaction` 内误调 `getDb()`；禁止逆序加锁。
+   - **终态单调性与乱序兼容**：`orders` 与 `topup_orders` 分离支付/权益/删除状态；非全额退款不得覆写 `disputed_open`/`disputed_lost`，终态 `disputed_lost` 不得回退；纯 Credits / 兑换订单忽略外部支付 Webhook。
+   - `report_jobs` 写入章节与结果必须携带 Fencing Token（`lease_epoch`）防旧 Worker 覆写；用户隐私删除与删号必须原子复检无负余额与未结争议并保留 `signup_bonus_claims.email_hash`。
    - 订单通过 `orders.free_profile_id` 锁定购前样章版本，确保购前所见与购后报告一致。
 4. **隐私与无 PII 隔离**：
    - `free_profiles`、`analytics_events`、分享卡 SVG 和 `chartFingerprint` 不得包含出生城市原文、邮箱或精确时间戳等 PII。
@@ -186,20 +196,18 @@
 ### 6.1 常用开发与验收命令（在仓库根目录执行）
 
 ```bash
-# 类型检查
-bun run typecheck:core
-bun run typecheck:web
+# 全量 CI（check:basic + typecheck + test + build:web）
+bun run ci
 
-# 运行测试（core 16 项 + web 26 项 = 42 项）
-bun run test:core
-bun run test:web
+# 真实 PostgreSQL 集成测试（需本地或远程 DATABASE_URL）
+bun run test:pg
+
+# 运行幂等数据库迁移（Railway 容器启动时自动执行）
+node scripts/db-migrate.mjs
 
 # 本地开发与生产构建
 bun run dev:web
 bun run build:web
-
-# 同步 PostgreSQL 表结构（需先配置 DATABASE_URL）
-bun run db:push
 
 # 重建 GeoNames 城市离线表
 bun run sync:geonames
@@ -218,6 +226,8 @@ bun run sync:geonames
 | `apps/web/test/bilingual.test.ts` | 语言解析优先级、EN/ZH 免费缓存隔离、中文质检、中文分享卡/报告/邮件/易经解读 |
 | `apps/web/test/local-env.test.ts` | AI Provider 路由优先级、Structured Outputs 自动探测、PG TCP / Neon / 内存模式切换、`/dev/sandbox` 生产 404 |
 | `apps/web/test/paid-report-upgrade.test.ts` | 《本命典》v2 strict JSON Schema、质检失败重试、v1/v2 兼容渲染、《岁时历》5 章 + 12 节气卡片端到端 |
+| `apps/web/test/phase4-credits.test.ts` | Credits 汇率/档位、注册赠金防刷、FEFO/过期清零、方案 B 直购与访客隔离、多周期争议/乱序退款/双退互斥、兑换码并发、Ops 鉴权 |
+| `apps/web/test/pg-integration.pg.test.ts` | 真实 PostgreSQL 集成测试（`FOR UPDATE` 并发幂等、纯 Credits 约束、双表原子退款竞态、删号保留 `email_hash`） |
 
 ### 6.3 环境变量速查（参考 `.env.example`）
 

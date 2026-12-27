@@ -1,14 +1,15 @@
 # 易经与五行研究进度与文档索引
 
-更新于 2026-12-22 · M0–M4、双语支持、报告版式 v2（《本命典》）、P1《岁时历》与 **Paddle Billing Sandbox 线上全链路** 全部跑通
+更新于 2026-12-25 · M0–M4、双语支持、报告版式 v2（《本命典》）、P1《岁时历》、**Credits 计费体系（方案 B 直购 + 兑换码）** 与 **Railway + Paddle Billing Sandbox 自动迁移部署** 全部就绪
 
-**首版（P0）全部开发里程碑（M0–M4）、全站中/英双语切换（`EN | 中文`）、《本命典》（$19.99）与《岁时历》（$12.99）双产品交付、公开合规页面（`/terms`、`/privacy`、`/refund`），以及 Railway + PostgreSQL + Paddle Billing Sandbox 端到端结账与 7 章报告生成链路已上线验证通过。**
+**首版（P0）全部开发里程碑（M0–M4）、全站中/英双语切换（`EN | 中文`）、《本命典》（`1,900` Credits / `$19.00`）与《岁时历》（`1,200` Credits / `$12.00`）双产品、Credits 钱包/充值档位/注册赠金/兑换码/方案 B 差额直购、公开合规页面（`/terms`、`/privacy`、`/refund`），以及 Railway + PostgreSQL（25 表，`0004_credits_system.sql` 启动自动迁移）+ Paddle Billing Sandbox Inline Price 已部署上线（commit `d2fd390`）。**
 
 ## 当前下一步工作（正式收款前最后准备）
 
-1. **Paddle Billing Live 切换**：在 `https://vendors.paddle.com` 完成正式账户 KYC 与 `https://app.ichingnames.com` 域名审核，创建 Live 商品/Webhook 并将 Railway 环境变量由 `sandbox` 切换为 `production`。
-2. **运维兜底与配额升级**：配置 `/api/cron/sweeper` 定时任务（每 2–5 分钟携 `CRON_SECRET` 巡检），并将 Railway 账户升级为 Hobby（\$5/月）。
-3. **内容与体验人工核验**：
+1. **Sandbox 线上实测联调**：在 `https://app.ichingnames.com` 完成测试邮箱 OTP 登录（领 `200` 赠金）、兑换码核销、`pack_500`（`$5`）充值与差额直购/全额 Credits 秒解全链路验证。
+2. **Paddle Billing Live 切换**：在 `https://vendors.paddle.com` 完成 KYB 认证与 `https://app.ichingnames.com` 域名审核（Credits 商品 `pro_01mamejsfrnm4tysqp7z2brhpb` 与 Webhook `ntfset_01mamemebkxzynfw105b96wbpx` 已创建），生成 Live API Key / Client Token 后将 Railway 环境变量由 `sandbox` 切换为 `production`。
+3. **运维兜底与配额升级**：配置 `/api/cron/sweeper` 定时任务（每 2–5 分钟携 `CRON_SECRET` 巡检断点续跑与过期赠金清零），并将 Railway 账户升级为 Hobby（\$5/月）。
+4. **内容与体验人工核验**：
    - 将[英文样章试读包](html/research/working/iching-m0-english-samples.html)发给英语母语/非华裔读者完成复述理解度访谈；
    - 在 M4 面向大众推广前，独立完成 `iching-kit` 64 卦经文版本与三动爻权重（0.7）的经典校勘，并将 `iching-interpret.ts` 的英文锚点补充完整公版（James Legge 1882）经文引用。
 
@@ -26,13 +27,16 @@
 - **报告模板 v2 升级 · 《本命典》（The Natal Blueprint · $19.99，已完成）**：结合市面与 GitHub 报告模板调研，升级 `evidence.ts` 确定性蓝图（去 PII 化 `basisSummary` 与三柱严格隔离）、抽取共享质检规则 `report-guardrails.ts` 并修复三柱兜底前缀误触 Bug；将 `PaidChapterOutputSchema` 升级为 7 字段全量 `required`（兼容 Gemini `strict: true` 与 DeepSeek `json_object`），每章结构化拆分为核心洞察、确定性依据锚点、主干综述、编号子板块、可落地建议与自省问题；升级 `/report/[orderId]` 为出版级典藏版式（深绿视觉抬头、吸顶目录 + 打印目录、四柱/三柱含藏干纳音矩阵、五行比例条、购前锁定快照与 A4 打印/PDF 导出），完整向后兼容旧版 v1 订单。
 - **P1 独立产品 · 《岁时历》（The Timing Almanac · $12.99，已完成）**：在 `@iching/core` 新增纯确定性流年与滚动 12 个节气流月引擎 `timing.ts`（基于 `tyme4ts` 精确交节时刻、当年/立春跨年流年干支、十神及与原局地支六冲/六合/六害/同支共振）；通过 `orders.attribution.productType` 实现零 PG 迁移双产品支持（`natal_blueprint` $19.99 / 7 章 vs `timing_almanac` $12.99 / 5 章 + 12 张节气流月卡片）；升级 `/chart/[id]` 为双产品切换下单，在 `/report/[orderId]` 呈现流年总览、12 张节气流月卡片（发力重点 + 避坑注意事项）与两品交叉引导；新增 `paid-report-upgrade.test.ts`（4 项测试），全量 42 项测试与 `next build` 全通过。
 
+- **Phase 4 · Credits 计费体系、方案 B 直购与兑换码（已完成并上线 Railway，2026-12-25）**：引入 `100 Credits = $1.00 USD` 统一计价（《本命典》`1,900` Credits / `$19.00`、《岁时历》`1,200` Credits / `$12.00`），新增固定充值档位（`pack_500`/`1200`/`2000`/`5000`）、FEFO 扣减（即将过期赠金 → 永久赠金 → 实充本金）、按 `email_hash` 终身限领一次的注册赠金（默认 `200` Credits / `90` 天）、单次/多次兑换码与运维调账/退款接口、方案 B 差额直购（最低 `$1.00`）与访客静默账户隔离；经 **4 轮冷启动三视角独立 Review（Code & Architecture / Schema & Storage / Test-Guard）** 收口全部 P0–P2，通过 `bun run ci`（core `16` + web `60` 项）与本地真实 PostgreSQL `bun run test:pg`（`7` 项），改造 `Dockerfile` + `scripts/db-migrate.mjs`（`schema_migrations` + `pg_advisory_lock`）实现容器启动自动幂等迁移，已部署至 `https://app.ichingnames.com`（commit `d2fd390`，25 张业务表）。
+
 ## 文档索引
 
 | 想了解什么 | 原文 | 阅读提示 |
 | --- | --- | --- |
-| 线上部署与 Paddle 接入进度 | [`DEPLOYMENT-PAYMENT-TODO.md`](DEPLOYMENT-PAYMENT-TODO.md) | Railway 部署、Postgres 迁移（`0003_paddle_provider_chk.sql`）、Paddle Billing Sandbox 已完成配置与 Live 切换清单。 |
-| 充值支付与用户管理手册 | [`PAYMENT-AND-USER-MANAGEMENT.md`](PAYMENT-AND-USER-MANAGEMENT.md) | 汇总双产品定价、Paddle 结账/Webhook/退款链路，以及邮箱 OTP 登录、匿名资产认领、多档案管理、订单找回与账号注销机制。 |
-| 数据库 Schema 明细与讲解（HTML） | [IChingNames · 数据库 Schema 明细与架构讲解](html/architecture/working/iching-db-schema.html) | 17 张 PostgreSQL 业务表全字段、约束、部分唯一索引、Fencing Token 租约及 `0001–0003` 迁移脚本讲解（支持打印/导出 PDF）。 |
+| 线上部署与 Paddle 接入进度 | [`DEPLOYMENT-PAYMENT-TODO.md`](DEPLOYMENT-PAYMENT-TODO.md) | Railway 部署（`d2fd390` 自动迁移）、Postgres 25 表迁移（`0001–0004`）、Paddle Sandbox & Live Credits 商品/Webhook ID 与上线清单。 |
+| Credits 计费、支付与用户管理手册 | [`PAYMENT-AND-USER-MANAGEMENT.md`](PAYMENT-AND-USER-MANAGEMENT.md) | 汇总 `1,900`/`1,200` Credits 定价、充值档位赠金、方案 B 直购、兑换码生成/运维接口、退款争议规则，以及 OTP 登录、档案管理与账号注销机制。 |
+| 数据库 Schema 明细与讲解（HTML） | [IChingNames · 数据库 Schema 明细与架构讲解](html/architecture/working/iching-db-schema.html) | 25 张 PostgreSQL 业务表全字段、约束、部分唯一索引、Credits 账本与 `0001–0004` 启动自动迁移讲解（支持打印/导出 PDF）。 |
+| 命书、运书与一事一问内容生成策略（HTML） | [IChingNames · 内容生成策略、物料机制与优化路线](html/architecture/working/iching-content-generation-strategy.html) | 系统阐述《本命典》《岁时历》与易经「一事一问」的确定性物料、Prompt 推演、双护栏自修正、差异化兜底及 P0–P2 下一步优化空间（支持打印/导出 PDF）。 |
 | M2–M4 Web 应用（全栈交付与易经） | [`@iching/web`](../apps/web/package.json) | 含路径 A 免费画像/样章、中英双语切换、Stripe 三态机与 7 章断点报告、2m Cron 兜底、找回/删除、路径 B 易经问答、`/dev/sandbox` 本地模拟台，以及 22 项全流程测试。 |
 | M1 核心领域包（八字/易经/GeoNames） | [`@iching/core`](../packages/iching-core/src/index.ts) | 纯 TS 零 DB/网络依赖；含 34,294 城市离线检索与 14 项 Vitest 验收（覆盖 AC-01~04, 06, 09~12, 20, 26~27）。 |
 | M0 25,550 样本可售率与 NOAA 972 点验证 | [M0 关键假设量化验证报告](html/research/working/iching-m0-validation-report.html) | 10 城 × 7 年代可售率明细（含高偏经度城市深夜分化）、NOAA 均时差误差（最大 3.50s）与 3 位 Persona 实跑摘要。 |

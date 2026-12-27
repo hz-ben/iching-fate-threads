@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IChingNames · 命书、运书与一事一问内容生成策略及演进路线</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:22px;font-variant-numeric:tabular-nums}
+body{margin:0;background:#f6f4ee;color:#213933;font:16px/1.78 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:#156357;text-underline-offset:4px}
+a:hover{color:#a43d27}
+header{background:#103d36;color:#fffaf0}
+header>div,main,footer,nav{width:min(1140px,92%);margin:auto}
+header>div{padding:40px 0;position:relative}
+header p{max-width:820px;color:#e0ede6}
+header small{color:#e7cb9c}
+h1,h2,h3{font-family:"Songti SC",STSong,serif;line-height:1.35;margin:12px 0}
+h1{font-size:clamp(30px,4vw,44px)}
+h2{font-size:26px}
+h3{font-size:19px;margin-top:22px}
+p{margin:8px 0}
+small,.tag,button,.badge{font:650 12px/1.6 system-ui;letter-spacing:.08em}
+.gua{position:absolute;right:3%;top:12%;color:#dcc18e;font:140px/1.2 serif;opacity:.82}
+nav{display:flex;flex-wrap:wrap;gap:10px 16px;padding:18px 0;align-items:center;font-size:13.8px}
+button{margin-left:auto;background:transparent;border:1px solid #9db5a9;color:#13554b;padding:6px 12px;border-radius:4px;cursor:pointer}
+section{padding:26px 0;border-top:1px solid #c8d2c9}
+h2 span{color:#aa572f;font:italic 23px Georgia;margin-right:12px}
+.verdict{background:#e4ede5;border-left:4px solid #156357;padding:15px 20px;margin:16px 0;color:#143e35}
+.verdict b{color:#934625}
+aside{border-left:4px solid #b86035;background:#f5e9d8;padding:14px 18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:16px 0}
+article,.box{background:#fffefa;border:1px solid #dbe0d7;border-radius:8px;padding:18px 22px}
+article p,.box p{font-size:14.8px}
+article h3,.box h3{margin-top:4px}
+.tag{color:#196358;text-transform:uppercase}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;margin-right:6px}
+.b-pick{background:#d7ece2;color:#104d40}
+.b-ref{background:#efe5cf;color:#7a4d12}
+.b-self{background:#dce6f2;color:#1d4570}
+.b-warn{background:#f4dcd5;color:#8e2f1b}
+table{width:100%;border-collapse:collapse;background:#fffefa;font-size:14px;margin:14px 0}
+td,th{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #dce3db}
+th{background:#1b5147;color:#fff;font-weight:600}
+td:first-child{font-weight:650;width:18%}
+td{overflow-wrap:anywhere}
+code{font:12.6px ui-monospace,SFMono-Regular,Menlo,monospace;background:#e7efe7;color:#23483f;padding:2px 5px;border-radius:3px}
+pre{background:#1c2e2a;color:#e6f0ec;padding:14px 18px;border-radius:6px;overflow-x:auto;font:12.6px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin:14px 0}
+strong{color:#934625}
+ul,ol{padding-left:22px}
+li{margin:7px 0}
+.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:16px 0}
+.flow-step{background:#fffefa;border:1px solid #cfd8cf;border-top:3px solid #156357;border-radius:6px;padding:12px 14px;font-size:13.5px}
+.flow-step strong{display:block;font-size:14px;margin-bottom:4px;color:#103d36}
+.ref{font-size:13.5px;color:#49675d}
+footer{padding:20px 0 44px;border-top:1px solid #c8d2c9;font-size:14px;color:#49675d}
+@media(max-width:970px){.gua{display:none}.flow{grid-template-columns:1fr 1fr}.grid-3{grid-template-columns:1fr}}
+@media(max-width:760px){
+  .grid,.flow{grid-template-columns:1fr}
+  button{margin:0}
+  table,tbody,tr,td{display:block}
+  thead{display:none}
+  td{padding:6px 12px;border:0}
+  td:first-child{width:100%;background:#dde9e1}
+  tr{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #dce3db}
+  h2{font-size:22px}
+}
+@page{size:A4;margin:14mm}
+@media print{
+  body{font-size:11.5px;background:#fff}
+  nav,.gua{display:none}
+  main,header>div,footer{width:100%}
+  header{background:#fff;color:#153e35}
+  header small,header p{color:#15574a}
+  header>div,section{padding:8px 0}
+  article,tr,aside,.verdict,.box,pre,.flow-step{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  th{color:#143c34;background:#e0ebe4}
+  .grid,.grid-3,.flow{display:block}
+  article,.box,.flow-step{margin:7px 0;padding:8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <small>ICHINGNAMES　/　CONTENT GENERATION ARCHITECTURE　·　2026.12.25　/　V1.0</small>
+    <h1>命书、运书与「一事一问」<br>内容生成策略、物料机制与优化路线</h1>
+    <p>系统阐述 IChingNames 三大核心内容产品——<strong>《本命典》（命书）</strong>、<strong>《岁时历》（运书）</strong>与<strong>易经「一事一问」</strong>的确定性计算边界、LLM 受控写作方法、护栏自修正体系与差异化兜底设计，并给出下一阶段拉开产品护城河的演进方向。</p>
+    <div class="gua" aria-hidden="true">䷼</div>
+  </div>
+</header>
+
+<nav>
+  <a href="#s1">01 核心范式与物料边界</a>
+  <a href="#s2">02 命书《本命典》策略</a>
+  <a href="#s3">03 运书《岁时历》策略</a>
+  <a href="#s4">04 易经「一事一问」策略</a>
+  <a href="#s5">05 护栏、自修正与兜底</a>
+  <a href="#s6">06 下一步优化空间</a>
+  <button type="button" onclick="window.print()">打印 / 导出 PDF</button>
+</nav>
+
+<main>
+
+<section id="s1">
+  <h2><span>01</span>核心范式：确定性计算 + 受控结构化写作</h2>
+  <div class="verdict">
+    <b>核心定位：</b>本项目<strong>不是</strong>联网搜索，也<strong>不是</strong>开放式自主 Agent。所有命盘、流年流月与卦象均由纯 TypeScript 确定性引擎（<code>@iching/core</code>）计算固化；LLM 仅作为<strong>受控单步结构化撰稿器</strong>，严格在输入 JSON 证据包（<code>allowedFacts</code>）与护栏规则内输出双语深度文本。
+  </div>
+
+  <div class="flow">
+    <div class="flow-step">
+      <span class="tag">Step 1</span>
+      <strong>确定性排盘 / 起卦</strong>
+      真太阳时、节气交节、三钱真随机均由本地纯代码计算，零幻觉、可复现。
+    </div>
+    <div class="flow-step">
+      <span class="tag">Step 2</span>
+      <strong>结构化证据提炼</strong>
+      计算冲合害刑、通根、空亡、岁/月叠加、朱熹取辞，打包为 <code>allowedFacts</code>。
+    </div>
+    <div class="flow-step">
+      <span class="tag">Step 3</span>
+      <strong>受控 LLM 逐章写作</strong>
+      <code>generateText</code> + <code>Zod</code> 严格 JSON Schema，注入反巴纳姆法则与前章记忆。
+    </div>
+    <div class="flow-step">
+      <span class="tag">Step 4</span>
+      <strong>黑+白双护栏质检</strong>
+      禁词黑名单 + 事实白名单锚定 + 缺项校验；不通过则带违规原因自修正重试。
+    </div>
+    <div class="flow-step">
+      <span class="tag">Step 5</span>
+      <strong>差异化兜底 &amp; 断点落库</strong>
+      无网关时降级双语特质词库；每章写入 Checkpoint，租约防重并邮件投递。
+    </div>
+  </div>
+
+  <h3>三大内容产品的横向对比</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>维度</th>
+        <th>免费画像 + 命书《本命典》</th>
+        <th>运书《岁时历》</th>
+        <th>易经「一事一问」</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>产品标识与定位</td>
+        <td><code>natal_blueprint</code>（$19 / 1,900 Credits）<br>7 章终身结构与行为模式深度档案</td>
+        <td><code>timing_almanac</code>（$12 / 1,200 Credits）<br>5 章流年总纲 + 滚动 12 节气流月指南</td>
+        <td><code>/iching</code>（当前免费）<br>针对单一具体问题的周易文化反思</td>
+      </tr>
+      <tr>
+        <td>确定性计算引擎</td>
+        <td><code>chart.ts</code> + <code>pillars.ts</code> + <code>interactions.ts</code> + <code>evidence.ts</code></td>
+        <td><code>timing.ts</code> + <code>interactions.ts</code>（依赖 <code>tyme4ts</code> 精确 UTC+8 节气时刻）</td>
+        <td><code>iching/index.ts</code>（<code>crypto.getRandomValues</code> + <code>iching-kit</code> 朱熹取辞）</td>
+      </tr>
+      <tr>
+        <td>核心生成入口</td>
+        <td><code>free-profile-gen.ts</code><br><code>paid-report-gen.ts</code></td>
+        <td><code>timing-report-gen.ts</code><br>（由 <code>runReportJobWorker</code> 统一调度）</td>
+        <td><code>iching-interpret.ts</code></td>
+      </tr>
+      <tr>
+        <td>模型调用方式</td>
+        <td>免费 1 次调用；命书逐章串行 7 次调用（含跨章摘要记忆）</td>
+        <td>逐章串行 5 次调用（含跨章摘要记忆；Ch3/Ch4 各含 6 月卡片）</td>
+        <td>单次调用（5 字段 JSON；失败支持原卦幂等重试）</td>
+      </tr>
+      <tr>
+        <td>当前质检强度</td>
+        <td><span class="badge b-pick">强</span> 黑名单 + 白名单锚定 + v2 结构 + 错误反馈自修正</td>
+        <td><span class="badge b-pick">强</span> 黑名单 + 白名单锚定 + 6 月索引完整性 + 自修正</td>
+        <td><span class="badge b-warn">中弱</span> 仅 Zod 长度校验与静卦 <code>null</code> 强约束（待补强）</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s2">
+  <h2><span>02</span>命书《本命典》内容生成策略（含免费画像锚定）</h2>
+  <p>命书解决的核心问题是：<strong>如何把一组确定性的天干地支，转化为“读完觉得说的就是我，换个命盘完全不成立”的深度个人档案</strong>，同时保持文化体验定位，避免宿命论与过度臆断。</p>
+
+  <div class="grid">
+    <article>
+      <span class="tag">Layer A · 确定性结构物料</span>
+      <h3>不止于“八个字”，而是完整原局关系网</h3>
+      <p>在 <code>packages/iching-core/src/bazi/interactions.ts</code> 与 <code>evidence.ts</code> 中，系统先算出以下确定性结构事实，再分章喂给模型：</p>
+      <ul>
+        <li><strong>日主通根与月令生克</strong>：客观统计地支藏干中同类五行通根位置，以及月令五行对日主的生/克/泄/同气关系（绝不臆断“身旺/身弱”）。</li>
+        <li><strong>原局干支互动</strong>：天干五合/四冲（标记是否合/冲日主）、地支六冲/六合/六害/相刑（含自刑）/三合/半合/同支共振。</li>
+        <li><strong>十神全局主轴 &amp; 空亡落宫</strong>：汇总明面天干与地支主气的十神分布，定位日柱空亡落入的宫位。</li>
+        <li><strong>明暗五行反差</strong>：识别明面计数为 <code>0</code> 但暗藏于地支藏干的五行，用证据直接破除“五行缺 X 必缺运”的迷信。</li>
+        <li><strong>命盘结构指纹（Structural Signatures）</strong>：自动提炼 3–5 条中英文高区分度特征，作为反巴纳姆效应的锚点。</li>
+      </ul>
+    </article>
+    <article>
+      <span class="tag">Layer B · 叙事与一致性策略</span>
+      <h3>从购前样章到 7 章成书的连贯设计</h3>
+      <ul>
+        <li><strong>购前样章强锁定</strong>：付费报告每章均传入 <code>lockedFreeProfile</code> 与 <code>lockedSampleChapter</code>，尤其要求第 3 章（事业节律）自然承接购前试读样章，杜绝“买前买后两套话术”。</li>
+        <li><strong>5 步专业推演链</strong>：Prompt 强制要求每节遵循 <code>确定性干支/宫位事实 → 结构机制 → 顺境表现 → 高压翻转盲区 → 可落地微调</code>。</li>
+        <li><strong>宫位语义分工</strong>：年柱（背景/外部第一印象）、月柱（事业/工作节奏）、日柱（核心自我/亲密协作底色）；若为三柱模式，硬性隔离时柱/晚年/子女宫。</li>
+        <li><strong>跨章记忆去重（<code>priorChapters</code>）</strong>：生成第 N 章时注入前 1..N-1 章的核心洞察与已用建议，禁止车轱辘话。</li>
+        <li><strong>严格 7 字段 Schema</strong>：<code>title</code>、<code>coreTakeaway</code>、<code>evidenceAnchors</code>、<code>body</code>、<code>subsections</code>、<code>actionableAdvice</code>、<code>reflectionQuestions</code>（全量必填、无 <code>null</code> 联合，兼容 Gemini 严格模式与 DeepSeek）。</li>
+      </ul>
+    </article>
+  </div>
+
+  <h3>《本命典》7 章物料投喂矩阵</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>章节</th>
+        <th>主题定位</th>
+        <th>核心确定性物料（<code>allowedFacts</code>）</th>
+        <th>独特性发力点</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Ch1</td>
+        <td>核心性格底色与五行结构</td>
+        <td>日主意象、明面五行、各柱藏干、月令关系、通根、明暗反差、结构指纹</td>
+        <td>拆解“表层第一印象 vs. 独处深层动机”的反差</td>
+      </tr>
+      <tr>
+        <td>Ch2</td>
+        <td>天赋优势与结构盲区</td>
+        <td>各柱十神、主气藏干十神、主导十神主轴、原局天干/地支互动、空亡落宫</td>
+        <td>揭示“同一优势在高压下如何滑向过度代偿”</td>
+      </tr>
+      <tr>
+        <td>Ch3</td>
+        <td>事业发展与工作环境节律</td>
+        <td>月柱干支十神、月柱相关冲合互动、月柱空亡、购前锁定样章</td>
+        <td>锚定月柱十神分工偏好 + 明确标明“假设情境”</td>
+      </tr>
+      <tr>
+        <td>Ch4</td>
+        <td>财务习惯与金钱决策倾向</td>
+        <td>明暗财星与印星线索、明暗五行反差、原局地支互动</td>
+        <td>聚焦风险偏好与决策护栏（严禁投资建议）</td>
+      </tr>
+      <tr>
+        <td>Ch5</td>
+        <td>人际互动与沟通方式</td>
+        <td>日柱干支、日支内景藏干、涉及日主/日支的天干五合与地支冲合</td>
+        <td>围绕日支相处温度与沟通边界（不预测婚期/伴侣）</td>
+      </tr>
+      <tr>
+        <td>Ch6</td>
+        <td>结构性人生节律（非宿命论）</td>
+        <td>出生月令季节意象、各柱纳音、空亡落宫、原局互动</td>
+        <td>四季积蓄/展开/收敛隐喻（严禁流年/大运推演）</td>
+      </tr>
+      <tr>
+        <td>Ch7</td>
+        <td>务实反思与排盘口径附录</td>
+        <td>双轨排盘口径、规则版本、三柱/四柱边界说明</td>
+        <td>定制化 30 天微小行为观察实验 + 3–4 条深度自省问题</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s3">
+  <h2><span>03</span>运书《岁时历》内容生成策略</h2>
+  <p>运书聚焦<strong>未来 12 个月的确定性时间节律</strong>。它不臆测未经校验的“十年大运”，而是以订单创建时间为基准，用精确天文节气刻画出“本命结构 × 外部流年流月”的动态共振地图。</p>
+
+  <div class="grid">
+    <article>
+      <span class="tag">Astronomical &amp; Structural Engine</span>
+      <h3>精确节气与多维流年/流月互动</h3>
+      <ul>
+        <li><strong>天文立春与十二节气</strong>：通过 <code>tyme4ts</code> 按 UTC+8 精确交节时刻切分流年（立春换年）与滚动 12 个流月（如大雪→小寒→立春…），若 12 个月跨立春则同时生成 <code>currentYear</code> 与 <code>nextYear</code>。</li>
+        <li><strong>四层流年/流月交互</strong>（复用 <code>interactions.ts</code>）：
+          <ol>
+            <li>地支交互：六冲、六合、六害、相刑（含自刑）、半合、同支共振；</li>
+            <li>天干交互：天干五合（重点识别<strong>合日主</strong>牵引）与天干四冲；</li>
+            <li>柱位强信号：<strong>天克地冲（反吟 <code>fan_yin</code>）</strong>与<strong>伏吟（<code>fu_yin</code>）</strong>；</li>
+            <li><strong>岁/月双重引动（<code>annualMonthOverlap</code>）</strong>：当流年与流月同时激活同一原局柱位时自动标出强节点。</li>
+          </ol>
+        </li>
+      </ul>
+    </article>
+    <article>
+      <span class="tag">Rhythm Classification &amp; Monthly Cards</span>
+      <h3>节奏分级与 12 张流月卡片生成</h3>
+      <ul>
+        <li><strong>三级节奏标签（<code>rhythmTag</code>）</strong>：
+          <ul>
+            <li><code>active_shift</code>（变动留心）：出现天克地冲、天干直冲日主、月/日支冲害刑，或岁/月叠加冲害刑；</li>
+            <li><code>harmony_support</code>（协和顺行）：出现地支六合/半合，或流月天干五合日主；</li>
+            <li><code>steady_pace</code>（稳步推进）：无显著冲合，重在防拖延与稳步积累。</li>
+          </ul>
+        </li>
+        <li><strong>5 章结构 + 卡片拼装</strong>：Ch1 本命精华杠杆（锚定购前画像）→ Ch2 流年总纲与跨年立春衔接 → Ch3 第 1–6 流月 → Ch4 第 7–12 流月 → Ch5 全年避坑清单与历法口径。</li>
+        <li><strong>确定性骨架 + AI 血肉</strong>：Ch3/Ch4 中每个流月的日期区间、干支、节气名、十神与 <code>rhythmTag</code> 由代码锁死，LLM 仅负责撰写高区分度的 <code>focus</code>（发力重点）与 <code>precaution</code>（避坑注意），且校验器强制检查 6 个月序号 100% 对齐无缺漏。</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<section id="s4">
+  <h2><span>04</span>易经「一事一问」内容生成策略（<code>/iching</code>）</h2>
+  <p>「一事一问」定位为轻量高频的决策反思工具。与八字的长周期结构剖析不同，易经问答的核心难点在于<strong>起卦仪式感与防刷真实性、古典取辞的严密性，以及把古文卦爻辞精准映射到用户具体问题</strong>。</p>
+
+  <div class="grid">
+    <article>
+      <span class="tag">Deterministic Casting &amp; Session Integrity</span>
+      <h3>起卦与朱熹取辞机制</h3>
+      <ul>
+        <li><strong>真随机三钱法</strong>：<code>tossThreeCoinsLine</code> 使用 <code>crypto.getRandomValues</code> 模拟三枚铜钱投掷，严格满足传统概率分布：老阴 6（<code>1/8</code>）、少阳 7（<code>3/8</code>）、少阴 8（<code>3/8</code>）、老阳 9（<code>1/8</code>）。</li>
+        <li><strong>创建即持久化防刷</strong>：发起提问创建 Session 时即刻生成并落库全部 6 爻；前端逐次点击仅调用 <code>PATCH /reveal</code> 按 <code>lineNumber</code> 幂等揭晓，彻底防止刷新重掷。</li>
+        <li><strong>朱熹《易学启蒙》取辞</strong>：通过 <code>iching-kit</code> 完成 4,096 种组合（64 卦 × 6 爻变动）的确定性取辞，输出 <code>primaryHexagram</code>、<code>relatingHexagram</code> 与 <code>readingRule</code>（含权重与精确经文片段）。</li>
+      </ul>
+    </article>
+    <article>
+      <span class="tag">Controlled Interpretation</span>
+      <h3>AI 解读物料与当前边界</h3>
+      <ul>
+        <li><strong>输入物料</strong>：用户原始问题 <code>questionText</code>、<code>movingCount</code>、<code>primaryHexagram</code>（卦名/拼音/关键词/卦辞/爻辞）、<code>relatingHexagram</code>（之卦）与 <code>readingRule</code>（朱熹取辞规则与对应经文）。</li>
+        <li><strong>5 字段输出 Schema</strong>：<code>summary</code>（核心摘要）、<code>primaryMeaning</code>（本卦与经文解析）、<code>changingGuidance</code>（变爻提示）、<code>realityChecks</code>（2–4 条 48 小时内可验证的现实行动核查）、<code>disclaimer</code>。</li>
+        <li><strong>静卦硬约束</strong>：当 <code>movingCount === 0</code> 时，代码层强制将 <code>changingGuidance</code> 置为 <code>null</code>，只解本卦不臆造变卦；解读失败时保留原卦允许幂等重试。</li>
+      </ul>
+    </article>
+  </div>
+
+  <aside>
+    <strong>现状差距提示：</strong>与刚完成升级的《本命典》和《岁时历》相比，当前 <code>iching-interpret.ts</code> 仍处于 M4 初版状态——尚未接入共享护栏禁词检查、未校验输出是否真正引用了当次卦名与取辞经文、缺少错误反馈自修正重试，且英文解卦时 <code>iching-kit</code> 经文锚点仍以中文原辞为主，缺少公版英文经文（如 James Legge 1882）对照。
+  </aside>
+</section>
+
+<section id="s5">
+  <h2><span>05</span>质检护栏、自修正重试与差异化兜底机制</h2>
+  <p>内容要成为核心竞争力，不能只靠“写好一段 Prompt”，而必须依靠<strong>可测试、可拦截、可自我修复的工程化质量闭环</strong>。</p>
+
+  <div class="grid-3">
+    <article>
+      <span class="tag">Guardrail 1 · Blacklist</span>
+      <h3>分层违禁词黑名单</h3>
+      <p>集中维护于 <code>report-guardrails.ts</code>：</p>
+      <ul>
+        <li><strong>通用禁区</strong>：身旺/身弱、喜用神、五行缺 X、买水晶/手链改运、中英等价词。</li>
+        <li><strong>产品专属禁区</strong>：免费版禁“必然发财/注定离婚”；命书禁一切流年/大运；运书允许确定性流年流月但禁未校验的“十年大运/起运年龄”。</li>
+        <li><strong>三柱硬隔离</strong>：<code>hourPillarOmitted = true</code> 时严禁出现时柱、晚年、子女宫（中英文）。</li>
+      </ul>
+    </article>
+    <article>
+      <span class="tag">Guardrail 2 · Whitelist &amp; Retry</span>
+      <h3>事实白名单 + 自修正重试</h3>
+      <ul>
+        <li><strong>日主与事实锚定</strong>：<code>findGroundingViolations</code> 检验正文与 <code>evidenceAnchors</code> 是否真实命中当前用户的日主、干支、十神或节气，拦住泛化空话。</li>
+        <li><strong>流月完整校验</strong>：<code>findMonthlyGuidanceViolations</code> 确保 6 个月序号完全匹配，防漏月或幻觉月份。</li>
+        <li><strong>错误反馈重试</strong>：首次失败记录 <code>val_failed</code>，第二次调用将具体 <code>violations</code> 注入 <code>correctionRequired</code> 并降低 <code>temperature</code> 定向修复。</li>
+      </ul>
+    </article>
+    <article>
+      <span class="tag">Guardrail 3 · Fallback &amp; Reliability</span>
+      <h3>差异化词库兜底与断点续跑</h3>
+      <ul>
+        <li><strong>双语特质词库</strong>：<code>bazi-trait-bank.ts</code> 内置 10 日主 × 10 十神 × 12 月令的差异化行为特征、回血方式、高压盲区与 30 天实验，无模型时也能输出千盘千面的确定性文本。</li>
+        <li><strong>租约与断点续跑</strong>：<code>runReportJobWorker</code> 采用 <code>lease_epoch</code> 租约 + 每章 <code>sectionCheckpoints</code> 落库，单章异常可无损续跑，避免重复扣费或半成品交付。</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<section id="s6">
+  <h2><span>06</span>下一步优化空间与演进路线（拉开核心竞争力）</h2>
+  <p>当前架构已经解决了<strong>算得准、不胡说、不重复</strong>的底线问题。下一阶段要把内容从“严谨优质的 AI 报告”升级为<strong>具备长期口碑与复购护城河的出版级文化产品</strong>，建议按 P0 → P1 → P2 三阶段推进：</p>
+
+  <h3>P0 · 最高杠杆（直接提升内容深度、古典底蕴与可量化质量）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>优化方向</th>
+        <th>解决的痛点</th>
+        <th>具体落地方案</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. 离线「古典结构知识卡片库」<br><span class="badge b-pick">强烈推荐</span></td>
+        <td>目前仅靠模型自身预训练记忆理解干支意象，偶尔流于现代心理学术语，缺乏东方经典文化质感与独到见解。</td>
+        <td>不联网搜索，而是在本地构建经人工校勘的 JSON/TS 知识卡片：<strong>60 甲子日柱意象卡</strong>、<strong>十神×宫位组合卡</strong>、<strong>月令调候/自然意象卡</strong>。排盘后按用户真实干支<strong>确定性命中 2–4 张卡片</strong>注入 Prompt——零搜索延迟、零幻觉，同时让每份报告拥有极具辨识度的文化纵深。</td>
+      </tr>
+      <tr>
+        <td>2. 「一事一问」对齐质检与经典校勘</td>
+        <td>当前 <code>iching-interpret.ts</code> 缺少护栏校验与自修正，英文经文锚点不完整，易出现泛泛而谈。</td>
+        <td>① 补齐 64 卦公版英文经文（James Legge 1882）与 <code>iching-kit</code> 经文校勘；② 接入禁词黑名单 + 卦名/爻辞白名单锚定校验 + 自修正重试；③ 增加问题类型识别（抉择/关系/事业/心态），针对性调整 <code>realityChecks</code>；④ 可选联动用户已存本命盘做“卦象 × 命盘底色”融合提示。</td>
+      </tr>
+      <tr>
+        <td>3. 真实 LLM 输出黄金评测集（Eval Harness）</td>
+        <td>单元测试主要覆盖 Mock 与兜底模板，调整 Prompt 或切换模型（Gemini / DeepSeek / Claude）时缺乏客观质量对比。</td>
+        <td>构建 <code>scripts/eval/</code> 评测脚本，固定 8 组典型命盘（四柱/三柱/冲合密集/明面 0 行/跨立春）+ 6 组易经卦象，实跑真实模型并自动评估 4 项指标：<strong>事实锚定率、跨盘区分度（防巴纳姆盲测）、跨章建议重复率、英文母语可读性</strong>，作为每次 Prompt 迭代与模型选型的发布门禁。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>P1 · 体验深化与留存转化（把“单次报告”变成“持续陪伴”）</h3>
+  <div class="grid">
+    <article>
+      <span class="tag">P1-1 · Model Tiering</span>
+      <h3>按章节价值的混合模型路由</h3>
+      <p>目前免费/付费只分两档模型（<code>FREE_PROFILE_MODEL</code> / <code>PAID_REPORT_MODEL</code>）。后续可细化到章节级：高感知章节（《本命典》Ch1–Ch3、《岁时历》Ch2–Ch4）使用文风与推理更强的旗舰模型，方法附录（Ch7/Ch5）走高性价比轻量模型，在总成本可控前提下把阅读惊艳度拉到最高。</p>
+    </article>
+    <article>
+      <span class="tag">P1-2 · Context Personalization</span>
+      <h3>下单前可选 1 分钟轻语境输入</h3>
+      <p>当前因无用户背景，Ch3/Ch4/Ch5 只能写“假设情境”。若在下单或生成前允许用户<strong>可选</strong>勾选 1–2 个当下核心议题（如“考虑转岗 / 创业决策 / 亲密关系磨合 / 储蓄规划”），Prompt 即可将“假设情境”升级为精准贴合当下处境的定制推演，命中体感将成倍提升。</p>
+    </article>
+    <article>
+      <span class="tag">P1-3 · Ask Your Dossier</span>
+      <h3>已购报告的受控追问（消耗 Credits）</h3>
+      <p>基于已生成的《本命典》/《岁时历》快照开启多轮受控追问，每次追问依然锁定 <code>evidenceSnapshot</code> + 护栏校验，既满足用户“看完报告想细问某一段”的自然需求，也为 Credits 钱包创造高频复购消耗场景。</p>
+    </article>
+    <article>
+      <span class="tag">P1-4 · Solar-Term Retention</span>
+      <h3>十二节气月度节律触达邮件</h3>
+      <p>对已购《岁时历》用户，在每个节气交节前 2 天自动推送当月卡片摘要（直链回站查看完整版），把一次性消费转化为全年 12 次高价值自然复访，顺势带动「一事一问」与跨年续购。</p>
+    </article>
+  </div>
+
+  <h3>P2 · 产品矩阵延展（复用现有确定性底座）</h3>
+  <ul>
+    <li><strong>双人合盘 / 协作契合报告</strong>：直接复用 <code>interactions.ts</code> 的干支互动引擎计算双盘天干五合、地支冲合害刑与十神互补，切入伴侣、联合创始人、职场搭档等高分享裂变场景。</li>
+    <li><strong>确定性「十年大运」引擎与高阶长卷</strong>：待完成大运起运岁数（按节气精确折算）与顺逆排的独立黄金测试集校勘后，有控地解除“大运”禁区，推出覆盖人生大周期的高客单价产品。</li>
+  </ul>
+</section>
+
+</main>
+
+<footer>
+  <div>IChingNames · 内容生成策略与演进路线文档（V1.0 · 2026-12-25）· 基于仓库实际代码架构整理（<code>@iching/core</code> &amp; <code>@iching/web</code>）</div>
+</footer>
+</body>
+</html>
