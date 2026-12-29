@@ -3737,6 +3737,7 @@ export async function confirmUserDataDeletion(orderId: string): Promise<boolean>
 
   await revokeOrderTokens(orderId);
   await cancelOrderJobAndEmails(orderId, 'cancelled_deleted');
+  const { deleteReportFollowupsByOrderId } = await import('./report-followup-store');
 
   if (db) {
     await db
@@ -3745,9 +3746,11 @@ export async function confirmUserDataDeletion(orderId: string): Promise<boolean>
         deletedAt: now,
         entitlementStatus: 'revoked_deleted',
         email: redactedEmail,
+        attribution: sql`coalesce(${orders.attribution}, '{}'::jsonb) - 'focusContext'`,
         updatedAt: now,
       })
       .where(eq(orders.id, orderId));
+    await deleteReportFollowupsByOrderId(orderId);
     await db
       .update(emailDeliveries)
       .set({ toEmail: redactedEmail, updatedAt: now })
@@ -3779,7 +3782,13 @@ export async function confirmUserDataDeletion(orderId: string): Promise<boolean>
   order.deletedAt = now;
   order.entitlementStatus = 'revoked_deleted';
   order.email = redactedEmail;
+  if (order.attribution && 'focusContext' in order.attribution) {
+    const cleanedAttr = { ...order.attribution };
+    delete cleanedAttr.focusContext;
+    order.attribution = cleanedAttr;
+  }
   order.updatedAt = now;
+  await deleteReportFollowupsByOrderId(orderId);
   for (const em of cmem().emails) {
     if (em.orderId === orderId) {
       em.toEmail = redactedEmail;

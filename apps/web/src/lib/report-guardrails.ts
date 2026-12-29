@@ -34,6 +34,12 @@ export const TIMING_ONLY_FORBIDDEN_PATTERNS: ForbiddenPatternRule[] = [
   { re: /\bdayun\b|\b10-year\s+luck\b|\bstarting\s+age\b/i, reason: 'Fabricated unverified DaYun luck cycle' },
 ];
 
+export const ICHING_ONLY_FORBIDDEN_PATTERNS: ForbiddenPatternRule[] = [
+  { re: /必然(成功|发财|复合|分手|升职|暴富|中奖)|注定(富贵|离婚|失败|孤独|破产)/i, reason: 'Fatalistic outcome guarantee in I Ching reading' },
+  { re: /\bguaranteed\s+(success|wealth|promotion|reconciliation|marriage|profit|cure|outcome)\b/i, reason: 'Fatalistic outcome guarantee in I Ching reading' },
+  { re: /购买?(水晶|玉镯|护身符|手链|摆件|法器)化解/i, reason: 'Promoted superstition cure in I Ching reading' },
+];
+
 export const THREE_PILLAR_FORBIDDEN_PATTERNS: ForbiddenPatternRule[] = [
   { re: /\bhour\s+pillar\b/i, reason: 'Referenced omitted Hour Pillar in 3-pillar mode' },
   { re: /\blate[- ]life\b|\bchildren'?s?\s+palace\b|\bchild\s+palace\b/i, reason: 'Inferred Hour-pillar domain in 3-pillar mode' },
@@ -132,4 +138,82 @@ export function findMonthlyGuidanceViolations(
     violations.push(`Missing monthlyGuidance entries for month index(es): ${missing.join(', ')}`);
   }
   return violations;
+}
+
+export interface IChingGroundingCheckInput {
+  summary: string;
+  primaryMeaning: string;
+  changingGuidance: string | null;
+  movingCount: number;
+  primaryTokens: string[];
+  relatingTokens: string[];
+}
+
+/**
+ * Whitelist fact-grounding validator for I Ching readings:
+ * - Verifies primaryMeaning/summary actually anchor to the cast's primary hexagram.
+ * - Enforces movingCount === 0 => changingGuidance === null.
+ * - When movingCount > 0, verifies changingGuidance is non-empty and references the relating hexagram or moving lines.
+ */
+export function findIChingGroundingViolations(input: IChingGroundingCheckInput): string[] {
+  const violations: string[] = [];
+  const primaryText = `${input.summary}\n${input.primaryMeaning}`.toLowerCase();
+  const pTokens = input.primaryTokens.filter((t) => t.trim().length > 0);
+  if (pTokens.length > 0 && !pTokens.some((t) => primaryText.includes(t.toLowerCase()))) {
+    violations.push(
+      `Missing primary hexagram grounding: summary/primaryMeaning must reference the cast hexagram (${pTokens.slice(0, 3).join(' / ')})`,
+    );
+  }
+
+  if (input.movingCount === 0) {
+    if (input.changingGuidance !== null) {
+      violations.push('Unmoving hexagram (movingCount === 0) must set changingGuidance strictly to null');
+    }
+  } else {
+    const cg = input.changingGuidance?.trim() ?? '';
+    if (cg.length < 20) {
+      violations.push('Moving hexagram (movingCount > 0) must provide substantive changingGuidance');
+    } else {
+      const cgLower = cg.toLowerCase();
+      const rTokens = input.relatingTokens.filter((t) => t.trim().length > 0);
+      const hasRelating = rTokens.some((t) => cgLower.includes(t.toLowerCase()));
+      const hasLineRef = /动爻|变爻|之卦|爻|line|shift|chang|relat/i.test(cg);
+      if (!hasRelating && !hasLineRef) {
+        violations.push(
+          `changingGuidance must reference the relating hexagram (${rTokens.slice(0, 3).join(' / ')}) or moving lines`,
+        );
+      }
+    }
+  }
+
+  return violations;
+}
+
+/**
+ * Redacts any forbidden/omitted-pillar terms from untrusted user-supplied text
+ * (e.g. I Ching questionText or checkout focusContext.note) before interpolating
+ * into deterministic fallbacks or LLM prompts.
+ */
+export function scrubForbiddenTerms(
+  text: string,
+  extraRules: ForbiddenPatternRule[],
+  hourPillarOmitted: boolean,
+): string {
+  const rules = [
+    ...COMMON_FORBIDDEN_PATTERNS,
+    ...extraRules,
+    ...(hourPillarOmitted ? THREE_PILLAR_FORBIDDEN_PATTERNS : []),
+  ];
+  let out = text;
+  // Loop to fixed-point convergence and replace with space so nested patterns like "身身旺旺" cannot re-form.
+  for (let pass = 0; pass < 6; pass++) {
+    let next = out;
+    for (const rule of rules) {
+      const flags = rule.re.flags.includes('g') ? rule.re.flags : `${rule.re.flags}g`;
+      next = next.replace(new RegExp(rule.re.source, flags), ' ');
+    }
+    if (next === out) break;
+    out = next;
+  }
+  return out.replace(/\s+/g, ' ').trim();
 }

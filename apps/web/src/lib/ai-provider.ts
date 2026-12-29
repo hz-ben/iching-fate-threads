@@ -1,13 +1,43 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
+import type { ReportProductType } from './products';
 
 export type AiProviderMode = 'local_gateway' | 'vercel_gateway' | 'deterministic_fallback';
+export type AiModelTier = 'free' | 'paid' | 'paid_core' | 'paid_appendix';
 
-export function getAiModelId(tier: 'free' | 'paid'): string {
+export function getAiModelId(tier: AiModelTier): string {
   if (tier === 'free') {
     return process.env.FREE_PROFILE_MODEL?.trim() || 'google/gemini-3.5-flash-lite';
   }
-  return process.env.PAID_REPORT_MODEL?.trim() || 'google/gemini-3.5-flash-lite';
+  const basePaid = process.env.PAID_REPORT_MODEL?.trim() || 'google/gemini-3.5-flash-lite';
+  if (tier === 'paid_core') {
+    return process.env.PAID_CORE_CHAPTER_MODEL?.trim() || basePaid;
+  }
+  if (tier === 'paid_appendix') {
+    return process.env.PAID_APPENDIX_MODEL?.trim() || basePaid;
+  }
+  return basePaid;
+}
+
+/**
+ * Chapter-level hybrid routing (P1-1):
+ * - High-impression core chapters (Natal Ch1-3, Timing Ch2-4) route to `paid_core`
+ *   (falls back seamlessly to `PAID_REPORT_MODEL` when `PAID_CORE_CHAPTER_MODEL` is unset).
+ * - Method/checklist appendices (Natal Ch7, Timing Ch5) route to `paid_appendix`
+ *   (falls back seamlessly to `PAID_REPORT_MODEL` when `PAID_APPENDIX_MODEL` is unset).
+ */
+export function resolvePaidChapterTier(
+  productType: ReportProductType,
+  chapter: number,
+): Exclude<AiModelTier, 'free'> {
+  if (productType === 'timing_almanac') {
+    if (chapter === 2 || chapter === 3 || chapter === 4) return 'paid_core';
+    if (chapter === 5) return 'paid_appendix';
+    return 'paid';
+  }
+  if (chapter === 1 || chapter === 2 || chapter === 3) return 'paid_core';
+  if (chapter === 7) return 'paid_appendix';
+  return 'paid';
 }
 
 export function getAiProviderMode(): AiProviderMode {
@@ -55,7 +85,7 @@ export interface ResolvedLanguageModel {
  * 2. Else if AI_GATEWAY_API_KEY is set -> Vercel AI Gateway string model identifier
  * 3. Else -> null (caller uses zero-cost deterministic EN/ZH templates)
  */
-export function resolveLanguageModel(tier: 'free' | 'paid'): ResolvedLanguageModel | null {
+export function resolveLanguageModel(tier: AiModelTier): ResolvedLanguageModel | null {
   const mode = getAiProviderMode();
   if (mode === 'deterministic_fallback') {
     return null;

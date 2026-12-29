@@ -6,6 +6,8 @@ import {
   calculateBaziChart,
   classifyStemPair,
   computeTransitToNatalInteractions,
+  getAllKnowledgeCards,
+  selectKnowledgeCards,
   type BirthInput,
 } from '../src/index';
 
@@ -128,5 +130,84 @@ describe('Deterministic BaZi Structural & Transit Interactions', () => {
     expect(timingEv.almanac!.currentYear.stemInteractions).toBeDefined();
     expect(timingEv.almanac!.currentYear.pillarDynamics).toBeDefined();
     expect(timingEv.almanac!.rollingMonths.every((m) => Array.isArray(m.annualMonthOverlap))).toBe(true);
+    expect(timingEv.knowledgeCards).toHaveLength(4);
+  });
+
+  it('provides complete 100-card classical Knowledge Cards library (60 JiaZi + 20 Climate + 20 Palace-TenGod) and selects 4 cards per chart', () => {
+    const all = getAllKnowledgeCards();
+    expect(all).toHaveLength(100);
+    expect(all.filter((c) => c.category === 'day_pillar')).toHaveLength(60);
+    expect(all.filter((c) => c.category === 'seasonal_climate')).toHaveLength(20);
+    expect(all.filter((c) => c.category === 'month_ten_god')).toHaveLength(10);
+    expect(all.filter((c) => c.category === 'day_branch_ten_god')).toHaveLength(10);
+
+    // Every single card has non-empty bilingual content and unique ID
+    const ids = new Set(all.map((c) => c.id));
+    expect(ids.size).toBe(100);
+    for (const c of all) {
+      expect(c.titleZh.length).toBeGreaterThan(4);
+      expect(c.titleEn.length).toBeGreaterThan(6);
+      expect(c.classicalImageZh.length).toBeGreaterThan(10);
+      expect(c.classicalImageEn.length).toBeGreaterThan(15);
+      expect(c.behavioralInsightZh.length).toBeGreaterThan(10);
+      expect(c.behavioralInsightEn.length).toBeGreaterThan(15);
+      expect(c.guardrailHintZh.length).toBeGreaterThan(10);
+      expect(c.guardrailHintEn.length).toBeGreaterThan(15);
+    }
+
+    // Exact selection for 1992-05-14 09:30 NY (庚寅日柱, 巳月 -> Metal:summer, 月干乙 -> 正财, 寅主气甲 -> 偏财)
+    const chartNy = calculateBaziChart({
+      date: { year: 1992, month: 5, day: 14 },
+      time: { kind: 'exact', hour: 9, minute: 30 },
+      location: {
+        displayName: 'New York, US',
+        countryCode: 'US',
+        ianaTimeZone: 'America/New_York',
+        latitude: 40.7128,
+        longitude: -74.006,
+        precision: 'city_center',
+        uncertaintyMinutes: 0,
+      },
+    });
+    const selected = selectKnowledgeCards(chartNy);
+    expect(selected.map((c) => c.id)).toEqual([
+      'day_pillar:庚寅',
+      'seasonal_climate:Metal:summer',
+      'month_ten_god:正财',
+      'day_branch_ten_god:偏财',
+    ]);
+
+    const ev = buildInterpretationEvidence(chartNy);
+    expect(ev.knowledgeCards).toHaveLength(4);
+    expect((ev.chapters[0].allowedFacts.knowledgeCards as Array<{ id: string }>).map((c) => c.id)).toEqual([
+      'day_pillar:庚寅',
+      'seasonal_climate:Metal:summer',
+    ]);
+    expect((ev.chapters[2].allowedFacts.knowledgeCards as Array<{ id: string }>).map((c) => c.id)).toEqual([
+      'month_ten_god:正财',
+    ]);
+    expect((ev.chapters[4].allowedFacts.knowledgeCards as Array<{ id: string }>).map((c) => c.id)).toEqual([
+      'day_pillar:庚寅',
+      'day_branch_ten_god:偏财',
+    ]);
+
+    // 3-pillar chart selects 4 valid cards with zero Hour Pillar leakage
+    const chart3 = calculateBaziChart({
+      date: { year: 1988, month: 11, day: 15 },
+      time: { kind: 'range', preset: 'afternoon', startHour: 12, endHour: 18 },
+      location: LONDON_LOC,
+    });
+    const cards3 = selectKnowledgeCards(chart3);
+    expect(cards3).toHaveLength(4);
+    expect(JSON.stringify(cards3)).not.toMatch(/时柱|晚年|子女宫|Hour Pillar|late-life/i);
+
+    // PREVIEW_ONLY_BLOCKED chart returns []
+    const blocked = calculateBaziChart({
+      date: { year: 2025, month: 2, day: 3 },
+      time: { kind: 'unknown' },
+      location: SH_LOC,
+    });
+    expect(blocked.sellability).toBe('PREVIEW_ONLY_BLOCKED');
+    expect(selectKnowledgeCards(blocked)).toEqual([]);
   });
 });

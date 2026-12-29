@@ -12,6 +12,7 @@ import type {
   TransitStemInteractionFact,
 } from '../types';
 import { analyzeNatalStructure, computeTransitToNatalInteractions } from './interactions';
+import { selectKnowledgeCards } from './knowledge-cards';
 import { BRANCH_META, STEM_META, TEN_GOD_EN } from './pillars';
 
 const JIE_NAME_EN: Record<string, string> = {
@@ -388,6 +389,7 @@ export function buildTimingInterpretationEvidence(
     ...(chart.pillars.hour ? [chart.pillars.hour] : []),
   ];
   const natalStructure = analyzeNatalStructure(chart);
+  const knowledgeCards = selectKnowledgeCards(chart);
 
   const baseForbidden = [
     'Do NOT infer chart strength (身旺/身弱) or favorable element (喜用神) from raw character counts.',
@@ -442,6 +444,7 @@ export function buildTimingInterpretationEvidence(
         structuralSignaturesZh: natalStructure?.structuralSignaturesZh ?? [],
         structuralSignaturesEn: natalStructure?.structuralSignaturesEn ?? [],
         dominantTenGods: natalStructure?.dominantTenGods ?? [],
+        knowledgeCards: knowledgeCards.filter((c) => c.category === 'day_pillar' || c.category === 'seasonal_climate'),
         zodiac: chart.zodiac,
         hourPillarOmitted,
       },
@@ -547,6 +550,7 @@ export function buildTimingInterpretationEvidence(
     dayMaster: chart.dayMaster,
     visibleElementCounts: chart.visibleElementCounts,
     almanac,
+    knowledgeCards,
     chapters,
   };
 }

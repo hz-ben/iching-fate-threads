@@ -995,7 +995,15 @@ export function SettingClient({
                   <div key={entry.id} className="py-2 flex items-center justify-between gap-3">
                     <div className="space-y-0.5">
                       <div className="font-medium text-[#0e0f12]">
-                        {LEDGER_LABELS[entry.entryType]?.[isZh ? 'zh' : 'en'] ?? entry.entryType}
+                        {entry.refType === 'report_followup' && entry.entryType === 'purchase_spend'
+                          ? isZh
+                            ? '报告深度追问扣减'
+                            : 'Report Follow-Up'
+                          : entry.refType === 'report_followup' && entry.entryType === 'order_failure_refund'
+                            ? isZh
+                              ? '追问失败自动退回'
+                              : 'Follow-Up Refund'
+                            : (LEDGER_LABELS[entry.entryType]?.[isZh ? 'zh' : 'en'] ?? entry.entryType)}
                       </div>
                       <div className="text-[11px] text-[#777777]">
                         {new Date(entry.createdAt).toLocaleString()}

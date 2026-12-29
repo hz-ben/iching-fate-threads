@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { castAndReadHexagram, tossThreeCoinsLine } from '../src/index';
+import {
+  castAndReadHexagram,
+  getAllHexagramClassicalRefs,
+  tossThreeCoinsLine,
+} from '../src/index';
 
 describe('M1 I Ching Exhaustive 4,096 Combinations & Three-Coin Probability (AC-06)', () => {
   it('verifies deterministic three-coin mapping produces exact 1/8, 3/8, 3/8, 1/8 distribution', () => {
@@ -59,5 +63,22 @@ describe('M1 I Ching Exhaustive 4,096 Combinations & Three-Coin Probability (AC-
     const kun6 = castAndReadHexagram([6, 6, 6, 6, 6, 6]);
     expect(kun6.primaryHexagram.name).toBe('坤为地');
     expect(kun6.readingRule.special).toBe('yong6');
+    expect(kun6.primaryHexagram.classicalRef?.leggeJudgment).toContain('Khwan');
+    expect(kun6.relatingHexagram?.classicalRef?.leggeJudgment).toContain('Khien');
+  });
+
+  it('provides complete 64-hexagram classical English (Legge 1882) & bilingual imagery references', () => {
+    const refs = getAllHexagramClassicalRefs();
+    expect(refs).toHaveLength(64);
+    expect(refs.map((r) => r.id)).toEqual(Array.from({ length: 64 }, (_, i) => i + 1));
+    for (const r of refs) {
+      expect(r.leggeJudgment.length).toBeGreaterThan(15);
+      expect(r.imageZh.length).toBeGreaterThan(6);
+      expect(r.imageEn.length).toBeGreaterThan(15);
+      expect(r.guidanceZh.length).toBeGreaterThan(12);
+      expect(r.guidanceEn.length).toBeGreaterThan(20);
+      expect(r.cautionZh.length).toBeGreaterThan(10);
+      expect(r.cautionEn.length).toBeGreaterThan(15);
+    }
   });
 });

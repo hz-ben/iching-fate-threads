@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import type { StoredFreeProfile } from '@/lib/store';
 import { formatZodiac, STEM_ELEMENT_ZH } from '@/lib/i18n';
 import { MIN_DIRECT_PAYMENT_CENTS } from '@/lib/credits/packs';
+import { FOCUS_TOPICS, type FocusTopicId } from '@/lib/focus-context';
 import { REPORT_PRODUCTS, type ReportProductType } from '@/lib/products';
 import { BaziPillarGrid, FiveElementsBars } from './BaziChartMatrix';
 import { emitAuthChanged } from './HeaderNav';
@@ -40,6 +41,9 @@ export function ChartResultView({
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [threePillarConfirmed, setThreePillarConfirmed] = useState(chart.pillarCount === 4);
+  const [selectedFocusTopics, setSelectedFocusTopics] = useState<FocusTopicId[]>([]);
+  const [focusNote, setFocusNote] = useState('');
+  const [showFocusPanel, setShowFocusPanel] = useState(false);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [modalStep, setModalStep] = useState<'choose' | 'otp'>('choose');
   const [otpCode, setOtpCode] = useState('');
@@ -73,10 +77,26 @@ export function ChartResultView({
     return () => window.removeEventListener('focus', refreshBalance);
   }, [signedInEmail]);
 
+  function toggleFocusTopic(id: FocusTopicId) {
+    setSelectedFocusTopics((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= 2) return [prev[1], id];
+      return [...prev, id];
+    });
+  }
+
   async function startCheckout(emailToUse?: string) {
     setCheckoutError(null);
     setCheckoutLoading(true);
     try {
+      const trimmedNote = focusNote.trim().slice(0, 120);
+      const focusContext =
+        selectedFocusTopics.length > 0 || trimmedNote.length > 0
+          ? {
+              topics: selectedFocusTopics,
+              ...(trimmedNote ? { note: trimmedNote } : {}),
+            }
+          : undefined;
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -86,6 +106,7 @@ export function ChartResultView({
           locale,
           productType: selectedProduct,
           threePillarAcknowledged: threePillarConfirmed,
+          ...(focusContext ? { focusContext } : {}),
         }),
       });
       const data = await res.json();
@@ -658,6 +679,74 @@ export function ChartResultView({
                         </div>
                       );
                     })()}
+                    {/* P1-2: Optional 1-minute focus context selector */}
+                    <div className="rounded-lg border border-[#dfe4df] bg-white px-3 py-2.5 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowFocusPanel((v) => !v)}
+                        className="w-full flex items-center justify-between text-left text-[11px] font-semibold text-[#103d36] cursor-pointer"
+                      >
+                        <span>
+                          {(() => {
+                            const hasNote = focusNote.trim().length > 0;
+                            const suffixZh =
+                              selectedFocusTopics.length > 0
+                                ? `（已选 ${selectedFocusTopics.length}${hasNote ? ' + 补充说明' : ''}）`
+                                : hasNote
+                                  ? '（已填补充说明）'
+                                  : '';
+                            const suffixEn =
+                              selectedFocusTopics.length > 0
+                                ? ` (${selectedFocusTopics.length} selected${hasNote ? ' + note' : ''})`
+                                : hasNote
+                                  ? ' (note added)'
+                                  : '';
+                            return locale === 'zh'
+                              ? `可选：定制当下关注的 1–2 个议题${suffixZh}`
+                              : `Optional: Tailor to 1–2 current priorities${suffixEn}`;
+                          })()}
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-[#536962] transition ${showFocusPanel ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+                      {showFocusPanel && (
+                        <div className="space-y-2 pt-1 border-t border-[#eef1ee]">
+                          <div className="flex flex-wrap gap-1.5">
+                            {FOCUS_TOPICS.map((topic) => {
+                              const active = selectedFocusTopics.includes(topic.id);
+                              return (
+                                <button
+                                  key={topic.id}
+                                  type="button"
+                                  onClick={() => toggleFocusTopic(topic.id)}
+                                  className={`rounded-full px-2.5 py-1 text-[11px] border transition cursor-pointer ${
+                                    active
+                                      ? 'border-[#103d36] bg-[#103d36] text-white font-semibold'
+                                      : 'border-[#d2dad4] bg-[#f7f9f7] text-[#294941] hover:border-[#103d36]'
+                                  }`}
+                                >
+                                  {locale === 'zh' ? topic.labelZh : topic.labelEn}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={focusNote}
+                            onChange={(e) => setFocusNote(e.target.value)}
+                            placeholder={
+                              locale === 'zh'
+                                ? '可选一句话背景（最多 120 字，如“正在考虑是否转管理岗”）'
+                                : 'Optional one-line context (max 120 chars, e.g. weighing a move to a lead role)'
+                            }
+                            className="w-full rounded-md border border-[#d4d8d4] bg-[#fafaf8] px-2.5 py-1.5 text-[11px] text-[#0e0f12] focus:outline-none focus:ring-1 focus:ring-[#103d36]"
+                          />
+                        </div>
+                      )}
+                    </div>
+
                     {signedInEmail ? (
                       <div className="rounded-lg border border-[#d4d4d2] bg-[#f5f5f3] px-3.5 py-2.5 text-xs space-y-1">
                         <div className="text-[#525252]">

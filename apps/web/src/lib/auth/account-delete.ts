@@ -5,6 +5,7 @@ import { authIdentities, authSessions, emailOtpChallenges, users } from '@/db/sc
 import { purgeCreditsForDeletedUser } from '@/lib/credits/ledger';
 import { purgeReadingsByUser } from '@/lib/iching-store';
 import { purgeProfilesByUser } from '@/lib/profiles-store';
+import { deleteReportFollowupsByUserId } from '@/lib/report-followup-store';
 import { purgeChartsByUser } from '@/lib/store';
 import {
   confirmUserDataDeletion,
@@ -55,11 +56,12 @@ export async function deleteUserAccountCompletely(
     await confirmUserDataDeletion(oid);
   }
 
-  // 2. Purge profiles, charts, I Ching readings, and credits (preserving signup_bonus_claims.email_hash!)
+  // 2. Purge profiles, charts, I Ching readings, report follow-ups, and credits (preserving signup_bonus_claims.email_hash!)
   const [deletedProfiles, deletedCharts, deletedReadings] = await Promise.all([
     purgeProfilesByUser(userId),
     purgeChartsByUser(userId),
     purgeReadingsByUser(userId),
+    deleteReportFollowupsByUserId(userId),
     opts?.blockIfDebtOrDispute
       ? Promise.resolve({ purged: true as const })
       : purgeCreditsForDeletedUser(userId, redactedEmail),

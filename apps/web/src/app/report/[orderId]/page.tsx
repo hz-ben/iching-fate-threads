@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BaziPillarGrid, FiveElementsBars } from '@/components/BaziChartMatrix';
+import { ReportFollowupPanel } from '@/components/ReportFollowupPanel';
 import { ReportPrintButton } from '@/components/ReportPrintButton';
 import { resolveActorFromNextCookies } from '@/lib/access/actor';
 import { canReadReport } from '@/lib/access/entitlements';
@@ -636,6 +637,14 @@ export default async function ReportReadPage({
               </p>
             </section>
           )}
+
+          {/* P1-3: Ask Your Dossier — controlled follow-up Q&A (hidden on print) */}
+          <ReportFollowupPanel
+            orderId={order.id}
+            productType={isAlmanac ? 'timing_almanac' : 'natal_blueprint'}
+            locale={reportLocale}
+            accessToken={sp.token?.trim() || undefined}
+          />
 
           {/* Companion Product Cross-Sell (hidden on print) */}
           <section className="rounded-xl border border-[#156357]/30 bg-[#e9f2ec]/70 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 print:hidden">

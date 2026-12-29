@@ -1,13 +1,25 @@
-import { buildTimingInterpretationEvidence, type ChapterEvidence, type ElementEn, type InterpretationEvidence } from '@iching/core';
+import {
+  buildInterpretationEvidence,
+  buildTimingInterpretationEvidence,
+  type ChapterEvidence,
+  type ElementEn,
+  type InterpretationEvidence,
+} from '@iching/core';
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
-import { resolveLanguageModel } from './ai-provider';
+import { resolveLanguageModel, resolvePaidChapterTier } from './ai-provider';
 import {
   getDayMasterProfile,
   getMonthSeasonProfile,
   getTenGodProfile,
 } from './bazi-trait-bank';
 import { deliverClaimedReportEmail } from './email';
+import {
+  formatFocusContextForPrompt,
+  formatFocusTopicsLabel,
+  getOrderFocusContext,
+  type FocusContext,
+} from './focus-context';
 import { ELEMENT_ZH, localeFromPromptVersion, STEM_ELEMENT_ZH, type Locale } from './i18n';
 import { getOrderProductType } from './products';
 import {
@@ -71,16 +83,55 @@ function collectChapterValidationText(chapter: PaidReportChapter): string {
   return parts.join('\n');
 }
 
-function buildPaidDayMasterTokens(evidence: InterpretationEvidence): string[] {
-  const tokens: string[] = [];
+function buildPaidGroundingTokens(
+  chEv: ChapterEvidence | undefined,
+  evidence: InterpretationEvidence,
+): { dayMasterTokens: string[]; anchorFactTokens: string[] } {
+  const dayMasterTokens: string[] = [];
   if (evidence.dayMaster) {
-    tokens.push(evidence.dayMaster.stemZh);
+    dayMasterTokens.push(evidence.dayMaster.stemZh);
     const shortEn = evidence.dayMaster.stemEn.split('(')[0].trim();
-    if (shortEn) tokens.push(shortEn);
+    if (shortEn) dayMasterTokens.push(shortEn);
     const elZh = STEM_ELEMENT_ZH[evidence.dayMaster.stemZh];
-    if (elZh) tokens.push(`${evidence.dayMaster.stemZh}${elZh}`);
+    if (elZh) dayMasterTokens.push(`${evidence.dayMaster.stemZh}${elZh}`);
   }
-  return tokens;
+  const anchorFactTokens: string[] = [...dayMasterTokens, evidence.rulesetVersion];
+  const facts = chEv?.allowedFacts ?? {};
+  const addStr = (val: unknown) => {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      anchorFactTokens.push(val.trim());
+    }
+  };
+  for (const key of [
+    'pillarOverview',
+    'tenGods',
+    'visibleTenGods',
+    'wealthAndResourceTenGods',
+    'pillarsSummary',
+    'naYinByPillar',
+  ]) {
+    const arr = facts[key];
+    if (Array.isArray(arr)) {
+      for (const item of arr as Array<Record<string, unknown>>) {
+        addStr(item.ganZhi);
+        addStr(item.tenGodZh);
+        if (typeof item.tenGodEn === 'string') addStr(item.tenGodEn.split('(')[0]);
+      }
+    }
+  }
+  addStr(facts.birthSeasonBranchZh);
+  addStr(facts.birthSeasonBranch);
+  const mp = facts.monthPillar as Record<string, unknown> | undefined;
+  if (mp) {
+    addStr(mp.ganZhi);
+    addStr(mp.tenGodZh);
+  }
+  const dp = facts.dayPillar as Record<string, unknown> | undefined;
+  if (dp) {
+    addStr(dp.ganZhi);
+    addStr(dp.branchZh);
+  }
+  return { dayMasterTokens, anchorFactTokens: [...new Set(anchorFactTokens)] };
 }
 
 function summarizePriorChapters(chapters: PaidReportChapter[]): PriorChapterSummary[] {
@@ -98,7 +149,7 @@ function summarizePriorChapters(chapters: PaidReportChapter[]): PriorChapterSumm
 export function validatePaidChapterOutput(
   chapter: PaidReportChapter,
   evidence: InterpretationEvidence,
-  options?: { checkGrounding?: boolean },
+  options?: { checkGrounding?: boolean; chEv?: ChapterEvidence },
 ): { valid: true } | { valid: false; violations: string[] } {
   const text = collectChapterValidationText(chapter);
   const violations = findForbiddenViolations(
@@ -107,11 +158,13 @@ export function validatePaidChapterOutput(
     evidence.hourPillarOmitted,
   );
   if (options?.checkGrounding) {
+    const { dayMasterTokens, anchorFactTokens } = buildPaidGroundingTokens(options.chEv, evidence);
     violations.push(
       ...findGroundingViolations({
         text,
         evidenceAnchors: chapter.evidenceAnchors,
-        dayMasterTokens: buildPaidDayMasterTokens(evidence),
+        dayMasterTokens,
+        chapterFactTokens: anchorFactTokens,
       }),
     );
   }
@@ -217,6 +270,7 @@ export function buildDeterministicPaidChapter(
   evidence: InterpretationEvidence,
   lockedSample: StoredFreeProfile,
   locale: Locale = localeFromPromptVersion(lockedSample.promptVersion),
+  focusContext?: FocusContext,
 ): PaidReportChapter {
   const facts = chEv.allowedFacts ?? {};
   const spec = CHAPTER_SUBSECTION_SPECS[chEv.chapter] ?? CHAPTER_SUBSECTION_SPECS[1];
@@ -227,6 +281,11 @@ export function buildDeterministicPaidChapter(
     : '4 verified pillars / 8 visible characters';
   const dmProfile = getDayMasterProfile(evidence.dayMaster?.stemZh);
   const structure = evidence.natalStructure;
+  const dayPillarCard = evidence.knowledgeCards?.find((c) => c.category === 'day_pillar');
+  const climateCard = evidence.knowledgeCards?.find((c) => c.category === 'seasonal_climate');
+  const monthTgCard = evidence.knowledgeCards?.find((c) => c.category === 'month_ten_god');
+  const dayBranchCard = evidence.knowledgeCards?.find((c) => c.category === 'day_branch_ten_god');
+  const focusLabel = formatFocusTopicsLabel(focusContext, locale);
   const dominantTgZh = structure?.dominantTenGods[0]?.tenGodZh;
   const monthPillarObj = facts.monthPillar as Record<string, unknown> | undefined;
   const monthTgZh = readStringFact(monthPillarObj, 'tenGodZh') || dominantTgZh;
@@ -275,7 +334,7 @@ export function buildDeterministicPaidChapter(
         title: zhTitle,
         coreTakeaway: `你的底层基调围绕「${dmZh} · ${dmProfile.archetypeZh}」展开，${seasonalRelZh}，与购前画像「${lockedSample.profileContent.headline}」同源一致。`,
         evidenceAnchors: anchorsZh,
-        body: `${scopePrefix}立足「${dmZh}」（${dmProfile.archetypeZh}）核心结构：${dmProfile.temperamentZh}已核验地支中见 ${rootCount} 处同类通根，明面干支数量反映外显气质的比重与第一印象，而非机械的强弱评分。`,
+        body: `${scopePrefix}立足「${dmZh}」（${dmProfile.archetypeZh}）核心结构：${dayPillarCard ? `你的日柱为「${dayPillarCard.titleZh}」——${dayPillarCard.classicalImageZh}${dayPillarCard.behavioralInsightZh}` : dmProfile.temperamentZh}已核验地支中见 ${rootCount} 处同类通根，明面干支数量反映外显气质的比重与第一印象，而非机械的强弱评分。`,
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
@@ -283,7 +342,7 @@ export function buildDeterministicPaidChapter(
           },
           {
             heading: spec.subsectionHeadingsZh[1],
-            content: `出生月支「${seasonBranchZh}」对应${seasonProfile.seasonZh}（${seasonalRelZh}）。当外部日程长期偏离你的自然节奏时，${dmProfile.rechargeZh}`,
+            content: `出生月支「${seasonBranchZh}」对应${climateCard ? `${climateCard.titleZh}：${climateCard.classicalImageZh}${climateCard.behavioralInsightZh}` : `${seasonProfile.seasonZh}（${seasonalRelZh}）。`}当外部日程长期偏离你的自然节奏时，${dmProfile.rechargeZh}`,
           },
         ],
         actionableAdvice: [
@@ -344,11 +403,11 @@ export function buildDeterministicPaidChapter(
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
-            content: `月柱${monthTag ? `（${monthTag}）` : ''}揭示了你在工作场域里的自然分工偏好：${monthTgProfile.workStyleZh}${branchInterZh ? `留意原局「${branchInterZh}」带来的动态切换需求，定期主动校准职责边界比被动等待安排更顺手。` : ''}`,
+            content: `月柱${monthTag ? `（${monthTag}）` : ''}揭示了你在工作场域里的自然分工偏好：${monthTgCard ? `${monthTgCard.classicalImageZh}${monthTgCard.behavioralInsightZh}` : monthTgProfile.workStyleZh}${branchInterZh ? `留意原局「${branchInterZh}」带来的动态切换需求，定期主动校准职责边界比被动等待安排更顺手。` : ''}`,
           },
           {
             heading: spec.subsectionHeadingsZh[1],
-            content: `假设情境：若你正评估跨部门统筹或新岗位机会，试着把模糊的“期待你多担待”拆解为可验证的里程碑与资源授权范围，并提前防范「${monthTgZh ?? '月柱十神'}」的职场盲区：${monthTgProfile.blindSpotZh}`,
+            content: `${focusLabel ? `结合你重点关注的「${focusLabel}」：` : '假设情境：'}若你正评估跨部门统筹或新岗位机会，试着把模糊的“期待你多担待”拆解为可验证的里程碑与资源授权范围，并提前防范「${monthTgZh ?? '月柱十神'}」的职场盲区：${monthTgProfile.blindSpotZh}`,
           },
         ],
         actionableAdvice: [
@@ -402,7 +461,7 @@ export function buildDeterministicPaidChapter(
         subsections: [
           {
             heading: spec.subsectionHeadingsZh[0],
-            content: `日支「${dayBranchZh}」折射你在卸下社会角色后最舒适的相处氛围。结合「${dmZh}」的关系习惯：${dmProfile.relationStyleZh}${stemInterZh ? `原局「${stemInterZh}」也提示你在重要关系中更看重默契与相互呼应。` : ''}`,
+            content: `日支「${dayBranchZh}」折射你在卸下社会角色后最舒适的相处氛围。${dayBranchCard ? `${dayBranchCard.titleZh}：${dayBranchCard.classicalImageZh}${dayBranchCard.behavioralInsightZh}` : `结合「${dmZh}」的关系习惯：${dmProfile.relationStyleZh}`}${stemInterZh ? `原局「${stemInterZh}」也提示你在重要关系中更看重默契与相互呼应。` : ''}`,
           },
           {
             heading: spec.subsectionHeadingsZh[1],
@@ -518,7 +577,7 @@ export function buildDeterministicPaidChapter(
       title: chEv.title,
       coreTakeaway: `Your baseline temperament centers on ${dmShort} (${dmProfile.archetypeEn})—${seasonalRelEn}, directly aligned with "${lockedSample.profileContent.headline}".`,
       evidenceAnchors: anchorsEn,
-      body: `${scopePrefix}Rooted in ${dm} (${dmProfile.archetypeEn}): ${dmProfile.temperamentEn} With ${rootCount} same-element hidden root(s) in your verified branches, your surface counts describe outward visibility rather than a simplistic strength score.`,
+      body: `${scopePrefix}Rooted in ${dm} (${dmProfile.archetypeEn}): ${dayPillarCard ? `${dayPillarCard.titleEn}—${dayPillarCard.classicalImageEn} ${dayPillarCard.behavioralInsightEn}` : dmProfile.temperamentEn} With ${rootCount} same-element hidden root(s) in your verified branches, your surface counts describe outward visibility rather than a simplistic strength score.`,
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
@@ -526,7 +585,7 @@ export function buildDeterministicPaidChapter(
         },
         {
           heading: spec.subsectionHeadingsEn[1],
-          content: `Born in the ${seasonBranchEn} month (${seasonProfile.seasonEn}), your chart carries a distinct seasonal climate. ${dmProfile.rechargeEn}`,
+          content: `Born in the ${seasonBranchEn} month (${climateCard ? `${climateCard.titleEn}: ${climateCard.classicalImageEn} ${climateCard.behavioralInsightEn}` : seasonProfile.seasonEn}), your chart carries a distinct seasonal climate. ${dmProfile.rechargeEn}`,
         },
       ],
       actionableAdvice: [
@@ -589,11 +648,11 @@ export function buildDeterministicPaidChapter(
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
-          content: `Your Month Pillar${monthTag ? ` (${monthTag})` : ''} highlights how you operate best: ${monthTgProfile.workStyleEn}${branchInterEn ? ` With ${branchInterEn} in your natal structure, proactively renegotiating scope beats waiting for vague consensus.` : ''}`,
+          content: `Your Month Pillar${monthTag ? ` (${monthTag})` : ''} highlights how you operate best: ${monthTgCard ? `${monthTgCard.classicalImageEn} ${monthTgCard.behavioralInsightEn}` : monthTgProfile.workStyleEn}${branchInterEn ? ` With ${branchInterEn} in your natal structure, proactively renegotiating scope beats waiting for vague consensus.` : ''}`,
         },
         {
           heading: spec.subsectionHeadingsEn[1],
-          content: `Hypothetical scenario: if you are weighing a cross-functional role or new project lead opportunity, translate fuzzy expectations into one concrete deliverable and watch out for the ${dominantTgEn} blind spot: ${monthTgProfile.blindSpotEn}`,
+          content: `${focusLabel ? `Tailored to your focus (${focusLabel}): ` : 'Hypothetical scenario: '}if you are weighing a cross-functional role or new project lead opportunity, translate fuzzy expectations into one concrete deliverable and watch out for the ${dominantTgEn} blind spot: ${monthTgProfile.blindSpotEn}`,
         },
       ],
       actionableAdvice: [
@@ -647,7 +706,7 @@ export function buildDeterministicPaidChapter(
       subsections: [
         {
           heading: spec.subsectionHeadingsEn[0],
-          content: `Your Day Branch reflects the private relational atmosphere you trust most. For ${dmShort}: ${dmProfile.relationStyleEn}${stemInterEn ? ` Your natal ${stemInterEn} further highlights a natural pull toward mutual resonance.` : ''}`,
+          content: `Your Day Branch reflects the private relational atmosphere you trust most. ${dayBranchCard ? `${dayBranchCard.titleEn}: ${dayBranchCard.classicalImageEn} ${dayBranchCard.behavioralInsightEn}` : `For ${dmShort}: ${dmProfile.relationStyleEn}`}${stemInterEn ? ` Your natal ${stemInterEn} further highlights a natural pull toward mutual resonance.` : ''}`,
         },
         {
           heading: spec.subsectionHeadingsEn[1],
@@ -724,6 +783,182 @@ export function buildDeterministicPaidChapter(
   };
 }
 
+export async function generatePaidBlueprintChapter(params: {
+  chEv: ChapterEvidence;
+  evidence: InterpretationEvidence;
+  lockedSample: StoredFreeProfile;
+  locale: Locale;
+  orderId: string;
+  priorChapters?: PriorChapterSummary[];
+  focusContext?: FocusContext;
+}): Promise<PaidReportChapter> {
+  const { chEv, evidence, lockedSample, locale, orderId, priorChapters = [], focusContext } = params;
+  const key = `ch${chEv.chapter}`;
+  const spec = CHAPTER_SUBSECTION_SPECS[chEv.chapter] ?? CHAPTER_SUBSECTION_SPECS[1];
+  const chapterResolved = resolveLanguageModel(resolvePaidChapterTier('natal_blueprint', chEv.chapter));
+
+  if (!chapterResolved) {
+    const chapterObj = buildDeterministicPaidChapter(chEv, evidence, lockedSample, locale, focusContext);
+    const check = validatePaidChapterOutput(chapterObj, evidence, { checkGrounding: true, chEv });
+    if (!check.valid) {
+      throw new Error(`Fallback validator failed on ${key}: ${check.violations.join('; ')}`);
+    }
+    await recordLlmCall({
+      refType: 'paid',
+      refId: orderId,
+      section: key,
+      model: 'deterministic-template',
+      promptTokens: 0,
+      completionTokens: 0,
+      costMicros: 0,
+      status: 'fallback',
+    });
+    return chapterObj;
+  }
+
+  const focusPromptBlock = formatFocusContextForPrompt(focusContext, locale, evidence.hourPillarOmitted);
+  const systemPrompt =
+    locale === 'zh'
+      ? [
+          '你是一位兼具传统子平八字功底与现代认知心理学视野的资深撰稿人，正在用温和、锐利、通俗且非宿命论的简体中文撰写《本命典》付费深度档案的单个章节。',
+          '【真实性与正确性红线】严格以输入的 allowedFacts（日主、各柱干支十神、地支藏干、通根、月令气候、原局天干五合/相冲、地支冲合害刑/三合半合、空亡落宫、明暗五行反差，以及匹配的古典知识卡片 knowledgeCards）为唯一事实依据；须将 knowledgeCards 中的六十甲子日柱意象、十神宫位组合与季节调候意象自然融入行文，增添古典底蕴与辨识度（切忌机械粘贴）；不得捏造原局不存在的干支或互动，且不得与 lockedFreeProfile / lockedSampleChapter 自相矛盾。严禁在任何字段出现违禁命理词汇（哪怕写免责声明也不要提及任何被排除的概念，第 7 章只需正面说明采用的真太阳时、交节口径与 30 天观察法即可）。若 hourPillarOmitted 为 true，所有字段绝对不要出现“时柱”“晚年”“子女宫”。',
+          '【独特性 / 反巴纳姆效应与专业推演法则】每一节严格遵循“确定性命盘事实（具体干支/十神/宫位：年=背景社交气场，月=事业工作节奏，日=核心自我与亲密氛围）→ 结构机制推演 → 顺境表现 → 高压翻转盲区 → 可落地微调”的逻辑链。严禁写放之四海而皆准的星座/鸡汤套话（如果删掉干支和十神名后这段话能套在任何人身上，必须重写）。如有具体生活/职场示例，必须明确标明“假设情境”。',
+          '【跨章连贯与去重】参考 priorChapters 中前序章节已写过的核心结论与建议，本章严禁重复相同建议、相同比喻或车轱辘话，确保全书 7 章层次递进。',
+          '严格只输出一个合法 JSON 对象（不要使用 Markdown 代码块，不要传 null 或空字符串），必须包含以下全部 7 个字段：',
+          '- title (字符串，4~160字): 本章中文标题（例如“第一章 ...”）',
+          '- coreTakeaway (字符串，15~240字): 一句话提炼本章最具辨识度的可执行洞察（须锚定真实干支/十神）',
+          '- evidenceAnchors (字符串数组，2~4条，每条 4~70字): 直接摘自 allowedFacts 的客观锚点（如“日主：庚金”“月柱：乙巳 · 正财”“原局互动：寅申相冲”）',
+          '- body (字符串，80~1500字): 本章主干综述（第 3 章须自然承接并延展 lockedSampleChapter 的核心方向）',
+          '- subsections (对象数组，2~3项，每项含 heading: 4~80字、content: 40~900字): 章节内子结构深度剖析',
+          '- actionableAdvice (字符串数组，2~3条，每条 12~200字): 务实、非宿命论且不与前章重复的日常微调建议',
+          '- reflectionQuestions (字符串数组，每条 8~200字；第 1~6 章提供 1~2 条，第 7 章提供 3~4 条自省问题)',
+        ].join('\n')
+      : [
+          'You are a senior BaZi & Five Elements cultural analyst combining classical structural precision with grounded modern psychology to write one chapter of "The Natal Blueprint" dossier in vivid, plain English.',
+          'AUTHENTICITY & ACCURACY: Rely strictly on allowedFacts (Day Master, pillars, Ten Gods, hidden stems, rooting, seasonal alignment, natal stem/branch interactions, void placements, surface-vs-hidden contrasts, and matched classical knowledgeCards). Naturally weave the 60-JiaZi Day Pillar imagery, Ten-God × Palace nuances, and seasonal climate metaphors from knowledgeCards into rich prose without robotic copying. Never invent pillars or interactions absent from allowedFacts, and never contradict lockedFreeProfile or lockedSampleChapter. NEVER write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "dayun", "10-year luck", "starting age", "身旺", "身弱", or "喜用神" anywhere (not even in disclaimers). If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", "late life", or "children palace" anywhere.',
+          'UNIQUENESS (ANTI-BARNUM METHOD): Follow "Verified Chart Fact & Palace Context (Year=outer aura/roots, Month=career/work rhythm, Day=self & private relational tone) -> Structural Mechanism -> Healthy Expression -> Pressure Flip-Side -> Concrete Adjustment". Eliminate generic horoscope filler: if deleting the Day Master and pillar names leaves a sentence that could describe anyone, rewrite it specifically for this chart. Explicitly label any concrete work/life example as a "hypothetical scenario".',
+          'CROSS-CHAPTER COHERENCE: Review priorChapters and do NOT repeat earlier takeaways, metaphors, or action steps—make Chapters 1–7 read as one cohesive, progressive personal dossier.',
+          'Return strictly one valid JSON object (no markdown fences, no null values, no empty strings) containing ALL 7 required keys:',
+          '- title (string, 4-160 chars)',
+          '- coreTakeaway (string, 15-240 chars): one-sentence executive takeaway anchored to verified chart facts',
+          '- evidenceAnchors (array of 2-4 strings, 4-70 chars each): exact deterministic facts from allowedFacts',
+          '- body (string, 80-1500 chars): cohesive chapter overview (Chapter 3 must naturally extend lockedSampleChapter without contradicting it)',
+          '- subsections (array of 2-3 objects, each { heading: 4-80 chars, content: 40-900 chars }): clear intra-chapter sub-sections',
+          '- actionableAdvice (array of 2-3 strings, 12-200 chars each): grounded, non-fatalistic steps distinct from priorChapters',
+          '- reflectionQuestions (array of strings, 8-200 chars each: 1-2 prompts for Chapters 1-6, and 3-4 prompts for Chapter 7)',
+        ].join('\n');
+
+  const { model, modelId } = chapterResolved;
+  let lastChapterErr: unknown = null;
+  let previousViolations: string[] = [];
+
+  for (let chapterTry = 1; chapterTry <= 2; chapterTry++) {
+    try {
+      const promptPayload: Record<string, unknown> = {
+        language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
+        chapter: chEv,
+        recommendedSubsectionHeadings:
+          locale === 'zh' ? spec.subsectionHeadingsZh : spec.subsectionHeadingsEn,
+        lockedFreeProfile: lockedSample.profileContent,
+        lockedSampleChapter: lockedSample.sampleChapter,
+        hourPillarOmitted: evidence.hourPillarOmitted,
+        ...(priorChapters.length > 0 ? { priorChapters } : {}),
+        ...(focusPromptBlock ? { userFocusContext: focusPromptBlock } : {}),
+      };
+      if (previousViolations.length > 0) {
+        promptPayload.correctionRequired = {
+          instruction:
+            'Your previous output failed verification. Fix ALL of the following issues strictly. CRITICAL: Never write disclaimers mentioning banned concepts—omit them completely and state only what IS verified in allowedFacts. Always cite the Day Master stem/name explicitly in body and evidenceAnchors:',
+          violations: previousViolations,
+        };
+      }
+
+      const res = await generateText({
+        model,
+        maxOutputTokens: 6144,
+        temperature: chapterTry === 1 ? 0.55 : 0.25,
+        output: Output.object({ schema: PaidChapterOutputSchema }),
+        system: systemPrompt,
+        prompt: JSON.stringify(promptPayload),
+      });
+      const usage = res.usage;
+      const promptTokens = usage?.inputTokens ?? 0;
+      const completionTokens = usage?.outputTokens ?? 0;
+      const costMicros = Math.round(promptTokens * 0.15 + completionTokens * 0.6);
+
+      if (!res.output) {
+        await recordLlmCall({
+          refType: 'paid',
+          refId: orderId,
+          section: key,
+          model: modelId,
+          promptTokens,
+          completionTokens,
+          costMicros,
+          status: 'error',
+        });
+        previousViolations = ['Empty LLM output; return all 7 required JSON fields cleanly.'];
+        throw new Error(`Empty LLM output on ${key}`);
+      }
+
+      const coreTakeaway = res.output.coreTakeaway?.trim() || undefined;
+      const evidenceAnchors = cleanStringList(res.output.evidenceAnchors);
+      const subsections = cleanSubsections(res.output.subsections);
+      const actionableAdvice = cleanStringList(res.output.actionableAdvice);
+      const reflectionQuestions = cleanStringList(res.output.reflectionQuestions);
+
+      const candidate: PaidReportChapter = {
+        chapter: chEv.chapter,
+        title: res.output.title.trim(),
+        ...(coreTakeaway ? { coreTakeaway } : {}),
+        ...(evidenceAnchors ? { evidenceAnchors } : {}),
+        body: res.output.body.trim(),
+        ...(subsections ? { subsections } : {}),
+        ...(actionableAdvice ? { actionableAdvice } : {}),
+        ...(reflectionQuestions ? { reflectionQuestions } : {}),
+      };
+      const check = validatePaidChapterOutput(candidate, evidence, { checkGrounding: true, chEv });
+      const structCheck = validateV2PaidChapterStructure(candidate);
+      if (!check.valid || !structCheck.valid) {
+        const reasons = [
+          ...(!check.valid ? check.violations : []),
+          ...(!structCheck.valid ? [`Missing required v2 fields: ${structCheck.missing.join(', ')}`] : []),
+        ];
+        previousViolations = reasons;
+        await recordLlmCall({
+          refType: 'paid',
+          refId: orderId,
+          section: key,
+          model: modelId,
+          promptTokens,
+          completionTokens,
+          costMicros,
+          status: 'val_failed',
+        });
+        throw new Error(`Validator failed on ${key}: ${reasons.join('; ')}`);
+      }
+      await recordLlmCall({
+        refType: 'paid',
+        refId: orderId,
+        section: key,
+        model: modelId,
+        promptTokens,
+        completionTokens,
+        costMicros,
+        status: 'ok',
+      });
+      return candidate;
+    } catch (attemptErr) {
+      lastChapterErr = attemptErr;
+      if (process.env.NODE_ENV !== 'test') {
+        const reason = attemptErr instanceof Error ? attemptErr.message : String(attemptErr);
+        console.warn(`[paid-report-gen] ${key} attempt ${chapterTry}/2 failed (${modelId}): ${reason}`);
+      }
+    }
+  }
+  throw lastChapterErr;
+}
+
 export interface WorkerRunHooks {
   ttlMs?: number;
   maxRetries?: number;
@@ -759,6 +994,7 @@ export async function runReportJobWorker(
 
   const locale = localeFromPromptVersion(lockedSample.promptVersion);
   const productType = getOrderProductType(order);
+  const focusContext = getOrderFocusContext(order);
 
   // === Branch A: P1 Timing Almanac (岁时历 / The Timing Almanac — 5 Chapters + Rolling 12 Months) ===
   if (productType === 'timing_almanac') {
@@ -800,6 +1036,7 @@ export async function runReportJobWorker(
           locale,
           orderId: order.id,
           priorChapters: summarizePriorChapters(completedTiming),
+          focusContext,
         });
         if (hooks.onBeforeWriteChapter) {
           await hooks.onBeforeWriteChapter(chEv.chapter, epoch);
@@ -858,41 +1095,15 @@ export async function runReportJobWorker(
   }
 
   // === Branch B: P0 Natal Blueprint (本命典 / The Natal Blueprint — 7 Chapters) ===
-  const evidence = storedChart.evidenceSnapshot;
-  const resolved = resolveLanguageModel('paid');
+  const rawEvidence = storedChart.evidenceSnapshot;
+  const evidence =
+    (!rawEvidence.knowledgeCards?.length || !rawEvidence.natalStructure) &&
+    storedChart.chartSnapshot?.sellability !== 'PREVIEW_ONLY_BLOCKED' &&
+    storedChart.chartSnapshot?.pillars?.day
+      ? buildInterpretationEvidence(storedChart.chartSnapshot)
+      : rawEvidence;
 
   const completedChapters: PaidReportChapter[] = [];
-
-  const systemPrompt =
-    locale === 'zh'
-      ? [
-          '你是一位兼具传统子平八字功底与现代认知心理学视野的资深撰稿人，正在用温和、锐利、通俗且非宿命论的简体中文撰写《本命典》付费深度档案的单个章节。',
-          '【真实性与正确性红线】严格以输入的 allowedFacts（日主、各柱干支十神、地支藏干、通根、月令气候、原局天干五合/相冲、地支冲合害刑/三合半合、空亡落宫、明暗五行反差）为唯一事实依据；不得捏造原局不存在的干支或互动，且不得与 lockedFreeProfile / lockedSampleChapter 自相矛盾。严禁在任何字段出现“身旺”“身弱”“喜用神”“五行缺X”“十年大运”“起运年龄”“大运流年”等字眼（即便是否定或免责声明也不要出现）。若 hourPillarOmitted 为 true，所有字段绝对不要出现“时柱”“晚年”“子女宫”。',
-          '【独特性 / 反巴纳姆效应与专业推演法则】每一节严格遵循“确定性命盘事实（具体干支/十神/宫位：年=背景社交气场，月=事业工作节奏，日=核心自我与亲密氛围）→ 结构机制推演 → 顺境表现 → 高压翻转盲区 → 可落地微调”的逻辑链。严禁写放之四海而皆准的星座/鸡汤套话（如果删掉干支和十神名后这段话能套在任何人身上，必须重写）。如有具体生活/职场示例，必须明确标明“假设情境”。',
-          '【跨章连贯与去重】参考 priorChapters 中前序章节已写过的核心结论与建议，本章严禁重复相同建议、相同比喻或车轱辘话，确保全书 7 章层次递进。',
-          '严格只输出一个合法 JSON 对象（不要使用 Markdown 代码块，不要传 null 或空字符串），必须包含以下全部 7 个字段：',
-          '- title (字符串，4~160字): 本章中文标题（例如“第一章 ...”）',
-          '- coreTakeaway (字符串，15~240字): 一句话提炼本章最具辨识度的可执行洞察（须锚定真实干支/十神）',
-          '- evidenceAnchors (字符串数组，2~4条，每条 4~70字): 直接摘自 allowedFacts 的客观锚点（如“日主：庚金”“月柱：乙巳 · 正财”“原局互动：寅申相冲”）',
-          '- body (字符串，80~1500字): 本章主干综述（第 3 章须自然承接并延展 lockedSampleChapter 的核心方向）',
-          '- subsections (对象数组，2~3项，每项含 heading: 4~80字、content: 40~900字): 章节内子结构深度剖析',
-          '- actionableAdvice (字符串数组，2~3条，每条 12~200字): 务实、非宿命论且不与前章重复的日常微调建议',
-          '- reflectionQuestions (字符串数组，每条 8~200字；第 1~6 章提供 1~2 条，第 7 章提供 3~4 条自省问题)',
-        ].join('\n')
-      : [
-          'You are a senior BaZi & Five Elements cultural analyst combining classical structural precision with grounded modern psychology to write one chapter of "The Natal Blueprint" dossier in vivid, plain English.',
-          'AUTHENTICITY & ACCURACY: Rely strictly on allowedFacts (Day Master, pillars, Ten Gods, hidden stems, rooting, seasonal alignment, natal stem/branch interactions, void placements, and surface-vs-hidden contrasts). Never invent pillars or interactions absent from allowedFacts, and never contradict lockedFreeProfile or lockedSampleChapter. NEVER write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "dayun", "10-year luck", "starting age", "身旺", "身弱", or "喜用神" anywhere (not even in disclaimers). If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", "late life", or "children palace" anywhere.',
-          'UNIQUENESS (ANTI-BARNUM METHOD): Follow "Verified Chart Fact & Palace Context (Year=outer aura/roots, Month=career/work rhythm, Day=self & private relational tone) -> Structural Mechanism -> Healthy Expression -> Pressure Flip-Side -> Concrete Adjustment". Eliminate generic horoscope filler: if deleting the Day Master and pillar names leaves a sentence that could describe anyone, rewrite it specifically for this chart. Explicitly label any concrete work/life example as a "hypothetical scenario".',
-          'CROSS-CHAPTER COHERENCE: Review priorChapters and do NOT repeat earlier takeaways, metaphors, or action steps—make Chapters 1–7 read as one cohesive, progressive personal dossier.',
-          'Return strictly one valid JSON object (no markdown fences, no null values, no empty strings) containing ALL 7 required keys:',
-          '- title (string, 4-160 chars)',
-          '- coreTakeaway (string, 15-240 chars): one-sentence executive takeaway anchored to verified chart facts',
-          '- evidenceAnchors (array of 2-4 strings, 4-70 chars each): exact deterministic facts from allowedFacts',
-          '- body (string, 80-1500 chars): cohesive chapter overview (Chapter 3 must naturally extend lockedSampleChapter without contradicting it)',
-          '- subsections (array of 2-3 objects, each { heading: 4-80 chars, content: 40-900 chars }): clear intra-chapter sub-sections',
-          '- actionableAdvice (array of 2-3 strings, 12-200 chars each): grounded, non-fatalistic steps distinct from priorChapters',
-          '- reflectionQuestions (array of strings, 8-200 chars each: 1-2 prompts for Chapters 1-6, and 3-4 prompts for Chapter 7)',
-        ].join('\n');
 
   for (const chEv of evidence.chapters) {
     const key = `ch${chEv.chapter}`;
@@ -915,139 +1126,15 @@ export async function runReportJobWorker(
         throw new Error(`Injected failure at chapter ${chEv.chapter}`);
       }
 
-      const spec = CHAPTER_SUBSECTION_SPECS[chEv.chapter] ?? CHAPTER_SUBSECTION_SPECS[1];
-      const priorChapters = summarizePriorChapters(completedChapters);
-
-      let chapterObj!: PaidReportChapter;
-      if (resolved) {
-        const { model, modelId } = resolved;
-        let lastChapterErr: unknown = null;
-        let previousViolations: string[] = [];
-        for (let chapterTry = 1; chapterTry <= 2; chapterTry++) {
-          try {
-            const promptPayload: Record<string, unknown> = {
-              language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
-              chapter: chEv,
-              recommendedSubsectionHeadings:
-                locale === 'zh' ? spec.subsectionHeadingsZh : spec.subsectionHeadingsEn,
-              lockedFreeProfile: lockedSample.profileContent,
-              lockedSampleChapter: lockedSample.sampleChapter,
-              hourPillarOmitted: evidence.hourPillarOmitted,
-              ...(priorChapters.length > 0 ? { priorChapters } : {}),
-            };
-            if (previousViolations.length > 0) {
-              promptPayload.correctionRequired = {
-                instruction:
-                  'Your previous output failed verification. Fix ALL of the following issues strictly while keeping rich chart-specific depth:',
-                violations: previousViolations,
-              };
-            }
-
-            const res = await generateText({
-              model,
-              maxOutputTokens: 6144,
-              temperature: chapterTry === 1 ? 0.55 : 0.25,
-              output: Output.object({ schema: PaidChapterOutputSchema }),
-              system: systemPrompt,
-              prompt: JSON.stringify(promptPayload),
-            });
-            const usage = res.usage;
-            const promptTokens = usage?.inputTokens ?? 0;
-            const completionTokens = usage?.outputTokens ?? 0;
-            const costMicros = Math.round(promptTokens * 0.15 + completionTokens * 0.6);
-
-            if (!res.output) {
-              await recordLlmCall({
-                refType: 'paid',
-                refId: order.id,
-                section: key,
-                model: modelId,
-                promptTokens,
-                completionTokens,
-                costMicros,
-                status: 'error',
-              });
-              previousViolations = ['Empty LLM output; return all 7 required JSON fields cleanly.'];
-              throw new Error(`Empty LLM output on ${key}`);
-            }
-
-            const coreTakeaway = res.output.coreTakeaway?.trim() || undefined;
-            const evidenceAnchors = cleanStringList(res.output.evidenceAnchors);
-            const subsections = cleanSubsections(res.output.subsections);
-            const actionableAdvice = cleanStringList(res.output.actionableAdvice);
-            const reflectionQuestions = cleanStringList(res.output.reflectionQuestions);
-
-            const candidate: PaidReportChapter = {
-              chapter: chEv.chapter,
-              title: res.output.title.trim(),
-              ...(coreTakeaway ? { coreTakeaway } : {}),
-              ...(evidenceAnchors ? { evidenceAnchors } : {}),
-              body: res.output.body.trim(),
-              ...(subsections ? { subsections } : {}),
-              ...(actionableAdvice ? { actionableAdvice } : {}),
-              ...(reflectionQuestions ? { reflectionQuestions } : {}),
-            };
-            const check = validatePaidChapterOutput(candidate, evidence, { checkGrounding: true });
-            const structCheck = validateV2PaidChapterStructure(candidate);
-            if (!check.valid || !structCheck.valid) {
-              const reasons = [
-                ...(!check.valid ? check.violations : []),
-                ...(!structCheck.valid ? [`Missing required v2 fields: ${structCheck.missing.join(', ')}`] : []),
-              ];
-              previousViolations = reasons;
-              await recordLlmCall({
-                refType: 'paid',
-                refId: order.id,
-                section: key,
-                model: modelId,
-                promptTokens,
-                completionTokens,
-                costMicros,
-                status: 'val_failed',
-              });
-              throw new Error(`Validator failed on ${key}: ${reasons.join('; ')}`);
-            }
-            await recordLlmCall({
-              refType: 'paid',
-              refId: order.id,
-              section: key,
-              model: modelId,
-              promptTokens,
-              completionTokens,
-              costMicros,
-              status: 'ok',
-            });
-            chapterObj = candidate;
-            lastChapterErr = null;
-            break;
-          } catch (attemptErr) {
-            lastChapterErr = attemptErr;
-            if (process.env.NODE_ENV !== 'test') {
-              const reason = attemptErr instanceof Error ? attemptErr.message : String(attemptErr);
-              console.warn(`[paid-report-gen] ${key} attempt ${chapterTry}/2 failed (${modelId}): ${reason}`);
-            }
-          }
-        }
-        if (lastChapterErr) {
-          throw lastChapterErr;
-        }
-      } else {
-        chapterObj = buildDeterministicPaidChapter(chEv, evidence, lockedSample, locale);
-        const check = validatePaidChapterOutput(chapterObj, evidence, { checkGrounding: true });
-        if (!check.valid) {
-          throw new Error(`Fallback validator failed on ${key}: ${check.violations.join('; ')}`);
-        }
-        await recordLlmCall({
-          refType: 'paid',
-          refId: order.id,
-          section: key,
-          model: 'deterministic-template',
-          promptTokens: 0,
-          completionTokens: 0,
-          costMicros: 0,
-          status: 'fallback',
-        });
-      }
+      const chapterObj = await generatePaidBlueprintChapter({
+        chEv,
+        evidence,
+        lockedSample,
+        locale,
+        orderId: order.id,
+        priorChapters: summarizePriorChapters(completedChapters),
+        focusContext,
+      });
 
       if (hooks.onBeforeWriteChapter) {
         await hooks.onBeforeWriteChapter(chEv.chapter, epoch);

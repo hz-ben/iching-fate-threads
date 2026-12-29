@@ -1,5 +1,6 @@
-import type { BaziChartResult, ChapterEvidence, InterpretationEvidence } from '../types';
+import type { BaziChartResult, ChapterEvidence, InterpretationEvidence, KnowledgeCard } from '../types';
 import { analyzeNatalStructure } from './interactions';
+import { selectKnowledgeCards } from './knowledge-cards';
 
 export function buildInterpretationEvidence(chart: BaziChartResult): InterpretationEvidence {
   if (chart.sellability === 'PREVIEW_ONLY_BLOCKED' || !chart.pillars.year || !chart.pillars.month || !chart.pillars.day || !chart.dayMaster) {
@@ -22,6 +23,9 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
     ...(chart.pillars.hour ? [chart.pillars.hour] : []),
   ];
   const natalStructure = analyzeNatalStructure(chart);
+  const knowledgeCards = selectKnowledgeCards(chart);
+  const cardsByCategory = (...cats: KnowledgeCard['category'][]) =>
+    knowledgeCards.filter((c) => cats.includes(c.category));
 
   const pillarOverview = activePillars.map((p) => ({
     position: p.position,
@@ -93,6 +97,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
         surfaceVsHiddenContrasts: natalStructure?.surfaceVsHiddenContrasts ?? [],
         structuralSignaturesZh: natalStructure?.structuralSignaturesZh ?? [],
         structuralSignaturesEn: natalStructure?.structuralSignaturesEn ?? [],
+        knowledgeCards: cardsByCategory('day_pillar', 'seasonal_climate'),
         zodiac: chart.zodiac,
         hourPillarOmitted,
       },
@@ -127,6 +132,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
         natalStemInteractions: natalStructure?.stemInteractions ?? [],
         natalBranchInteractions: natalStructure?.branchInteractions ?? [],
         voidPlacements: natalStructure?.voidPlacements ?? [],
+        knowledgeCards: cardsByCategory('day_pillar', 'month_ten_god'),
         hourPillarOmitted,
       },
       allowedThemes: [
@@ -154,6 +160,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
         ],
         monthVoidNote: natalStructure?.voidPlacements.find((v) => v.position === 'month') ?? null,
         dominantTenGods: natalStructure?.dominantTenGods ?? [],
+        knowledgeCards: cardsByCategory('month_ten_god'),
         hourPillarOmitted,
       },
       allowedThemes: [
@@ -185,6 +192,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
         visibleElementCounts: chart.visibleElementCounts,
         surfaceVsHiddenContrasts: natalStructure?.surfaceVsHiddenContrasts ?? [],
         natalBranchInteractions: natalStructure?.branchInteractions ?? [],
+        knowledgeCards: cardsByCategory('month_ten_god', 'day_pillar'),
         hourPillarOmitted,
       },
       allowedThemes: [
@@ -220,6 +228,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
           ...(natalStructure?.stemInteractions.filter((s) => s.involvesDayMaster) ?? []),
           ...(natalStructure?.branchInteractions.filter((b) => b.positions.includes('day')) ?? []),
         ],
+        knowledgeCards: cardsByCategory('day_branch_ten_god', 'day_pillar'),
         visibleTenGods: activePillars.map((p) => ({
           position: p.position,
           ganZhi: p.ganZhi,
@@ -257,6 +266,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
         seasonalRelation: natalStructure?.seasonalRelation,
         voidPlacements: natalStructure?.voidPlacements ?? [],
         natalBranchInteractions: natalStructure?.branchInteractions ?? [],
+        knowledgeCards: cardsByCategory('seasonal_climate'),
         hourPillarOmitted,
       },
       allowedThemes: [
@@ -306,6 +316,7 @@ export function buildInterpretationEvidence(chart: BaziChartResult): Interpretat
     dayMaster: chart.dayMaster,
     visibleElementCounts: chart.visibleElementCounts,
     natalStructure,
+    knowledgeCards,
     chapters,
   };
 }

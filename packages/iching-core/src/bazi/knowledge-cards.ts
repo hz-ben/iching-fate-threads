@@ -1,0 +1,1156 @@
+import type { BaziChartResult, ElementEn, KnowledgeCard } from '../types';
+import { STEM_META } from './pillars';
+
+type SeasonKey = 'spring' | 'summer' | 'autumn' | 'winter';
+
+const BRANCH_TO_SEASON: Record<string, SeasonKey> = {
+  寅: 'spring',
+  卯: 'spring',
+  辰: 'spring',
+  巳: 'summer',
+  午: 'summer',
+  未: 'summer',
+  申: 'autumn',
+  酉: 'autumn',
+  戌: 'autumn',
+  亥: 'winter',
+  子: 'winter',
+  丑: 'winter',
+};
+
+interface CompactCardSpec {
+  tZh: string;
+  tEn: string;
+  imgZh: string;
+  imgEn: string;
+  insZh: string;
+  insEn: string;
+  grdZh: string;
+  grdEn: string;
+}
+
+/**
+ * All 60 JiaZi Day Pillar Classical Imagery Cards (甲子 … 癸亥).
+ * Strictly non-fatalistic and verified free of forbidden strength/favorable-element/DaYun/Hour terms.
+ */
+const SIXTY_JIAZI_SPECS: Record<string, CompactCardSpec> = {
+  甲子: {
+    tZh: '甲子日柱 · 寒水育木',
+    tEn: 'Jia-Zi Day Pillar · Deep Water Nurturing Timber',
+    imgZh: '乔木植根清泉之上（纳音海中金），外显沉静内藏生机，习惯先在心中蓄势谋定再向上破土。',
+    imgEn: 'An upright tree rooted beside deep water (Sea Metal NaYin): outwardly composed yet quietly gathering momentum before acting.',
+    insZh: '自坐正印，学习吸收快、重名声与长线积累，做决定前喜欢把底稿打牢。',
+    insEn: 'Sitting on Direct Resource fosters rapid synthesis, pride in craft, and thorough preparation prior to commitment.',
+    grdZh: '留意想得过于周全而错过窗口，给重要尝试设一个“先跑小样”的启动线。',
+    grdEn: 'Guard against over-preparing past the window—set a small pilot deadline to convert study into motion.',
+  },
+  乙丑: {
+    tZh: '乙丑日柱 · 冻土柔枝',
+    tEn: 'Yi-Chou Day Pillar · Resilient Vine in Winter Soil',
+    imgZh: '细木扎根寒冬沃土（纳音海中金），外表温和克制，实则耐力极强，越在慢周期越显韧性。',
+    imgEn: 'Slender branches anchored in winter earth (Sea Metal NaYin): gentle outwardly yet remarkably patient across long cycles.',
+    insZh: '自坐偏财与库藏，务实重实效，懂得在低调中慢慢整合资源与人脉。',
+    insEn: 'Pragmatic and resource-aware, steadily assembling practical assets and quiet alliances without fanfare.',
+    grdZh: '别把委屈或顾虑长期闷在心里，适当把真实需求说出来能省去很多弯路。',
+    grdEn: 'Avoid holding unspoken frustrations too long—plainly naming your needs saves quiet wear and tear.',
+  },
+  丙寅: {
+    tZh: '丙寅日柱 · 旭日照林',
+    tEn: 'Bing-Yin Day Pillar · Sunrise Over Young Forest',
+    imgZh: '朝阳初升于春林之上（纳音炉中火），自带开朗热忱与带动他人的感染力，喜欢光明正大的舞台。',
+    imgEn: 'Morning sun rising above a spring forest (Furnace Fire NaYin): radiant, candid, and naturally energizing to others.',
+    insZh: '自坐长生偏印，灵感来得快、行动力足，擅长把抽象愿景讲得让人眼前一亮。',
+    insEn: 'Quick to spark ideas and rally momentum, translating abstract vision into visible enthusiasm.',
+    grdZh: '热忱高涨时容易同时点亮太多战线，先收口一件核心交付再开新局。',
+    grdEn: 'When enthusiasm peaks, avoid lighting too many fires at once—finish one flagship outcome first.',
+  },
+  丁卯: {
+    tZh: '丁卯日柱 · 兰灯清韵',
+    tEn: 'Ding-Mao Day Pillar · Lantern Glow in Spring Garden',
+    imgZh: '书斋明灯映照花木（纳音炉中火），气质温润敏锐，重审美、分寸与精神共鸣。',
+    imgEn: 'A steady lantern illuminating spring foliage (Furnace Fire NaYin): refined, perceptive, and attuned to nuance.',
+    insZh: '自坐偏印，直觉细腻、善于体察人心与细节纹理，适合深耕专业质感与创意表达。',
+    insEn: 'Subtle intuition and aesthetic discernment shine in focused craft, writing, and thoughtful advising.',
+    grdZh: '敏感度高时容易反复琢磨他人的弦外之音，先核实事实再做情绪判断。',
+    grdEn: 'When sensitivity spikes, verify facts directly rather than replaying imagined subtext.',
+  },
+  戊辰: {
+    tZh: '戊辰日柱 · 峻岭藏泽',
+    tEn: 'Wu-Chen Day Pillar · Mountain Ridge Holding a Reservoir',
+    imgZh: '巍峨山脊怀抱清泉水库（纳音大林木），稳重有格局，外在厚实可靠，内心实则装得下复杂变化。',
+    imgEn: 'A broad mountain ridge cradling a quiet reservoir (Forest Wood NaYin): steady outside yet capable of holding complex plans.',
+    insZh: '自坐比肩与财库，重信用与统筹感，习惯先搭稳框架再逐步扩容。',
+    insEn: 'Values reliability and structured stewardship, preferring to build durable foundations before scaling.',
+    grdZh: '惯性偏稳时容易对必要的新变化犹豫偏久，定期安排小步试错保持灵活。',
+    grdEn: 'Steady habits can slip into inertia—schedule small experiments to keep your playbook fresh.',
+  },
+  己巳: {
+    tZh: '己巳日柱 · 暖阳沃田',
+    tEn: 'Ji-Si Day Pillar · Sun-Warmed Garden Soil',
+    imgZh: '初夏暖光照拂肥沃良田（纳音大林木），温和通达、吸收转化力强，善于把零散资源织成实效。',
+    imgEn: 'Early-summer warmth nourishing fertile earth (Forest Wood NaYin): receptive, practical, and skilled at turning inputs into results.',
+    insZh: '自坐正印与劫财暗藏，既有细腻体贴的照顾感，也有不甘落后的内在执行韧劲。',
+    insEn: 'Blends genuine attentiveness with quiet determination to deliver tangible outcomes.',
+    grdZh: '留意别因替别人兜底太多而挤占自己的主线节奏，学会礼貌交还责任。',
+    grdEn: 'Watch against absorbing everyone else’s unowned chores—hand back misplaced obligations politely.',
+  },
+  庚午: {
+    tZh: '庚午日柱 · 烈火炼钢',
+    tEn: 'Geng-Wu Day Pillar · Steel Tempered in Midday Fire',
+    imgZh: '利刃经盛夏炉火锻打（纳音路旁土），自带体面感、责任心与自我要求，越到硬仗越显骨气。',
+    imgEn: 'Forged steel shaped by bright flame (Roadside Earth NaYin): principled, proud, and sharpest when standards matter.',
+    insZh: '自坐正官，重规则、公平与专业声誉，习惯用高标准要求自己并赢得长期信任。',
+    insEn: 'Sitting on Direct Officer emphasizes integrity, accountability, and earning respect through crisp follow-through.',
+    grdZh: '自我加压过重时容易显得紧绷或过于严肃，刻意留出松弛运动与降温时段。',
+    grdEn: 'High self-expectations can tighten into tension—schedule deliberate cool-down and recovery blocks.',
+  },
+  辛未: {
+    tZh: '辛未日柱 · 温玉藏山',
+    tEn: 'Xin-Wei Day Pillar · Polished Jade in Warm Earth',
+    imgZh: '精玉蕴于夏末暖土（纳音路旁土），外表清雅克制，内心其实热忱且重质感与安全感。',
+    imgEn: 'Refined jade resting in late-summer earth (Roadside Earth NaYin): poised outwardly while quietly valuing warmth and quality.',
+    insZh: '自坐偏印与财杀暗藏，品味挑剔、观察细致，对真正认可的人和事极为长情。',
+    insEn: 'Discerning and observant, investing deeply in people and craft that meet your inner standard.',
+    grdZh: '别让“还不够完美”拖慢交付节奏，早一步听取真实反馈往往更省心。',
+    grdEn: 'Do not let perfectionism hold back good work—early feedback sharpens quality faster than silent polishing.',
+  },
+  壬申: {
+    tZh: '壬申日柱 · 源头活水',
+    tEn: 'Ren-Shen Day Pillar · River Fed by Mountain Springs',
+    imgZh: '江河得金石源泉不断注入（纳音剑锋金），思维敏捷开阔、行动力流畅，擅长跨界学习与破题。',
+    imgEn: 'A wide river fed by crisp autumn springs (Sword Metal NaYin): agile, curious, and swift at connecting domains.',
+    insZh: '自坐长生偏印，悟性高、信息吞吐快，在动态变化环境中反而如鱼得水。',
+    insEn: 'Fast conceptual grasp and high adaptability thrive in fast-moving, cross-disciplinary arenas.',
+    grdZh: '点子太多时容易分心，用“同时只推两条主航道”的约束守住长期复利。',
+    grdEn: 'Channel abundant curiosity into at most two active priorities so momentum compounds instead of scattering.',
+  },
+  癸酉: {
+    tZh: '癸酉日柱 · 秋露凝珠',
+    tEn: 'Gui-You Day Pillar · Autumn Dew on Clear Metal',
+    imgZh: '清露凝结于仲秋精金之上（纳音剑锋金），灵秀澄澈、逻辑与直觉兼具，对细节和质感极度敏感。',
+    imgEn: 'Morning dew sparkling on clear autumn metal (Sword Metal NaYin): lucid, perceptive, and finely tuned to detail.',
+    insZh: '自坐偏印，擅长独立深思、提炼精微规律，在专业研究、审美策划与策略洞察上辨识度高。',
+    insEn: 'Independent depth and clean perception excel in strategy, research, and precision creative work.',
+    grdZh: '思虑过细时容易在脑中反复推演小摩擦，直接用一句坦诚提问化解猜测。',
+    grdEn: 'When fine analysis turns into overthinking, replace mental rehearsal with one direct clarifying question.',
+  },
+  甲戌: {
+    tZh: '甲戌日柱 · 秋山苍松',
+    tEn: 'Jia-Xu Day Pillar · Autumn Pine on Dry Ridge',
+    imgZh: '青松扎根季秋燥土（纳音山头火），独立务实、重结果与实干，不爱空谈虚浮。',
+    imgEn: 'A resilient pine anchored on an autumn ridge (Mountain Fire NaYin): self-reliant, practical, and results-focused.',
+    insZh: '自坐偏财与食伤暗藏，兼具开拓视野与落地产出能力，擅长把想法变成可衡量成果。',
+    insEn: 'Pairs principled ambition with practical execution, turning ideas into measurable deliverables.',
+    grdZh: '面对效率偏低的流程容易心急，多给团队留出对齐节奏的缓冲。',
+    grdEn: 'Watch impatience when others move slower—build brief alignment checkpoints into shared work.',
+  },
+  乙亥: {
+    tZh: '乙亥日柱 · 浮萍得泽',
+    tEn: 'Yi-Hai Day Pillar · Lotus Leaves on Deep Water',
+    imgZh: '柔木得初冬江泽滋养（纳音山头火），温润有书卷气，善解人意且富有想象力。',
+    imgEn: 'Graceful foliage nourished by deep winter water (Mountain Fire NaYin): empathetic, imaginative, and gently perceptive.',
+    insZh: '自坐正印，共情与学习力突出，适合在需要理解人心、内容叙事与温和协调的场域发力。',
+    insEn: 'Strong empathy and quick learning shine in storytelling, mentorship, and thoughtful facilitation.',
+    grdZh: '吸纳外界情绪太多时容易疲惫，定期留出独处时间做“情绪清零”。',
+    grdEn: 'Protect quiet solo time to clear absorbed moods whenever social demands run high.',
+  },
+  丙子: {
+    tZh: '丙子日柱 · 寒江映日',
+    tEn: 'Bing-Zi Day Pillar · Winter Sun Reflecting on River',
+    imgZh: '明阳辉映仲冬清江（纳音涧下水），外热内冷静，既有感染力又保留一份清醒的边界感与秩序意识。',
+    imgEn: 'Bright sun shimmering over winter water (Stream Water NaYin): warm outwardly yet quietly disciplined within.',
+    insZh: '自坐正官，在热忱表达与克制守礼之间寻找平衡，既想发光也在意分寸体面。',
+    insEn: 'Balances expressive warmth with civic restraint—eager to contribute while respecting clear standards.',
+    grdZh: '内在常有“想冲出去”与“该守规矩”的拉扯，分清哪些事可大胆试、哪些事守底线即可。',
+    grdEn: 'Separate low-risk experiments (move boldly) from core commitments (keep clear rules) to ease inner tug-of-war.',
+  },
+  丁丑: {
+    tZh: '丁丑日柱 · 寒炉蓄火',
+    tEn: 'Ding-Chou Day Pillar · Hearth Ember Through Winter',
+    imgZh: '暗火藏于季冬厚土（纳音涧下水），不张扬却极有后劲，习惯默默打磨本事、以静制动。',
+    imgEn: 'A steady hearth ember beneath winter earth (Stream Water NaYin): understated, persistent, and quietly resourceful.',
+    insZh: '自坐食神财库，耐心足、重实用价值，擅长在别人忽略的细节里沉淀长期口碑。',
+    insEn: 'Patient craftsmanship and pragmatic focus build quiet, compounding credibility over time.',
+    grdZh: '别把所有压力都默默咽下，适度向信任的伙伴展示成果与需求。',
+    grdEn: 'Share progress and constraints openly with trusted allies instead of carrying everything silently.',
+  },
+  戊寅: {
+    tZh: '戊寅日柱 · 春山新绿',
+    tEn: 'Wu-Yin Day Pillar · Mountain Anchoring Spring Forest',
+    imgZh: '厚土承托初春林木（纳音城头土），既有稳重担当，又自带破局开新与自我鞭策的进取心。',
+    imgEn: 'Solid highland supporting new spring timber (City Wall Earth NaYin): dependable yet driven by bold renewal.',
+    insZh: '自坐长生七杀，抗压与决断力强，面对复杂局面敢于立规矩、扛核心责任。',
+    insEn: 'Resilient under pressure, willing to step up, set structure, and shoulder demanding mandates.',
+    grdZh: '长期绷紧弦容易透支耐心，给高强度攻坚安排明确的休整周期。',
+    grdEn: 'Pair intense sprints with scheduled recovery so steady leadership never turns rigid.',
+  },
+  己卯: {
+    tZh: '己卯日柱 · 园土疏风',
+    tEn: 'Ji-Mao Day Pillar · Garden Earth Stirred by Spring Breeze',
+    imgZh: '沃土之上草木竞生（纳音城头土），外显随和细致，内心对效率、边界与自我成长有着清醒要求。',
+    imgEn: 'Rich soil hosting lively spring growth (City Wall Earth NaYin): approachable outside yet quietly exacting inside.',
+    insZh: '自坐七杀，反应敏捷、危机意识强，做事懂得抓重点并快速调整策略。',
+    insEn: 'Alert to subtle shifts and quick to adapt plans before minor issues snowball.',
+    grdZh: '留意别因过度警觉而把自己累着，学会区分“真风险”与“日常小波动”。',
+    grdEn: 'Distinguish genuine risks from routine noise so vigilance does not drain calm.',
+  },
+  庚辰: {
+    tZh: '庚辰日柱 · 龙脊藏锋',
+    tEn: 'Geng-Chen Day Pillar · Steel Anchored in Mountain Loam',
+    imgZh: '锐金得季春湿土培护（纳音白蜡金），既有果断锋芒，又多了一层包容统筹与蓄力耐心。',
+    imgEn: 'Sharp steel supported by spring earth (Candle Metal NaYin): decisive yet tempered by patience and breadth.',
+    insZh: '自坐偏印，思维有纵深、重原则与独立判断，擅长在混沌中迅速立出清晰框架。',
+    insEn: 'Combines crisp judgment with strategic depth, bringing clear order to messy problems.',
+    grdZh: '坚持己见时记得多听一线反馈，让好方案更容易落地推行。',
+    grdEn: 'Invite ground-level feedback early so strong convictions translate smoothly into team buy-in.',
+  },
+  辛巳: {
+    tZh: '辛巳日柱 · 熔金琢器',
+    tEn: 'Xin-Si Day Pillar · Precision Metal Shaped by Early Flame',
+    imgZh: '精金逢初夏暖火（纳音白蜡金），敏锐优雅、追求卓越，对专业度与社会体面有清晰抱负。',
+    imgEn: 'Fine metal refined by early-summer warmth (Candle Metal NaYin): articulate, poised, and ambition-minded.',
+    insZh: '自坐正官，审美与规则感俱佳，擅长在高质量标准与对外沟通中展现说服力。',
+    insEn: 'Pairs refined taste with structured accountability, earning trust in high-standard arenas.',
+    grdZh: '防止把外界评价看得过重，偶尔允许自己先交出“够用且真实”的版本。',
+    grdEn: 'Keep external approval in perspective—shipping an honest 85% draft beats endless hesitation.',
+  },
+  壬午: {
+    tZh: '壬午日柱 · 水火既济',
+    tEn: 'Ren-Wu Day Pillar · Wide River Meeting Midday Sun',
+    imgZh: '奔流大河映照盛夏阳光（纳音杨柳木），外在洒脱热情、商业嗅觉与应变力突出，动静反差迷人。',
+    imgEn: 'Broad waters sparkling under midday sun (Willow Wood NaYin): dynamic, commercially alert, and magnetically expressive.',
+    insZh: '自坐正财正官，务实与远见并存，善于把流动性信息转化为现实价值。',
+    insEn: 'Bridges big-picture agility with pragmatic execution, spotting tangible value in moving markets.',
+    grdZh: '节奏快时容易情绪起伏或战线偏散，用书面清单稳住核心承诺。',
+    grdEn: 'Anchor rapid momentum with written priorities so fast pivots never dilute follow-through.',
+  },
+  癸未: {
+    tZh: '癸未日柱 · 夏雨润园',
+    tEn: 'Gui-Wei Day Pillar · Summer Rain Nourishing Dry Earth',
+    imgZh: '清泉细雨渗入季夏暖土（纳音杨柳木），表面温和安静，实则极有主见与韧性，擅长以柔克刚。',
+    imgEn: 'Gentle rain soaking into late-summer soil (Willow Wood NaYin): calm on the surface yet quietly determined underneath.',
+    insZh: '自坐七杀与食伤暗藏，外柔内刚，遇事沉得住气且善于在压力中提炼务实解法。',
+    insEn: 'Quietly resilient under scrutiny, converting subtle pressure into practical, well-timed solutions.',
+    grdZh: '别总把高标准藏在心里独自较劲，把期待坦诚摊开反而更轻松。',
+    grdEn: 'Voice key expectations openly instead of wrestling with unspoken standards alone.',
+  },
+  甲申: {
+    tZh: '甲申日柱 · 斧凿成梁',
+    tEn: 'Jia-Shen Day Pillar · Timber Carved into Beam',
+    imgZh: '大木经初秋利斧修剪（纳音泉中水），目标感强、敢于直面历练，在清晰规则与挑战中成长最快。',
+    imgEn: 'Tall timber shaped by autumn steel (Spring Water NaYin): goal-driven and sharpened most by real challenges.',
+    insZh: '自坐七杀，果敢干练、不畏竞争，擅长把松散局面修剪成有执行力的结构。',
+    insEn: 'Decisive and resilient in competitive arenas, trimming clutter into disciplined execution.',
+    grdZh: '留意别对自己和身边人要求过苛，留一点容错空间更能激发创造力。',
+    grdEn: 'Leave breathing room for learning curves—steady encouragement multiplies high standards.',
+  },
+  乙酉: {
+    tZh: '乙酉日柱 · 秋剪修枝',
+    tEn: 'Yi-You Day Pillar · Garden Vine Trimmed in Autumn',
+    imgZh: '花木经仲秋精剪（纳音泉中水），灵巧敏锐、极具审美辨识度，危机感与自我修正速度都很快。',
+    imgEn: 'Delicate foliage shaped cleanly in mid-autumn (Spring Water NaYin): agile, sharp-eyed, and quick to refine.',
+    insZh: '自坐七杀，既具柔和沟通力又有果断底线，擅长精准拿捏分寸与轻重缓急。',
+    insEn: 'Combines tactful diplomacy with crisp internal boundaries and swift course correction.',
+    grdZh: '避免因过度在意细小瑕疵而陷入自我怀疑，肯定已经做成的阶段成果。',
+    grdEn: 'Acknowledge tangible wins before critiquing flaws so refinement stays energizing.',
+  },
+  丙戌: {
+    tZh: '丙戌日柱 · 晚霞入库',
+    tEn: 'Bing-Xu Day Pillar · Autumn Sunset Stored in Hearth',
+    imgZh: '夕阳余晖沉淀于季秋厚土（纳音屋上土），既有热忱表达，又多了一份沉稳务实与长远盘算。',
+    imgEn: 'Warm sunset light settling into late-autumn earth (Rooftop Earth NaYin): passionate yet grounded in stewardship.',
+    insZh: '自坐食神与火库，表达有温度、做事有章法，擅长把创意热情沉淀成可复用成果。',
+    insEn: 'Channels expressive warmth into repeatable craft and thoughtful long-term systems.',
+    grdZh: '精力投入过多时容易固执己见，定期切换外部视角听听不同声音。',
+    grdEn: 'Step outside your own frame periodically to test assumptions against fresh perspectives.',
+  },
+  丁亥: {
+    tZh: '丁亥日柱 · 寒江渔火',
+    tEn: 'Ding-Hai Day Pillar · Lantern Light Over Winter River',
+    imgZh: '明灯映照深水夜航（纳音屋上土），安静沉着、洞察人心，重贵人缘与精神默契。',
+    imgEn: 'A clear lantern guiding quiet winter waters (Rooftop Earth NaYin): serene, perceptive, and attuned to depth.',
+    insZh: '自坐正官正印，讲体面、重信义、悟性高，适合在专业深度与信任驱动的领域沉淀声望。',
+    insEn: 'Principled and insightful, building lasting trust in knowledge-rich, relationship-centered work.',
+    grdZh: '面对模糊承诺时容易过度体谅对方，把关键边界落成文字更安心。',
+    grdEn: 'Put key terms in writing so generosity never gets confused with vague expectations.',
+  },
+  戊子: {
+    tZh: '戊子日柱 · 高山抱泉',
+    tEn: 'Wu-Zi Day Pillar · Mountain Enclosing Clear Spring',
+    imgZh: '稳重山体怀抱仲冬活水（纳音霹雳火），外表沉着厚道，内在精明务实、极懂资源效率。',
+    imgEn: 'Steady mountain sheltering a lively winter spring (Thunder Fire NaYin): calm outside, astute and pragmatic within.',
+    insZh: '自坐正财，重现实兑现与细水长流的积累，规划力与风险控制意识突出。',
+    insEn: 'Practical, budget-conscious, and methodical—excelling at steady resource stewardship.',
+    grdZh: '在稳妥守成之余，也给值得的长期成长预留一小块可控试错预算。',
+    grdEn: 'Alongside safe reserves, ring-fence a small reversible budget for worthwhile skill growth.',
+  },
+  己丑: {
+    tZh: '己丑日柱 · 寒原积厚',
+    tEn: 'Ji-Chou Day Pillar · Deep Winter Plains Storing Strength',
+    imgZh: '宽广田原在季冬蓄养地力（纳音霹雳火），踏实耐劳、重承诺，习惯靠日复一日的积累赢得信赖。',
+    imgEn: 'Broad winter earth patiently storing fertility (Thunder Fire NaYin): loyal, thorough, and built for endurance.',
+    insZh: '自坐比肩与食财暗藏，执行扎实、不图虚名，是团队里最靠得住的托底力量。',
+    insEn: 'Dependable and grounded, earning respect through consistent follow-through rather than showmanship.',
+    grdZh: '避免因为念旧或怕麻烦而继续扛着过时流程，定期做一次减法整理。',
+    grdEn: 'Audit routines quarterly to retire outdated chores instead of carrying them out of habit.',
+  },
+  庚寅: {
+    tZh: '庚寅日柱 · 利斧开林',
+    tEn: 'Geng-Yin Day Pillar · Steel Opening a Spring Trail',
+    imgZh: '锐金遇初春新木（纳音松柏木），行动力果决、重实效与开拓感，敢于在未成型局面中劈出通路。',
+    imgEn: 'Decisive steel clearing a path through spring timber (Pine Wood NaYin): bold, pragmatic, and built to open new ground.',
+    insZh: '自坐偏财与七杀暗藏，商业直觉与执行速度俱佳，适合结果导向、权责清晰的破局场景。',
+    insEn: 'Combines sharp commercial instinct with crisp execution in outcome-driven arenas.',
+    grdZh: '推进过快时容易忽略他人情绪消化速度，关键节点先同步意图再加速。',
+    grdEn: 'Brief collaborators on the "why" before accelerating so swift action feels like leadership, not friction.',
+  },
+  辛卯: {
+    tZh: '辛卯日柱 · 精剪裁花',
+    tEn: 'Xin-Mao Day Pillar · Precision Shears Shaping Spring Blossoms',
+    imgZh: '珠玉精金映照仲春繁花（纳音松柏木），审美品位高、脑筋活络，擅长把好点子做成精致商业价值。',
+    imgEn: 'Refined metal framing spring blossoms (Pine Wood NaYin): tasteful, resourceful, and sharp at spotting value.',
+    insZh: '自坐偏财，对市场质感、生活美学与机会窗口敏感，追求体面与效率兼得。',
+    insEn: 'Attuned to aesthetic quality and practical opportunity, balancing elegance with tangible results.',
+    grdZh: '机会多时容易心浮或挑剔细节，聚焦最能沉淀长期口碑的主线。',
+    grdEn: 'Focus on the one or two opportunities that build durable reputation rather than chasing every spark.',
+  },
+  壬辰: {
+    tZh: '壬辰日柱 · 江河归库',
+    tEn: 'Ren-Chen Day Pillar · Wide River Anchored by Dam',
+    imgZh: '大江得季春水库收蓄（纳音长流水），胸襟宽广、有统筹魄力，既能宏观布局也能沉下来管细节。',
+    imgEn: 'A broad river channeled by a spring reservoir (Long Water NaYin): visionary yet capable of disciplined governance.',
+    insZh: '自坐七杀水库，魄力与自律并存，面对复杂系统能看清全貌并敢于拍板定调。',
+    insEn: 'Blends wide strategic perspective with structured resolve when steering complex projects.',
+    grdZh: '责任感强时容易自己揽下太多关键决定，学会放权并建立透明校验机制。',
+    grdEn: 'Delegate meaningful slices with clear checkpoints instead of bottlenecking every decision yourself.',
+  },
+  癸巳: {
+    tZh: '癸巳日柱 · 晴雾遇阳',
+    tEn: 'Gui-Si Day Pillar · Morning Mist Meeting Early Sun',
+    imgZh: '清润雨露化入初夏暖阳（纳音长流水），聪慧灵动、务实机敏，懂得把细腻洞察转化为现实机会。',
+    imgEn: 'Clear morning mist warmed by early sun (Long Water NaYin): quick-witted, observant, and practically resourceful.',
+    insZh: '自坐正财正官，兼具温和亲和与清晰现实感，擅长在细节沟通与资源对接中游刃有余。',
+    insEn: 'Pairs subtle empathy with grounded realism, navigating relationships and practical goals smoothly.',
+    grdZh: '思绪转得太快时容易显得心急或顾虑多，把下一步拆成一件当下就能验证的小事。',
+    grdEn: 'Turn fast mental loops into one concrete, verifiable next step.',
+  },
+  甲午: {
+    tZh: '甲午日柱 · 盛夏繁荫',
+    tEn: 'Jia-Wu Day Pillar · Tall Tree Under Midday Sun',
+    imgZh: '大树沐浴仲夏烈阳（纳音沙中金），表达欲强、才华外放、慷慨热忱，喜欢靠作品与观点赢得共鸣。',
+    imgEn: 'A tall tree bathed in summer light (Sand Metal NaYin): expressive, generous, and eager to create visible impact.',
+    insZh: '自坐伤官与正财暗藏，创意与审美输出丰沛，适合内容、设计、演讲或从零到一的产品打造。',
+    insEn: 'Abundant creative output and vivid communication thrive in building, writing, and pioneering work.',
+    grdZh: '输出过猛时容易能量透支，刻意安排安静输入与睡眠修复维持续航。',
+    grdEn: 'Balance high outward expression with deliberate quiet recovery so your spark stays sustainable.',
+  },
+  乙未: {
+    tZh: '乙未日柱 · 夏园盘根',
+    tEn: 'Yi-Wei Day Pillar · Summer Garden Roots in Warm Soil',
+    imgZh: '藤木扎根季夏暖土（纳音沙中金），外显温和好相处，内里其实有自己的务实账本与坚持。',
+    imgEn: 'Resilient vines rooted in warm late-summer earth (Sand Metal NaYin): warm outwardly yet quietly pragmatic.',
+    insZh: '自坐偏财木库，懂得照顾人情也看重实际回报，擅长在长期关系中稳步经营资源。',
+    insEn: 'Balances relational warmth with practical judgment, steadily compounding trust and resources.',
+    grdZh: '别在“维持表面和气”和“表达真实底线”之间过度消耗，温和直说往往最有效。',
+    grdEn: 'State preferences gently and plainly rather than trading away boundaries to keep surface peace.',
+  },
+  丙申: {
+    tZh: '丙申日柱 · 夕阳熔金',
+    tEn: 'Bing-Shen Day Pillar · Sunlit Steel in Early Autumn',
+    imgZh: '阳光照耀初秋金石（纳音山下火），头脑灵活、行动爽快，擅长在现实市场与跨界协作中创造价值。',
+    imgEn: 'Bright sunlight glinting on autumn metal (Mountain Base Fire NaYin): lively, pragmatic, and quick to turn ideas into results.',
+    insZh: '自坐偏财与食神暗藏，既有感染力又接地气，懂得用轻快方式推进复杂合作。',
+    insEn: 'Combines engaging presence with commercial agility, moving collaborative deals forward smoothly.',
+    grdZh: '节奏快时容易忽略合同或细节条款，关键交付前留一次冷静复核。',
+    grdEn: 'Build a calm detail-check before finalizing fast-moving agreements.',
+  },
+  丁酉: {
+    tZh: '丁酉日柱 · 烛照珠玉',
+    tEn: 'Ding-You Day Pillar · Candlelight Illuminating Fine Gem',
+    imgZh: '聚焦灯火映照仲秋珠玉（纳音山下火），品味敏锐、心思细腻，对质感、美感与实用价值都有精准直觉。',
+    imgEn: 'Focused candlelight revealing the facets of a gem (Mountain Base Fire NaYin): tasteful, sharp, and detail-savvy.',
+    insZh: '自坐长生偏财，善于发现细分机会与精品需求，表达克制却常一针见血。',
+    insEn: 'Spots high-value niches and subtle quality differences that louder competitors miss.',
+    grdZh: '别让过高的审美品控阻碍起步，先做出第一版再去精细打磨。',
+    grdEn: 'Launch version one cleanly first, then apply your natural refinement to iterate.',
+  },
+  戊戌: {
+    tZh: '戊戌日柱 · 崇山叠嶂',
+    tEn: 'Wu-Xu Day Pillar · Layered Autumn Mountain Peaks',
+    imgZh: '厚重山岳连绵于季秋（纳音平地木），意志坚定、重义守信、自成章法，抗风雨能力极强。',
+    imgEn: 'Broad autumn ridges standing firm (Plains Wood NaYin): steadfast, self-reliant, and deeply loyal to commitments.',
+    insZh: '自坐比肩与印伤暗藏，原则清晰、耐力惊人，认准的方向往往能一竿子插到底。',
+    insEn: 'Unwavering endurance and clear personal code let you carry long projects all the way through.',
+    grdZh: '原则太硬时容易错失灵活变通的机会，定期邀请一位风格互补的伙伴给你提反对意见。',
+    grdEn: 'Invite a trusted contrarian perspective periodically so steadfastness stays adaptable.',
+  },
+  己亥: {
+    tZh: '己亥日柱 · 沃土临江',
+    tEn: 'Ji-Hai Day Pillar · Fertile Bank Along Deep Water',
+    imgZh: '良田依傍初冬丰水（纳音平地木），温和敦厚又暗含远见，既懂生活烟火也善于整合外部资源。',
+    imgEn: 'Fertile earth bordering deep winter waters (Plains Wood NaYin): grounded, approachable, and quietly strategic.',
+    insZh: '自坐正财正官，务实可靠、重规则与长期安稳，擅长把复杂事务梳理得井井有条。',
+    insEn: 'Brings calm order, reliability, and practical stewardship to both work and daily life.',
+    grdZh: '面对新机会时不必等到 100% 确定才动，设定可承受试错上限即可迈出第一步。',
+    grdEn: 'Define an acceptable downside cap so you can test promising opportunities before waiting for 100% certainty.',
+  },
+  庚子: {
+    tZh: '庚子日柱 · 金清水冷',
+    tEn: 'Geng-Zi Day Pillar · Clear Metal Washing in Winter Spring',
+    imgZh: '精钢淬于仲冬清泉（纳音壁上土），思路极清、表达犀利有辨识度，追求独立思考与纯粹效率。',
+    imgEn: 'Tempered steel cooled in clear winter water (Wall Earth NaYin): incisive, articulate, and allergic to muddled logic.',
+    insZh: '自坐伤官，观察敏锐、破题直接，擅长把复杂问题一刀切出核心逻辑并给出鲜明方案。',
+    insEn: 'Cuts cleanly to the heart of problems with original analysis and crisp articulation.',
+    grdZh: '言辞犀利时记得加一层温和缓冲，让好观点更容易被对方接纳而非触发防备。',
+    grdEn: 'Pair sharp honesty with brief warmth so insightful feedback lands constructively.',
+  },
+  辛丑: {
+    tZh: '辛丑日柱 · 寒玉藏库',
+    tEn: 'Xin-Chou Day Pillar · Winter Jade Resting in Vault',
+    imgZh: '精金蕴藏季冬寒土（纳音壁上土），沉静内敛、条理分明，习惯用长期积累的专业壁垒说话。',
+    imgEn: 'Fine metal preserved inside winter earth (Wall Earth NaYin): composed, methodical, and quietly deep.',
+    insZh: '自坐偏印金库，专注度高、重细节与体系沉淀，不爱浮夸竞争而靠过硬品质取胜。',
+    insEn: 'Excels in deep, disciplined craft where precision and quiet reliability win over hype.',
+    grdZh: '适度主动展示你的专业成果，别让低调变成被低估的理由。',
+    grdEn: 'Make your behind-the-scenes craft visible to key stakeholders so quiet excellence gets recognized.',
+  },
+  壬寅: {
+    tZh: '壬寅日柱 · 春水生林',
+    tEn: 'Ren-Yin Day Pillar · Spring River Nourishing Forest',
+    imgZh: '宽阔河流滋养初春林木（纳音金箔金），胸怀舒展、创意流畅、乐观善助，擅长以开放格局带动成长。',
+    imgEn: 'A generous river feeding young spring forest (Gold Foil NaYin): expansive, creative, and naturally generative.',
+    insZh: '自坐食神与偏财暗藏，兼具想象力与现实转化力，在内容、产品、教育与跨界合作中活力十足。',
+    insEn: 'Blends generous creativity with practical sense across building, teaching, and cross-domain ventures.',
+    grdZh: '热情投入多个方向时，记得定期收拢收尾，把灵感沉淀成真正完成的作品。',
+    grdEn: 'Protect dedicated finishing time so bright ideas become shipped work rather than endless drafts.',
+  },
+  癸卯: {
+    tZh: '癸卯日柱 · 春雨润木',
+    tEn: 'Gui-Mao Day Pillar · Spring Rain Nourishing Blossoms',
+    imgZh: '细雨滋润仲春花木（纳音金箔金），温润灵秀、细腻有创意，擅长以春风化雨的方式打动人心。',
+    imgEn: 'Gentle spring rain nourishing fresh foliage (Gold Foil NaYin): graceful, creative, and subtly persuasive.',
+    insZh: '自坐长生食神，表达柔和有质感、共情与审美俱佳，适合靠长期口碑与优雅专业度建立影响力。',
+    insEn: 'Natural warmth, taste, and thoughtful expression build enduring trust without forcing the room.',
+    grdZh: '遇到需要强硬立边界的场合，别因怕伤和气而一再退让，温和坚定同样赢得尊重。',
+    grdEn: 'Hold firm boundaries calmly when needed—clarity and kindness work best together.',
+  },
+  甲辰: {
+    tZh: '甲辰日柱 · 春林沃泽',
+    tEn: 'Jia-Chen Day Pillar · Timber Rooted in Spring Reservoir',
+    imgZh: '乔木盘根于季春湿土（纳音覆灯火），根基稳、视野广，既有向上开拓的志气又有务实落地的根脚。',
+    imgEn: 'A tall tree rooted beside fertile spring earth (Lamp Fire NaYin): ambitious yet grounded in practical stewardship.',
+    insZh: '自坐偏财与水印暗藏，统筹力与商业现实感兼备，适合带项目、建体系与长线耕耘。',
+    insEn: 'Balances upright vision with practical resource sense, well suited to leading durable initiatives.',
+    grdZh: '留意别在自己已经熟悉的领域固步自封，定期引入新工具保持迭代活力。',
+    grdEn: 'Refresh your toolkit periodically so strong foundations never turn into rigid habits.',
+  },
+  乙巳: {
+    tZh: '乙巳日柱 · 夏木向阳',
+    tEn: 'Yi-Si Day Pillar · Summer Vine Turning Toward Sun',
+    imgZh: '灵秀藤木沐浴初夏阳光（纳音覆灯火），思维敏捷、表达鲜活、审美与社交感染力兼备。',
+    imgEn: 'Lively foliage opening toward early-summer warmth (Lamp Fire NaYin): articulate, expressive, and socially perceptive.',
+    insZh: '自坐伤官与正财正官暗藏，反应快、点子多，擅长把复杂想法翻译成通俗动人的表达。',
+    insEn: 'Quick-minded and expressive, skilled at turning complex concepts into engaging stories and solutions.',
+    grdZh: '灵感频出时注意节奏留白，防止过度消耗精力或因急于表达而忽略倾听。',
+    grdEn: 'Pace your output and pause to listen deeply so bright energy lands with maximum resonance.',
+  },
+  丙午: {
+    tZh: '丙午日柱 · 日丽中天',
+    tEn: 'Bing-Wu Day Pillar · Midday Sun at Full Zenith',
+    imgZh: '骄阳正照盛夏晴空（纳音天河水），气场明朗直率、行动力极强，自带破冰与点亮全局的能量。',
+    imgEn: 'Radiant sun at summer zenith (Heavenly River Water NaYin): candid, bold, and unmistakably catalytic.',
+    insZh: '自坐劫财，热情果断、重情重义，在需要士气、突破与高能见度的场合最具存在感。',
+    insEn: 'High initiative and contagious conviction shine whenever momentum and visibility are needed.',
+    grdZh: '精力满格时容易冲得过快或说话太直，给重大决定设置 24 小时冷静降温阀。',
+    grdEn: 'Build a 24-hour cool-down rule before irreversible calls so bold speed stays well-aimed.',
+  },
+  丁未: {
+    tZh: '丁未日柱 · 夏夜温灯',
+    tEn: 'Ding-Wei Day Pillar · Warm Lantern in Late Summer',
+    imgZh: '暖灯映照夏末果园（纳音天河水），外温内韧、重生活质感与深度表达，擅长慢火细熬出精品。',
+    imgEn: 'A steady lamp warming a late-summer orchard (Heavenly River Water NaYin): thoughtful, tasteful, and deeply persistent.',
+    insZh: '自坐食神与印比暗藏，既有细腻创作力又有不服输的定力，越深耕越显醇厚。',
+    insEn: 'Combines refined creativity with quiet staying power that deepens over sustained craft.',
+    grdZh: '情绪闷热时容易钻牛角尖，换个物理环境散步或与好友聊聊即可迅速松绑。',
+    grdEn: 'When thoughts loop tightly, change scenery or talk it through briefly to restore perspective.',
+  },
+  戊申: {
+    tZh: '戊申日柱 · 山矿出金',
+    tEn: 'Wu-Shen Day Pillar · Mountain Yielding Crisp Ore',
+    imgZh: '厚土蕴育初秋精金（纳音大驿土），稳健中带着灵巧与产出效率，既能守底盘也能出巧思。',
+    imgEn: 'Solid earth yielding crisp autumn metal (Post Road Earth NaYin): grounded yet surprisingly inventive and efficient.',
+    insZh: '自坐食神，务实、幽默、擅长把宏大目标拆解成顺手可落地的工具或流程。',
+    insEn: 'Translates big goals into practical, repeatable tools and calm everyday execution.',
+    grdZh: '在追求舒适稳妥时，别忘了定期挑战一块稍微跳出舒适区的新能力。',
+    grdEn: 'Stretch intentionally into one new skill each quarter so comfortable competence keeps evolving.',
+  },
+  己酉: {
+    tZh: '己酉日柱 · 秋田琢玉',
+    tEn: 'Ji-You Day Pillar · Autumn Earth Polishing Fine Craft',
+    imgZh: '沃土托起仲秋精金（纳音大驿土），外柔内精、讲究条理与品质，擅长打磨经得起细看的成果。',
+    imgEn: 'Fertile earth elevating precision autumn metal (Post Road Earth NaYin): calm, exacting, and craft-oriented.',
+    insZh: '自坐长生食神，审美、文字、产品细节感出众，习惯用稳定质感而非喧闹营销立足。',
+    insEn: 'Quiet mastery of detail and refined output earn steady word-of-mouth trust.',
+    grdZh: '别把精力全耗在最后 5% 的完美修边上，先让作品进入真实用户视野。',
+    grdEn: 'Avoid spending half your energy on the final 5% polish—let real-world feedback guide refinement.',
+  },
+  庚戌: {
+    tZh: '庚戌日柱 · 秋岳藏剑',
+    tEn: 'Geng-Xu Day Pillar · Forged Blade Guarded by Autumn Peak',
+    imgZh: '利钢归藏于季秋厚山（纳音钗钏金），沉着刚毅、重原则与承诺，平时克制，关键时刻极有魄力。',
+    imgEn: 'Tempered steel resting within an autumn peak (Hairpin Metal NaYin): composed, principled, and decisive when it counts.',
+    insZh: '自坐偏印与官劫暗藏，独立思考力强、抗压稳健，适合担纲核心把关与复杂架构职责。',
+    insEn: 'Steady under pressure with strong independent judgment—built for stewardship and tough calls.',
+    grdZh: '习惯独自扛事时容易显得有距离感，偶尔主动示弱或请教反而能迅速拉近信任。',
+    grdEn: 'Asking for input occasionally softens perceived distance and strengthens genuine collaboration.',
+  },
+  辛亥: {
+    tZh: '辛亥日柱 · 珠沉碧水',
+    tEn: 'Xin-Hai Day Pillar · Pearl Gleaming in Clear Deep Water',
+    imgZh: '精玉洗练于初冬清流（纳音钗钏金），气质清雅、思维通透、自带高辨识度审美与表达灵气。',
+    imgEn: 'A polished gem rinsed by clear winter waters (Hairpin Metal NaYin): lucid, stylish, and quietly original.',
+    insZh: '自坐伤官，见解独到、对虚伪与粗糙天然过敏，擅长以精致表达和独特视角脱颖而出。',
+    insEn: 'Original taste and clean expression stand out naturally wherever authenticity and craft matter.',
+    grdZh: '保持高标准的同时多一分对差异的包容，合作摩擦会显著下降。',
+    grdEn: 'Pair discerning standards with curiosity toward different working styles to keep teamwork fluid.',
+  },
+  壬子: {
+    tZh: '壬子日柱 · 沧海奔流',
+    tEn: 'Ren-Zi Day Pillar · Deep Winter Current in Full Flow',
+    imgZh: '仲冬大水浩荡奔涌（纳音桑柘木），独立果敢、思路极快、格局开阔，自带不拘一格的探索欲。',
+    imgEn: 'A deep winter river running at full momentum (Mulberry Wood NaYin): autonomous, fast-thinking, and bold.',
+    insZh: '自坐劫财，主见强、行动快、善于在变动中抓先机，不喜欢被僵化条框束缚。',
+    insEn: 'Self-directed and agile, thriving on open horizons and swift adaptation over rigid scripts.',
+    grdZh: '水流过急需有堤岸，用清晰的阶段目标与复盘机制把澎湃能量引向长期复利。',
+    grdEn: 'Channel high momentum through clear milestones so rapid movement builds lasting equity.',
+  },
+  癸丑: {
+    tZh: '癸丑日柱 · 冰泉潜流',
+    tEn: 'Gui-Chou Day Pillar · Quiet Spring Beneath Winter Earth',
+    imgZh: '清泉潜行于季冬冻土之下（纳音桑柘木），外表沉静不动声色，内心韧劲十足、极耐得住寂寞。',
+    imgEn: 'An underground spring flowing beneath winter earth (Mulberry Wood NaYin): calm outside, remarkably steadfast inside.',
+    insZh: '自坐七杀与比印暗藏，深沉务实、善于蓄力破局，越是在需要耐心的长跑里越见真章。',
+    insEn: 'Quiet grit and strategic patience shine across long-horizon challenges others abandon early.',
+    grdZh: '别把压力与委屈全部锁在冰层之下，找一个安全的出口定期倾诉或运动释放。',
+    grdEn: 'Create a regular outlet—trusted conversation or movement—so quiet pressure never freezes into fatigue.',
+  },
+  甲寅: {
+    tZh: '甲寅日柱 · 参天独木',
+    tEn: 'Jia-Yin Day Pillar · Towering Timber in Early Spring',
+    imgZh: '孟春乔木直立成林（纳音大溪水），主心骨极稳、自尊心与自驱力强，习惯自己定标杆、带节奏。',
+    imgEn: 'An upright spring tree standing tall on its own roots (Great Stream Water NaYin): self-directed, principled, and steady.',
+    insZh: '自坐比肩与食财暗藏，独立担当、行动力足，最怕被频繁微管理，在充分授权下产出惊人。',
+    insEn: 'High autonomy and strong initiative deliver standout work when given clear ownership.',
+    grdZh: '习惯亲力亲为时容易陷入单打独斗，练习把信任与功劳分给同频伙伴。',
+    grdEn: 'Practice sharing ownership and credit with capable peers to multiply your reach.',
+  },
+  乙卯: {
+    tZh: '乙卯日柱 · 春林舒卷',
+    tEn: 'Yi-Mao Day Pillar · Lush Mid-Spring Foliage',
+    imgZh: '仲春草木繁茂舒展（纳音大溪水），温柔有韧性、生命力与人际感知力都很强，擅长以柔韧持久取胜。',
+    imgEn: 'Vibrant mid-spring vines and leaves (Great Stream Water NaYin): graceful, resilient, and richly attuned to life.',
+    insZh: '自坐比肩，重同频伙伴与精神共鸣，表面随和实则内心极有定见、不轻易被同化。',
+    insEn: 'Warm and cooperative on the surface while maintaining quiet inner conviction underneath.',
+    grdZh: '面对消耗型人际或无效社交，早一点礼貌抽身能省出大量成长精力。',
+    grdEn: 'Trim draining commitments gently and early so your vitality stays invested in real growth.',
+  },
+  丙辰: {
+    tZh: '丙辰日柱 · 晴光映泽',
+    tEn: 'Bing-Chen Day Pillar · Sunlight Over Spring Waters',
+    imgZh: '明阳照耀季春水泽（纳音沙中土），明朗大方又不失沉稳，既能对外感染众人，也懂留有余地。',
+    imgEn: 'Clear sun shining over a spring reservoir (Sand Earth NaYin): warm, poised, and balanced between vision and restraint.',
+    insZh: '自坐食神与官印暗藏，表达温和有条理、兼顾格局与细节，容易在团队中建立自然凝聚力。',
+    insEn: 'Articulate and steady, naturally uniting people around clear, well-paced shared goals.',
+    grdZh: '避免因顾全大局而延迟处理真正棘手的小分歧，早沟通更省力。',
+    grdEn: 'Address small frictions early and warmly rather than smoothing them over until they grow.',
+  },
+  丁巳: {
+    tZh: '丁巳日柱 · 炉火纯青',
+    tEn: 'Ding-Si Day Pillar · Focused Flame at Full Brilliance',
+    imgZh: '初夏明火聚光凝神（纳音沙中土），专注度与洞察力极高，一旦认准领域便有极强的钻研与带动热情。',
+    imgEn: 'Concentrated early-summer flame burning steady and bright (Sand Earth NaYin): deeply focused, perceptive, and driven.',
+    insZh: '自坐劫财与正财伤官暗藏，外柔内炽、进取心强，对专业成就与自我价值有清晰追求。',
+    insEn: 'Quiet intensity and strong ambition fuel standout mastery when channeled into one chosen craft.',
+    grdZh: '热情高烧时容易忽略休息与边界，给自己安排强制离线恢复时间。',
+    grdEn: 'Schedule non-negotiable offline rest so intense focus stays crisp instead of burning out.',
+  },
+  戊午: {
+    tZh: '戊午日柱 · 烈阳厚岳',
+    tEn: 'Wu-Wu Day Pillar · Sun-Baked Mountain Peak',
+    imgZh: '高山沐浴盛夏烈日（纳音天上火），坦荡厚重、执行意志强，重信诺且自带保护他人的担当感。',
+    imgEn: 'A solid mountain bathed in midday warmth (Celestial Fire NaYin): forthright, protective, and steadfast.',
+    insZh: '自坐正印，专注力与责任感突出，认定的原则与长期承诺极少轻易动摇。',
+    insEn: 'Deep loyalty and principled consistency make you a reliable pillar in demanding endeavors.',
+    grdZh: '情绪燥热或固执时先停顿十分钟再表态，柔软一分往往事半功倍。',
+    grdEn: 'Take a brief pause when conviction runs hot—a touch of flexibility opens doors force cannot.',
+  },
+  己未: {
+    tZh: '己未日柱 · 厚土承丰',
+    tEn: 'Ji-Wei Day Pillar · Rich Late-Summer Harvest Earth',
+    imgZh: '夏末沃土厚重丰饶（纳音天上火），沉稳宽厚、重家感与长期安全，习惯一步一个脚印筑牢根基。',
+    imgEn: 'Generous late-summer earth ready for harvest (Celestial Fire NaYin): grounded, loyal, and quietly protective.',
+    insZh: '自坐比肩与印杀暗藏，包容度高、主见稳，表面温和实则对底线极为坚持。',
+    insEn: 'Calm and accommodating until a core line is crossed, combining warmth with durable backbone.',
+    grdZh: '留意别在熟悉模式里停留过久，主动尝试一点新视角能让积累焕发新价值。',
+    grdEn: 'Introduce fresh inputs periodically so steady foundations continue to evolve.',
+  },
+  庚申: {
+    tZh: '庚申日柱 · 霜刃淬成',
+    tEn: 'Geng-Shen Day Pillar · Pure Autumn Steel',
+    imgZh: '孟秋精钢浑然一体（纳音石榴木），干练果断、重效率与公允，遇到复杂局面习惯直击要害。',
+    imgEn: 'Pure early-autumn steel (Pomegranate Wood NaYin): crisp, fair-minded, and built for decisive execution.',
+    insZh: '自坐比肩与食印暗藏，自驱力强、讲义气、重实力说话，不喜欢拖泥带水的模糊关系。',
+    insEn: 'Values merit, directness, and clean accountability—cutting through ambiguity swiftly.',
+    grdZh: '锋芒太盛时容易无意压迫他人，留出提问与倾听的空间能让团队更愿追随。',
+    grdEn: 'Balance decisive speed with genuine questions so teammates feel invited rather than steamrolled.',
+  },
+  辛酉: {
+    tZh: '辛酉日柱 · 澄金耀秋',
+    tEn: 'Xin-You Day Pillar · Pure Mid-Autumn Jewel',
+    imgZh: '仲秋纯金清澈明锐（纳音石榴木），自律体面、审美与标准极高，擅长在细分领域做到极致精致。',
+    imgEn: 'Pure mid-autumn silver and gem (Pomegranate Wood NaYin): poised, disciplined, and exacting in craft.',
+    insZh: '自坐比肩，独立清醒、重个人品位与专业尊严，不随大流而靠精良水准赢得尊重。',
+    insEn: 'Independent discernment and high personal standards create unmistakable signature work.',
+    grdZh: '对人对己都别过度苛责，接受“过程允许有毛边”会让你行动轻快许多。',
+    grdEn: 'Allow drafts and people room to be unfinished—lighter expectations unlock faster progress.',
+  },
+  壬戌: {
+    tZh: '壬戌日柱 · 秋堤蓄浪',
+    tEn: 'Ren-Xu Day Pillar · River Channeled by Autumn Ridge',
+    imgZh: '江河遇季秋山堤（纳音大海水），既有宏观流动性，又具备务实控盘与落地收敛的清醒感。',
+    imgEn: 'Wide waters guided by an autumn bank (Great Ocean Water NaYin): imaginative yet anchored by pragmatic boundaries.',
+    insZh: '自坐七杀与财印暗藏，胆识与现实感兼具，适合在变化行业中把握结构性机会。',
+    insEn: 'Combines strategic boldness with grounded risk awareness in fast-changing environments.',
+    grdZh: '在扩张与稳守之间定期校准节奏，避免一时冲动或过度紧绷。',
+    grdEn: 'Review your pace quarterly so expansion and consolidation stay in healthy balance.',
+  },
+  癸亥: {
+    tZh: '癸亥日柱 · 深渊明镜',
+    tEn: 'Gui-Hai Day Pillar · Clear Mist Merging with Deep Ocean',
+    imgZh: '雨露汇入初冬沧海（纳音大海水），思维深邃敏锐、包容度高，擅长在安静中看穿事物底层脉络。',
+    imgEn: 'Fine rain merging with deep winter waters (Great Ocean Water NaYin): intuitive, expansive, and quietly perceptive.',
+    insZh: '自坐劫财与伤官暗藏，直觉、洞察与同理心强，外表柔和内里其实极具独立主见。',
+    insEn: 'Pairs calm empathy with sharp independent perception—quietly seeing angles others overlook.',
+    grdZh: '思绪太深时容易漂浮或拖延起步，用一件具体可触碰的日常小行动把自己拉回当下。',
+    grdEn: 'Ground deep reflection in one tangible daily action so insight consistently turns into reality.',
+  },
+};
+
+/**
+ * 20 Seasonal Climate Nature Imagery Cards (5 Day Master Elements × 4 Seasons).
+ * Inspired by classical seasonal imagery, framed strictly as non-fatalistic pacing & environment guidance.
+ */
+const SEASONAL_CLIMATE_SPECS: Record<`${ElementEn}:${SeasonKey}`, CompactCardSpec> = {
+  'Wood:spring': {
+    tZh: '春木生发 · 顺势抽枝',
+    tEn: 'Spring Wood · Active Sprouting',
+    imgZh: '木生春季，万物舒展、生长意愿充沛，天生自带向上探索与开启新事的势头。',
+    imgEn: 'Wood in Spring mirrors lively outward growth—naturally drawn to fresh starts and visible expansion.',
+    insZh: '优势在于启动快、有活力，但同时需要定期修剪枝杈，防止同时铺开太多方向。',
+    insEn: 'Momentum comes easily; pruning distractions keeps growth tall rather than tangled.',
+    grdZh: '每季度主动砍掉 1–2 个低优先级承诺，把养分集中到最核心的主干上。',
+    grdEn: 'Prune 1–2 low-impact commitments each quarter so energy feeds your primary trunk.',
+  },
+  'Wood:summer': {
+    tZh: '夏木向阳 · 繁茂重润',
+    tEn: 'Summer Wood · Lush Canopy Needing Hydration',
+    imgZh: '木生夏季，枝叶繁茂、表达与产出热烈，越在高频忙碌期越需要清凉补水与休整。',
+    imgEn: 'Wood in Summer thrives on visibility and output, yet needs deliberate hydration and shade to stay vibrant.',
+    insZh: '容易持续对外输出、照顾各方期待，却忘了给自己的内在能量留出安静补给窗。',
+    insEn: 'High generosity and outward effort can quietly dry out reserves if rest is postponed.',
+    grdZh: '把睡眠、独处阅读与低刺激放松写进日程表，视作高产出的必要前提。',
+    grdEn: 'Schedule quiet recharge and sleep as non-negotiable infrastructure for sustained output.',
+  },
+  'Wood:autumn': {
+    tZh: '秋木成材 · 雕琢见骨',
+    tEn: 'Autumn Wood · Timber Shaped into Craft',
+    imgZh: '木生秋季，枝叶收敛而木质紧实，适合在清晰标准、规则与打磨中沉淀硬核价值。',
+    imgEn: 'Wood in Autumn turns dense and structured—excelling when clear standards refine raw talent into craft.',
+    insZh: '面对外界要求或约束时容易先感到压力，但一旦理顺规则，反而最容易交出高质量代表作。',
+    insEn: 'External structure can feel demanding at first, yet unlocks your finest durable work once mastered.',
+    grdZh: '把压力转化为清晰的作品标准，避免把建设性反馈内化成过度自我否定。',
+    grdEn: 'Channel pressure into clear craft benchmarks rather than harsh self-criticism.',
+  },
+  'Wood:winter': {
+    tZh: '冬木蓄根 · 静待暖阳',
+    tEn: 'Winter Wood · Deep Roots Awaiting Warmth',
+    imgZh: '木生冬季，表面沉静蓄力、根系深扎，最适合厚积薄发，忌在寒意未退时勉强高频社交。',
+    imgEn: 'Wood in Winter gathers strength underground—built for steady root-building rather than forced hype.',
+    insZh: '启动阶段偏慢热，一旦找到温暖同频的环境与清晰小目标，后劲与耐力格外突出。',
+    insEn: 'Slow to warm up, yet remarkably enduring once paired with encouraging allies and clear milestones.',
+    grdZh: '用“温暖小圈子 + 可见小胜”持续升温，别拿别人的高速冲刺节奏否定自己的蓄力期。',
+    grdEn: 'Build warmth through supportive peers and small visible wins instead of copying someone else’s sprint.',
+  },
+  'Fire:spring': {
+    tZh: '春火初明 · 薪火相传',
+    tEn: 'Spring Fire · Rising Flame Fed by New Growth',
+    imgZh: '火生春季，草木生发助燃，灵感、学习欲与表达热忱源源不断，极具感染力。',
+    imgEn: 'Fire in Spring burns brightly on fresh ideas, curiosity, and contagious enthusiasm.',
+    insZh: '善于把学到的东西迅速消化并讲给别人听，在创意、教学、沟通与破冰中游刃有余。',
+    insEn: 'Excels at learning rapidly and sharing insights in ways that spark others.',
+    grdZh: '灵感涌动时先落地一件具体作品，避免只停留在热血构想阶段。',
+    grdEn: 'Anchor bright inspiration in one concrete deliverable before chasing the next idea.',
+  },
+  'Fire:summer': {
+    tZh: '夏火炽盛 · 明朗重衡',
+    tEn: 'Summer Fire · Peak Radiance Seeking Cool Balance',
+    imgZh: '火生夏季，光芒最盛、行动力与存在感拉满，越热烈的场域越需刻意留出冷静缓冲区。',
+    imgEn: 'Fire in Summer brings unmistakable warmth and speed, flourishing most when paired with cool reflection.',
+    insZh: '冲劲足、敢表态，但精力过热时容易急躁、说重话或把小事迅速推向高情绪。',
+    insEn: 'Fast initiative and candor can overheat into impatience if not paced deliberately.',
+    grdZh: '重要决定与情绪对话统一加一道“20 分钟冷静降温阀”，让热度变成稳定照亮而非灼伤。',
+    grdEn: 'Insert a 20-minute cool-down pause before high-stakes replies so warmth illuminates rather than scorches.',
+  },
+  'Fire:autumn': {
+    tZh: '秋火炼器 · 务实见功',
+    tEn: 'Autumn Fire · Focused Flame Refining Results',
+    imgZh: '火生秋季，暑气收敛而火候精准，不爱浮夸场面，更擅长把热忱精准投入到有产出的事务里。',
+    imgEn: 'Fire in Autumn is measured and precise—directing warmth toward tangible craft and measurable outcomes.',
+    insZh: '务实感强，懂得评估投入产出，但也需留意在专注交付时别忘了维系情绪温度。',
+    insEn: 'Pragmatic and outcome-minded, thriving when practical goals still leave room for human warmth.',
+    grdZh: '在推进效率的同时，定期给重要伙伴一句具体的肯定与感谢。',
+    grdEn: 'Pair crisp execution with explicit appreciation for collaborators.',
+  },
+  'Fire:winter': {
+    tZh: '冬火守明 · 聚光成暖',
+    tEn: 'Winter Fire · Hearth Light Focused in Stillness',
+    imgZh: '火生冬季，外冷内明，宛如寒夜暖炉，贵在聚光聚焦而非四处散耗。',
+    imgEn: 'Fire in Winter shines like a hearth in cold air—most effective when concentrated on what truly matters.',
+    insZh: '在安静、深度、受信任的小场域里最具穿透力，一旦分散精力应付杂事就容易迅速疲惫。',
+    insEn: 'Deeply impactful in focused, trusted settings, yet drained quickly by scattered obligations.',
+    grdZh: '守住 1–2 个高价值焦点并主动屏蔽低质杂讯，让有限热度发挥最大照亮半径。',
+    grdEn: 'Guard 1–2 core priorities and cut low-value noise so your focus stays bright.',
+  },
+  'Earth:spring': {
+    tZh: '春土疏松 · 承载新机',
+    tEn: 'Spring Earth · Grounding Active Change',
+    imgZh: '土生春季，草木萌动带来活力与变数，外部节奏常推着你不断调整结构与承接新任务。',
+    imgEn: 'Earth in Spring supports lively new shoots—inviting you to stay steady while adapting to fresh demands.',
+    insZh: '既想守住稳妥秩序，又不得不应对高频变化，最考验“核心稳、边缘活”的分层能力。',
+    insEn: 'Balances a desire for order with lively external shifts—excelling when core principles stay firm and tactics stay agile.',
+    grdZh: '先划清不可动摇的底线，其余细节允许灵活迭代，不必事事一次定死。',
+    grdEn: 'Lock core non-negotiables first and let secondary details iterate lightly.',
+  },
+  'Earth:summer': {
+    tZh: '夏土厚暖 · 润泽生财',
+    tEn: 'Summer Earth · Sun-Warmed Ground Seeking Fluidity',
+    imgZh: '土生夏季，厚实热忱、承载力强，若能多引入流动信息与柔和沟通，最易把积累转化为实效。',
+    imgEn: 'Earth in Summer is sturdy and warm—flourishing when fresh ideas and fluid dialogue keep routines supple.',
+    insZh: '重承诺、能扛事，但节奏太干太紧时容易显得固执或闷头硬干。',
+    insEn: 'Loyal and hardworking, yet can grow overly rigid when schedules run dry without breathing room.',
+    grdZh: '多跨界交流、接触不同视角的伙伴，给稳健底盘注入源源不断的活水。',
+    grdEn: 'Invite fresh cross-domain conversations to keep solid habits flexible and alive.',
+  },
+  'Earth:autumn': {
+    tZh: '秋土孕金 · 沉淀精品',
+    tEn: 'Autumn Earth · Harvest Soil Yielding Craft',
+    imgZh: '土生秋季，万物归实，极利于把长期经验提炼成清晰的方法论、作品或稳定资产。',
+    imgEn: 'Earth in Autumn excels at distilling long experience into clear frameworks, craft, and reliable assets.',
+    insZh: '务实、重条理与质感，适合做总结、交付、品控与长期信用建设。',
+    insEn: 'Methodical and quality-conscious, naturally turning steady effort into enduring credibility.',
+    grdZh: '别只顾低头打磨，定期把你的方法论整理成可分享的成果或模板。',
+    grdEn: 'Package your practical know-how into shareable playbooks so your craft scales.',
+  },
+  'Earth:winter': {
+    tZh: '冬土静藏 · 蓄暖待发',
+    tEn: 'Winter Earth · Quiet Ground Storing Reserves',
+    imgZh: '土生冬季，沉静耐寒、底盘稳健，擅长在低谷或平淡期默默储备资源与基本功。',
+    imgEn: 'Earth in Winter is calm, resilient, and patient—quietly building reserves while others chase noise.',
+    insZh: '风险意识强、不轻信浮夸，但有时因为过于谨慎而延迟享受成果或错失温热机会。',
+    insEn: 'Prudent and grounded, occasionally delaying worthwhile leaps out of excess caution.',
+    grdZh: '为自己设定清晰的“启动触发条件”，条件满足就果断行动，不再反复观望。',
+    grdEn: 'Define clear go-criteria upfront so prudence turns into timely action once conditions align.',
+  },
+  'Metal:spring': {
+    tZh: '春金裁物 · 务实拓局',
+    tEn: 'Metal in Spring · Crisp Judgment Shaping Growth',
+    imgZh: '金生春季，面对生机勃勃的机会与选项，最擅长用清晰标准去筛选、裁切与聚焦。',
+    imgEn: 'Metal in Spring brings clean discernment to abundant options—trimming noise into viable paths.',
+    insZh: '眼里看得到实利与可行性，但机会多、战线杂时容易体力或注意力被迅速分散。',
+    insEn: 'Spots practical possibilities quickly, yet needs clear focus so scattered options do not thin out energy.',
+    grdZh: '先选定 1–2 个回报路径最清晰的目标深耕，果断舍弃“看着不错但分散精力”的支线。',
+    grdEn: 'Commit to 1–2 high-clarity paths and politely decline shiny side quests.',
+  },
+  'Metal:summer': {
+    tZh: '夏金淬火 · 冷静铸锋',
+    tEn: 'Metal in Summer · Steel Tempered Under Heat',
+    imgZh: '金生夏季，外部环境热烈急促、考验密集，越在高压期越能锻造出过硬的专业锋芒。',
+    imgEn: 'Metal in Summer operates in high-tempo heat—forging rare resilience when paced with calm discipline.',
+    insZh: '抗压成长快，但长期处于催促与紧绷中容易变得急躁、硬碰硬或耗干耐心。',
+    insEn: 'Grows sharp under challenge, yet nonstop urgency can harden delivery unless cool pauses are built in.',
+    grdZh: '越忙越要留出“冷静核验窗”，用书面规则和缓冲时间化解高压下的正面摩擦。',
+    grdEn: 'Protect cool review windows and written agreements whenever external pace heats up.',
+  },
+  'Metal:autumn': {
+    tZh: '秋金澄明 · 锋利重温',
+    tEn: 'Metal in Autumn · Crisp Clarity Seeking Warmth',
+    imgZh: '金生秋季，气场清澈、原则分明、执行利落，宛如秋日晴空般讲究公允与高水准。',
+    imgEn: 'Metal in Autumn is lucid, principled, and exacting—bringing crisp clarity and high standards to every room.',
+    insZh: '判断准、不拖泥带水，但标准过高时容易让人觉得疏离、苛刻或不易亲近。',
+    insEn: 'Decisive and thorough, yet uncompromising standards can inadvertently feel cool or distant.',
+    grdZh: '在表达锋利结论前先给出一句真诚共情，让专业度与人情味并肩而行。',
+    grdEn: 'Lead with brief human warmth before delivering sharp conclusions so clarity builds trust.',
+  },
+  'Metal:winter': {
+    tZh: '冬金生水 · 智巧通透',
+    tEn: 'Metal in Winter · Clear Steel Feeding Deep Insight',
+    imgZh: '金生冬季，清冷通透、思维极富穿透力与创意表达欲，适合策略、研究与精炼输出。',
+    imgEn: 'Metal in Winter channels crisp logic into deep insight, strategy, and lucid expression.',
+    insZh: '擅长独立思考与抽丝剥茧，但长时间独处容易偏冷偏疏离，需要主动维系温暖连接。',
+    insEn: 'Independent analytical depth excels in complex craft, balanced by intentional warm community.',
+    grdZh: '把高冷思考转化为通俗易懂的分享与实践，在真实互动中获得正向滋养。',
+    grdEn: 'Translate sharp insights into accessible sharing and stay connected with energizing peers.',
+  },
+  'Water:spring': {
+    tZh: '春水润林 · 创意奔涌',
+    tEn: 'Water in Spring · Flowing Current Nourishing Growth',
+    imgZh: '水生春季，润物生发、点子与表达欲丰沛，擅长通过连接、赋能与创意推动事物成长。',
+    imgEn: 'Water in Spring feeds fresh growth—naturally inventive, communicative, and eager to spark new projects.',
+    insZh: '脑筋活、跨界力强，但向外输出的通道太多时容易顾此失彼、难以沉淀收尾。',
+    insEn: 'Abundant ideas and helpfulness can spread energy thin if finishing rituals are neglected.',
+    grdZh: '为每个创意设定明确的“交付终点线”，做完一件再开启下一件。',
+    grdEn: 'Pair every creative start with a clear finish line before launching the next stream.',
+  },
+  'Water:summer': {
+    tZh: '夏水映阳 · 灵动务实',
+    tEn: 'Water in Summer · Agile Current in High-Tempo Heat',
+    imgZh: '水生夏季，外界机会活跃、节奏明快，极考验你在快速变化中保持清醒与资源续航的能力。',
+    imgEn: 'Water in Summer moves through lively, fast-paced arenas—rewarding agility paired with steady replenishment.',
+    insZh: '对现实机会与人际动态反应敏锐，但节奏过快时容易焦虑消耗、睡眠或专注度下滑。',
+    insEn: 'Quick to read opportunities, yet nonstop pace can evaporate focus without deliberate rest.',
+    grdZh: '把“早睡、补水、留白复盘”当成硬规则，先稳住内在清凉再谈高效冲刺。',
+    grdEn: 'Treat rest, quiet review, and clear boundaries as hard rules before accelerating.',
+  },
+  'Water:autumn': {
+    tZh: '秋水澄澈 · 源深流长',
+    tEn: 'Water in Autumn · Crystal Current with Deep Source',
+    imgZh: '水生秋季，清澈见底、条理与洞察兼具，擅长在秩序清晰的体系里持续深挖与迭代。',
+    imgEn: 'Water in Autumn runs clear and steady—combining deep perception with structured, long-range thinking.',
+    insZh: '学习吸收快、逻辑严谨，适合知识密集型、策略型与需要冷静判断的长期赛道。',
+    insEn: 'Absorbs complex systems rapidly, shining in strategy, research, and calm long-term craft.',
+    grdZh: '别陷入“永远还在收集最后一份资料”，在信息达到 75% 时就用小步实践检验判断。',
+    grdEn: 'Test hypotheses in the real world once you reach 75% clarity rather than waiting for endless data.',
+  },
+  'Water:winter': {
+    tZh: '冬水归渊 · 沉潜宏阔',
+    tEn: 'Water in Winter · Deep Current Gathering Momentum',
+    imgZh: '水生冬季，潜流深广、格局开阔，外表沉静内里极具主见与独立探索能量。',
+    imgEn: 'Water in Winter runs deep and autonomous—composed outwardly while carrying vast independent momentum.',
+    insZh: '抗外界干扰能力强、思想独立，但也容易显得高冷或与外部节奏脱节。',
+    insEn: 'Self-reliant and hard to sway, yet can drift into isolation if warm external feedback is ignored.',
+    grdZh: '用清晰可落地的外部目标做“河道”，主动与务实型伙伴协作把深思转化为可见成果。',
+    grdEn: 'Give deep thinking concrete external banks by partnering with pragmatic builders who help ship.',
+  },
+};
+
+/**
+ * 10 Month-Palace Ten-God Cards (月柱天干十神 — Career / Work Arena & Public Role).
+ */
+const MONTH_TEN_GOD_SPECS: Record<string, CompactCardSpec> = {
+  比肩: {
+    tZh: '月干比肩 · 独立自主型职场格局',
+    tEn: 'Month Pillar Friend · Autonomous Peer Craft',
+    imgZh: '月柱为事业与协作宫位，透出比肩意味着你天然看重平等对话、独立负责与个人专业招牌。',
+    imgEn: 'Friend at the Month Pillar highlights a career orientation rooted in autonomy, peer respect, and self-owned craft.',
+    insZh: '适合专业深耕、独立负责模块或扁平化协作；最消耗你的是无意义的层级内耗与模糊分工。',
+    insEn: 'Thrives with clear ownership and flat collaboration; drained fastest by bureaucratic turf wars.',
+    grdZh: '学会在关键节点借力团队，别因“自己做更快”而卡在个人时间上限。',
+    grdEn: 'Leverage teammates intentionally so "I’ll do it myself" never caps your scale.',
+  },
+  劫财: {
+    tZh: '月干劫财 · 破冰竞合型职场格局',
+    tEn: 'Month Pillar Rob Wealth · High-Momentum Coalition Builder',
+    imgZh: '月柱透出劫财，赋予你在竞争活跃、需要快速破冰与整合外部人脉场域里的天然冲劲。',
+    imgEn: 'Rob Wealth at the Month Pillar brings catalytic initiative and coalition-building energy in active arenas.',
+    insZh: '行动力强、敢于直面竞争，适合开拓、商务、项目攻坚；需提前写清合作利益分配。',
+    insEn: 'Excels in outreach, launches, and competitive sprints; written alignment keeps partnerships clean.',
+    grdZh: '防范情绪上头或面子驱动下的过度承诺，聚焦真正能沉淀个人资产的主线。',
+    grdEn: 'Guard against status-driven over-commitment—focus on initiatives that compound durable value.',
+  },
+  食神: {
+    tZh: '月干食神 · 质感复利型职场格局',
+    tEn: 'Month Pillar Eating God · Craft & Reputation Compounding',
+    imgZh: '月柱透出食神，代表你习惯以作品质感、温和专业与可持续节奏在职场建立长期口碑。',
+    imgEn: 'Eating God at the Month Pillar favors sustainable pacing, refined output, and reputation built through craft.',
+    insZh: '适合产品、内容、研发、咨询、美学等靠作品说话的赛道，反感高压焦虑式短期催逼。',
+    insEn: 'Shines in craft-driven fields—product, writing, engineering, design—over high-anxiety hustle.',
+    grdZh: '在舒适节奏中主动设好商业里程碑，避免因太求安稳而错过放大影响力的窗口。',
+    grdEn: 'Pair comfortable pacing with explicit milestones so great craft also reaches its audience.',
+  },
+  伤官: {
+    tZh: '月干伤官 · 破旧立新型职场格局',
+    tEn: 'Month Pillar Hurting Officer · Original Reformer',
+    imgZh: '月柱透出伤官，自带鲜明辨识度与革新锐气，擅长发现陈旧流程的漏洞并提出突破方案。',
+    imgEn: 'Hurting Officer at the Month Pillar brings sharp originality and instinct for fixing broken conventions.',
+    insZh: '在创新、策略、创意、独立顾问与技术破题上极易脱颖而出；最怕僵化照章办事的环境。',
+    insEn: 'Stands out in innovation, strategy, and problem-solving; stifled quickly by rigid red tape.',
+    grdZh: '把犀利批评升级为“可落地的替代方案”，既保住锋芒又赢得关键支持。',
+    grdEn: 'Pair sharp critique with a concrete better prototype so originality wins allies instead of resistance.',
+  },
+  偏财: {
+    tZh: '月干偏财 · 跨界杠杆型职场格局',
+    tEn: 'Month Pillar Indirect Wealth · Opportunity & Leverage Navigator',
+    imgZh: '月柱透出偏财，让你对市场需求、资源错配与跨界整合机会具备天然的商业嗅觉。',
+    imgEn: 'Indirect Wealth at the Month Pillar sharpens market instinct, deal sense, and cross-domain leverage.',
+    insZh: '适合结果导向、弹性高、能调动多方资源的岗位或业务；不喜死板单一的重复流程。',
+    insEn: 'Thrives in outcome-driven, flexible arenas that reward resourcefulness over rigid routine.',
+    grdZh: '收拢战线、做好风险分层，让最核心的一条变现主轴先跑出稳定复利。',
+    grdEn: 'Ring-fence downside and focus on compounding your strongest value engine first.',
+  },
+  正财: {
+    tZh: '月干正财 · 务实履约型职场格局',
+    tEn: 'Month Pillar Direct Wealth · Pragmatic Stewardship',
+    imgZh: '月柱透出正财，意味着你在工作场域中重实效、讲投入产出、靠持续可靠履约赢得信任。',
+    imgEn: 'Direct Wealth at the Month Pillar anchors your work identity in reliability, ROI clarity, and steady delivery.',
+    insZh: '适合规则透明、回报可衡量的专业深耕与运营管理，擅长把混乱预算和流程理顺。',
+    insEn: 'Excels in transparent, metrics-grounded roles where disciplined stewardship compounds trust.',
+    grdZh: '在稳妥之外给新技能与长期跃迁留出试错预算，别被短期确定性锁死天花板。',
+    grdEn: 'Reserve a modest slice of time and budget for long-term skill leaps alongside steady execution.',
+  },
+  七杀: {
+    tZh: '月干七杀 · 攻坚破局型职场格局',
+    tEn: 'Month Pillar Seven Killings · High-Stakes Executor',
+    imgZh: '月柱透出七杀，赋予你在高压节点、危机处理与复杂难题前迅速集中火力的决断气质。',
+    imgEn: 'Seven Killings at the Month Pillar equips you to stay sharp under pressure and tackle tough bottlenecks head-on.',
+    insZh: '越有明确挑战与授权空间越能激发潜力；日常平淡琐事反而容易让你感到焦躁。',
+    insEn: 'Energized by clear high-stakes mandates; restless when trapped in low-impact busywork.',
+    grdZh: '给高强度冲刺配好恢复节奏与书面边界，防止长期备战透支团队和自己。',
+    grdEn: 'Build explicit recovery cycles and written boundaries so intensity never turns into chronic strain.',
+  },
+  正官: {
+    tZh: '月干正官 · 秩序担当型职场格局',
+    tEn: 'Month Pillar Direct Officer · Structured Leadership',
+    imgZh: '月柱透出正官，代表你在职场中天然重视规则透明、信用背书、权责清晰与专业声望。',
+    imgEn: 'Direct Officer at the Month Pillar reflects principled accountability, governance sense, and reputational trust.',
+    insZh: '容易获得组织与客户信任，适合承担管理把关、体系建设与长期关键项目统筹。',
+    insEn: 'Naturally trusted with governance, leadership, and high-accountability systems.',
+    grdZh: '区分“真实职责”与“他人塞来的隐性期待”，别让过度负责挤占自我空间。',
+    grdEn: 'Separate true ownership from unspoken expectations so duty never crowds out personal vitality.',
+  },
+  偏印: {
+    tZh: '月干偏印 · 深度策略型职场格局',
+    tEn: 'Month Pillar Indirect Resource · Unconventional Strategist',
+    imgZh: '月柱透出偏印，赋予你独立钻研冷门深水区、看穿表象抓住非共识规律的独特视角。',
+    imgEn: 'Indirect Resource at the Month Pillar draws you toward deep research, systems architecture, and non-consensus insight.',
+    insZh: '适合研究、架构、分析、独立创作与专业顾问，需要大块不被打断的深度工作时间。',
+    insEn: 'Shines in research, architecture, and specialized craft requiring uninterrupted deep-work blocks.',
+    grdZh: '定期把深奥洞见翻译成团队能立刻执行的一页清单，避免曲高和寡。',
+    grdEn: 'Translate complex insights into one-page actionable briefs so teammates can act on them easily.',
+  },
+  正印: {
+    tZh: '月干正印 · 体系赋能型职场格局',
+    tEn: 'Month Pillar Direct Resource · Methodology & Mentorship',
+    imgZh: '月柱透出正印，代表你擅长快速吸收体系知识、沉淀方法论并在温和协作中赋能他人。',
+    imgEn: 'Direct Resource at the Month Pillar highlights rapid learning, durable methodology, and supportive authority.',
+    insZh: '在知识密集型领域、团队辅导、内容沉淀与长期客户信任维护中具备稳定优势。',
+    insEn: 'Builds lasting influence in knowledge work, mentoring, and trust-based stewardship.',
+    grdZh: '防范“准备永远还差一点”的延迟行动，用小步发布验证来替代无限蓄力。',
+    grdEn: 'Counter over-preparation by shipping small real-world tests before the plan feels 100% complete.',
+  },
+};
+
+/**
+ * 10 Day-Branch Main-Hidden Ten-God Cards (日支主气十神 — Private / Relational Atmosphere).
+ */
+const DAY_BRANCH_TEN_GOD_SPECS: Record<string, CompactCardSpec> = {
+  比肩: {
+    tZh: '日坐比肩 · 并肩平等的关系底色',
+    tEn: 'Day Branch Friend · Equal-Partner Relational Tone',
+    imgZh: '日支主气为比肩，在亲密与密友关系中你最看重彼此独立、平等尊重与共同成长。',
+    imgEn: 'Friend in the Day Branch prizes mutual independence, horizontal respect, and growing side by side.',
+    insZh: '不喜欢单方面依附或控制，最舒服的状态是“各自精彩、关键时刻并肩扛事”。',
+    insEn: 'Thrives with a partner or close ally who stands as an equal rather than leaning passively.',
+    grdZh: '分歧时留意别演变成“谁更有理”的拉锯，先表达在意再讨论做法。',
+    grdEn: 'Watch against turning disagreements into debates over who is right—affirm care first.',
+  },
+  劫财: {
+    tZh: '日坐劫财 · 热忱直爽的关系底色',
+    tEn: 'Day Branch Rob Wealth · Candid & Spirited Relational Tone',
+    imgZh: '日支主气为劫财，私下相处重义气、讲真话、爱热闹，渴望坦诚直率的双向奔赴。',
+    imgEn: 'Rob Wealth in the Day Branch values candor, lively loyalty, and spirited directness in close ties.',
+    insZh: '愿意为亲近的人慷慨付出，但也容易因脾气来得快或好胜心触发短暂摩擦。',
+    insEn: 'Generous and protective toward loved ones, while quick sparks can flare when pride gets pinched.',
+    grdZh: '情绪上头时先暂停 10 分钟，别在争执当下说出事后后悔的重话。',
+    grdEn: 'Pause briefly when tempers rise so candid energy never lands as avoidable hurt.',
+  },
+  食神: {
+    tZh: '日坐食神 · 松弛温润的关系底色',
+    tEn: 'Day Branch Eating God · Warm & Unhurried Relational Tone',
+    imgZh: '日支主气为食神，你向往松弛、有生活烟火气、彼此滋养而不紧绷的相处氛围。',
+    imgEn: 'Eating God in the Day Branch seeks ease, shared everyday pleasures, and gentle emotional nourishment.',
+    insZh: '懂得照顾日常细节与情绪舒适度，在被理解与不被催促的关系里最为舒展。',
+    insEn: 'Shows affection through thoughtful daily care and thrives in calm, unhurried closeness.',
+    grdZh: '遇到棘手矛盾时别一味回避或拖着不谈，温和把话说明白反而更安心。',
+    grdEn: 'Address tough topics gently instead of postponing them to preserve temporary comfort.',
+  },
+  伤官: {
+    tZh: '日坐伤官 · 坦率求真的关系底色',
+    tEn: 'Day Branch Hurting Officer · Authentic & Expressive Tone',
+    imgZh: '日支主气为伤官，在亲密关系里最在意精神同频、真实不敷衍与高质量对话。',
+    imgEn: 'Hurting Officer in the Day Branch craves intellectual spark, honesty, and authentic dialogue.',
+    insZh: '爱得鲜明、表达直接，对敷衍和虚伪极度敏感；需要能接住你思维活力的伙伴。',
+    insEn: 'Expressive and allergic to superficiality, flourishing with people who welcome candid conversation.',
+    grdZh: '指出对方问题时先肯定你在意这份关系，避免挑剔语气掩盖了原本的关心。',
+    grdEn: 'Frame honest observations with explicit appreciation so directness reads as care, not criticism.',
+  },
+  偏财: {
+    tZh: '日坐偏财 · 爽朗务实的关系底色',
+    tEn: 'Day Branch Indirect Wealth · Generous & Dynamic Tone',
+    imgZh: '日支主气为偏财，相处风格大方爽快、重体验与新鲜感，习惯用实际行动表达照顾。',
+    imgEn: 'Indirect Wealth in the Day Branch brings generosity, shared adventure, and practical care.',
+    insZh: '不爱琐碎计较，愿意为共同生活投入资源与惊喜，但也需要保留各自的自由呼吸空间。',
+    insEn: 'Enjoys generous shared experiences while valuing healthy personal breathing room.',
+    grdZh: '在忙碌奔波之余留出固定的专注陪伴时间，让对方感受到稳定的在场感。',
+    grdEn: 'Protect dedicated, undistracted presence alongside practical generosity.',
+  },
+  正财: {
+    tZh: '日坐正财 · 踏实长情的关系底色',
+    tEn: 'Day Branch Direct Wealth · Steady & Devoted Tone',
+    imgZh: '日支主气为正财，看重日常可靠性、言行一致与细水长流的共同经营。',
+    imgEn: 'Direct Wealth in the Day Branch values dependability, consistency, and building a steady life together.',
+    insZh: '表达爱的方式偏务实长情，重视共同规划与现实托底，很少搞华而不实的承诺。',
+    insEn: 'Expresses care through reliable follow-through and shared practical stewardship.',
+    grdZh: '在稳妥经营生活之外，偶尔主动制造一点小浪漫或口头赞美会大幅升温。',
+    grdEn: 'Sprinkle occasional verbal warmth and small surprises into your reliable everyday rhythm.',
+  },
+  七杀: {
+    tZh: '日坐七杀 · 默契强核的关系底色',
+    tEn: 'Day Branch Seven Killings · Intense & Loyal Tone',
+    imgZh: '日支主气为七杀，你在亲密关系中自带强烈责任感与洞察力，偏爱有主见、能并肩抗风浪的伙伴。',
+    imgEn: 'Seven Killings in the Day Branch brings fierce loyalty, intensity, and respect for strong, capable partners.',
+    insZh: '一旦认定便极护短、敢担当，但内在警觉度偏高，容易在压力期不自觉提高控制欲。',
+    insEn: 'Deeply protective once trust is earned, yet stress can tighten vigilance into over-controlling.',
+    grdZh: '把“替对方做决定”换成“先问对方的想法”，松一寸反而更亲近。',
+    grdEn: 'Trade protective directing for curious listening—loosening control deepens mutual trust.',
+  },
+  正官: {
+    tZh: '日坐正官 · 守信体面的关系底色',
+    tEn: 'Day Branch Direct Officer · Respectful & Principled Tone',
+    imgZh: '日支主气为正官，最看重关系里的坦荡、信用、分寸感与彼此成就的体面格局。',
+    imgEn: 'Direct Officer in the Day Branch honors mutual respect, integrity, and clear shared commitments.',
+    insZh: '相处重承诺、讲道理，愿意维护彼此尊严；最不适应反复无常或边界模糊的拉扯。',
+    insEn: 'Thrives on reliability and dignity; unsettled most by inconsistent behavior or blurred boundaries.',
+    grdZh: '允许自己在最亲近的人面前卸下“必须完美得体”的盔甲，展示真实脆弱同样动人。',
+    grdEn: 'Let yourself drop the composed armor with trusted loved ones—honest vulnerability builds closeness.',
+  },
+  偏印: {
+    tZh: '日坐偏印 · 精神留白的关系底色',
+    tEn: 'Day Branch Indirect Resource · Deep & Space-Respecting Tone',
+    imgZh: '日支主气为偏印，渴望灵魂层面的懂得，同时极度需要不被打扰的个人独处空间。',
+    imgEn: 'Indirect Resource in the Day Branch seeks soulful understanding paired with respected solitude.',
+    insZh: '共情深但不善喧闹表达，常常在安静陪伴和深度对谈中感受到真正的亲近。',
+    insEn: 'Feels closest through quiet presence and deep conversation rather than constant chatter.',
+    grdZh: '需要独处充电时提前温柔告知对方，避免让沉默被误读成冷淡或疏远。',
+    grdEn: 'Tell loved ones warmly when you need solo recharge time so quietness is never misread as distance.',
+  },
+  正印: {
+    tZh: '日坐正印 · 滋养包容的关系底色',
+    tEn: 'Day Branch Direct Resource · Nurturing & Trust-Rooted Tone',
+    imgZh: '日支主气为正印，你向往如港湾般温暖、包容、能互相托举与安心休憩的亲密关系。',
+    imgEn: 'Direct Resource in the Day Branch cherishes warmth, emotional safety, and mutual sanctuary.',
+    insZh: '天生善于照顾与倾听，给人极强的安定感，但长期单向迁就也会悄悄消耗自己。',
+    insEn: 'Naturally comforting and attentive, yet one-sided caretaking quietly drains energy over time.',
+    grdZh: '练习坦然接受别人的照顾并说出自己的小需求，双向滋养才走得更远。',
+    grdEn: 'Practice receiving support openly and voicing your own needs so care flows both ways.',
+  },
+};
+
+function toCard(
+  category: KnowledgeCard['category'],
+  key: string,
+  spec: CompactCardSpec,
+): KnowledgeCard {
+  return {
+    id: `${category}:${key}`,
+    category,
+    key,
+    titleZh: spec.tZh,
+    titleEn: spec.tEn,
+    classicalImageZh: spec.imgZh,
+    classicalImageEn: spec.imgEn,
+    behavioralInsightZh: spec.insZh,
+    behavioralInsightEn: spec.insEn,
+    guardrailHintZh: spec.grdZh,
+    guardrailHintEn: spec.grdEn,
+  };
+}
+
+/**
+ * Deterministically selects 4 tailored classical Knowledge Cards for any valid 3-pillar or 4-pillar chart:
+ * 1. Exact 60-JiaZi Day Pillar Card (日柱意象)
+ * 2. Exact DayMaster Element × Birth Season Climate Card (月令调候意象)
+ * 3. Exact Month-Palace Ten-God Card (月柱事业宫十神)
+ * 4. Exact Day-Branch Main-Hidden Ten-God Card (日支关系宫十神)
+ * Strictly 3-pillar safe (never touches Hour Pillar).
+ */
+export function selectKnowledgeCards(chart: BaziChartResult): KnowledgeCard[] {
+  if (
+    chart.sellability === 'PREVIEW_ONLY_BLOCKED' ||
+    !chart.pillars.year ||
+    !chart.pillars.month ||
+    !chart.pillars.day ||
+    !chart.dayMaster
+  ) {
+    return [];
+  }
+
+  const cards: KnowledgeCard[] = [];
+
+  // 1. 60 JiaZi Day Pillar card
+  const dayGanZhi = chart.pillars.day.ganZhi;
+  const dayPillarSpec = SIXTY_JIAZI_SPECS[dayGanZhi];
+  if (dayPillarSpec) {
+    cards.push(toCard('day_pillar', dayGanZhi, dayPillarSpec));
+  }
+
+  // 2. Day Master Element × Birth Season card
+  const dmElement = STEM_META[chart.dayMaster.stemZh]?.element;
+  const season = BRANCH_TO_SEASON[chart.pillars.month.branchZh];
+  if (dmElement && season) {
+    const climateKey = `${dmElement}:${season}` as const;
+    const climateSpec = SEASONAL_CLIMATE_SPECS[climateKey];
+    if (climateSpec) {
+      cards.push(toCard('seasonal_climate', climateKey, climateSpec));
+    }
+  }
+
+  // 3. Month-Palace Ten-God card
+  const monthTg = chart.pillars.month.tenGodZh;
+  const monthTgSpec = MONTH_TEN_GOD_SPECS[monthTg];
+  if (monthTgSpec) {
+    cards.push(toCard('month_ten_god', monthTg, monthTgSpec));
+  }
+
+  // 4. Day-Branch Main-Hidden Ten-God card
+  const dayMainHidden =
+    chart.pillars.day.hiddenStems.find((h) => h.role === 'MAIN') ??
+    chart.pillars.day.hiddenStems[0];
+  if (dayMainHidden) {
+    const dayBrSpec = DAY_BRANCH_TEN_GOD_SPECS[dayMainHidden.tenGodZh];
+    if (dayBrSpec) {
+      cards.push(toCard('day_branch_ten_god', dayMainHidden.tenGodZh, dayBrSpec));
+    }
+  }
+
+  return cards;
+}
+
+/**
+ * Returns every card across all 4 decks (60 + 20 + 10 + 10 = 100 cards) for exhaustive test & guardrail auditing.
+ */
+export function getAllKnowledgeCards(): KnowledgeCard[] {
+  const out: KnowledgeCard[] = [];
+  for (const [k, v] of Object.entries(SIXTY_JIAZI_SPECS)) {
+    out.push(toCard('day_pillar', k, v));
+  }
+  for (const [k, v] of Object.entries(SEASONAL_CLIMATE_SPECS)) {
+    out.push(toCard('seasonal_climate', k, v));
+  }
+  for (const [k, v] of Object.entries(MONTH_TEN_GOD_SPECS)) {
+    out.push(toCard('month_ten_god', k, v));
+  }
+  for (const [k, v] of Object.entries(DAY_BRANCH_TEN_GOD_SPECS)) {
+    out.push(toCard('day_branch_ten_god', k, v));
+  }
+  return out;
+}

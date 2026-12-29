@@ -589,3 +589,35 @@ export const signupBonusClaims = pgTable('signup_bonus_claims', {
   creditsGranted: integer('credits_granted').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+/**
+ * 17. Report Follow-ups (P1-3: Ask Your Dossier — controlled Q&A anchored to delivered report snapshot).
+ */
+export const reportFollowups = pgTable(
+  'report_followups',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id),
+    userId: uuid('user_id').references(() => users.id),
+    questionText: text('question_text').notNull(),
+    answerJson: jsonb('answer_json').$type<Record<string, unknown>>(),
+    locale: text('locale').default('en').notNull(),
+    creditsCharged: integer('credits_charged').default(0).notNull(),
+    billingMode: text('billing_mode').default('free_included').notNull(), // 'free_included' | 'credits'
+    status: text('status').default('ready').notNull(), // 'pending' | 'ready' | 'failed'
+    model: text('model').default('deterministic-template').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('report_followups_order_idx').on(t.orderId, t.createdAt),
+    index('report_followups_user_idx').on(t.userId),
+    uniqueIndex('report_followups_free_order_uq')
+      .on(t.orderId)
+      .where(sql`${t.billingMode} = 'free_included' AND ${t.status} IN ('pending', 'ready')`),
+    check('report_followups_billing_mode_chk', sql`${t.billingMode} IN ('free_included', 'credits')`),
+    check('report_followups_status_chk', sql`${t.status} IN ('pending', 'ready', 'failed')`),
+    check('report_followups_credits_nonneg_chk', sql`${t.creditsCharged} >= 0`),
+  ],
+);

@@ -123,6 +123,8 @@ export function buildDeterministicFreeProfile(
   const monthTgProfile = getTenGodProfile(monthPillar.tenGodZh);
   const seasonProfile = getMonthSeasonProfile(monthPillar.branchZh);
   const structure = evidence.natalStructure;
+  const dayPillarCard = evidence.knowledgeCards?.find((c) => c.category === 'day_pillar');
+  const climateCard = evidence.knowledgeCards?.find((c) => c.category === 'seasonal_climate');
 
   if (locale === 'zh') {
     const dmZh = `${dm.stemZh}${STEM_ELEMENT_ZH[dm.stemZh] ?? ''}`;
@@ -138,7 +140,7 @@ export function buildDeterministicFreeProfile(
 
     return {
       headline: `${dmZh}日主 · ${dmProfile.archetypeZh}（${monthPillar.branchZh}月${monthPillar.tenGodZh}）`,
-      dayMasterSummary: `你的日主为「${dmZh}」（${dmProfile.archetypeZh}），${seasonProfile.seasonZh}。${dmProfile.temperamentZh}在可见的 ${totalChars} 个明面干支中，以${topDesc}最为显性；${contrastNoteZh || '地支藏干则保留了你独处时的深层动机。'}`,
+      dayMasterSummary: `你的日主为「${dmZh}」（${dmProfile.archetypeZh}），${dayPillarCard ? `日柱呈「${dayPillarCard.titleZh}」之象——${dayPillarCard.classicalImageZh}` : `${seasonProfile.seasonZh}。${dmProfile.temperamentZh}`}在可见的 ${totalChars} 个明面干支中，以${topDesc}最为显性；${contrastNoteZh || (climateCard ? `${climateCard.titleZh}：${climateCard.classicalImageZh}` : '地支藏干则保留了你独处时的深层动机。')}`,
       coreStrength: `月柱呈现「${monthPillar.ganZhi} · ${monthPillar.tenGodZh}」，与${dmZh}形成互补结构：${monthTgProfile.workStyleZh}在日常协作中，这构成了你最容易被他人识别的稳定竞争力。`,
       everydayTension: `${interactionNoteZh}${dmProfile.stressFlipZh}同时月柱「${monthPillar.tenGodZh}」在高压下也容易显露另一面：${monthTgProfile.blindSpotZh}`,
       shareCardQuote: `${dmZh}生于${monthPillar.branchZh}月：${dmProfile.archetypeZh.split(' · ')[1] ?? '明晰方向'}，顺势深耕而不被杂音牵引。`,
@@ -163,7 +165,7 @@ export function buildDeterministicFreeProfile(
 
   return {
     headline: `${dmShort} · ${dmProfile.archetypeEn} (${seasonLabel} Month · ${monthTgShort})`,
-    dayMasterSummary: `Your Day Master is ${dm.stemEn} (${dmProfile.archetypeEn}), born in ${seasonProfile.seasonEn}. ${dmProfile.temperamentEn} Across your ${totalChars} visible characters, ${topDesc} stand out most on the surface.${contrastNoteEn}`,
+    dayMasterSummary: `Your Day Master is ${dm.stemEn} (${dmProfile.archetypeEn}), ${dayPillarCard ? `anchored by ${dayPillarCard.titleEn}—${dayPillarCard.classicalImageEn}` : `born in ${seasonProfile.seasonEn}. ${dmProfile.temperamentEn}`} Across your ${totalChars} visible characters, ${topDesc} stand out most on the surface.${contrastNoteEn || (climateCard ? ` ${climateCard.titleEn}: ${climateCard.classicalImageEn}` : '')}`,
     coreStrength: `Anchored by your Month Pillar (${monthPillar.ganZhi} · ${monthPillar.tenGodEn}), your clearest edge shows up in how you operate: ${monthTgProfile.workStyleEn}`,
     everydayTension: `${interactionNoteEn}${dmProfile.stressFlipEn} On the flip side of your ${monthTgShort} Month Pillar: ${monthTgProfile.blindSpotEn}`,
     shareCardQuote: `${dmShort} in ${seasonLabel} Month: ${dmProfile.archetypeEn.split(' · ')[1] ?? 'grounded clarity'}—built for steady craft over noise.`,
@@ -205,7 +207,7 @@ export async function generateOrFallbackFreeProfile(params: {
     locale === 'zh'
       ? [
           '你是一位兼具传统子平八字功底与现代认知心理学视野的文化解读者，正在用温和、精准、非宿命论的简体中文撰写免费个人画像与样章。',
-          '【真实性与正确性红线】严格以输入的 evidence（特别是 dayMaster、monthPillar、visibleElementCounts 与 natalStructure.structuralSignaturesZh）为唯一事实来源；不得捏造原局不存在的干支或冲合关系；严禁在任何字段出现“身旺”“身弱”“喜用神”“五行缺X”“买水晶改运”“必然发财/注定”等字眼（即便是否定或免责声明也不要出现）。若 hourPillarOmitted 为 true，绝对不要出现“时柱”“晚年”“子女宫”。',
+          '【真实性与正确性红线】严格以输入的 evidence（特别是 dayMaster、monthPillar、visibleElementCounts、natalStructure.structuralSignaturesZh 以及匹配的古典知识卡片 knowledgeCards）为唯一事实来源；自然化用 knowledgeCards 中的六十甲子日柱意象与月令调候画面，但不要生硬照抄标签；不得捏造原局不存在的干支或冲合关系；严禁在任何字段出现“身旺”“身弱”“喜用神”“五行缺X”“买水晶改运”“必然发财/注定”等字眼（即便是否定或免责声明也不要出现）。若 hourPillarOmitted 为 true，绝对不要出现“时柱”“晚年”“子女宫”。',
           '【独特性 / 反巴纳姆效应法则】每一段必须体现“具体干支/十神/结构张力 → 行为机制 → 现实体感”的因果链。严禁写放之四海而皆准的星座套话（如“你外表冷静内心热情”“你重视真诚与平衡”）；如果删掉日主与月柱名后这段话能套在任何人身上，必须重写为只属于该命盘结构组合的精准描述。',
           '严格只输出一个合法 JSON 对象，必须包含且仅包含以下 8 个字符串字段（注意严格控制字数上限）：',
           '- headline (6~120字): 具备辨识度的个人画像标题，需点出日主或月令核心意象',
@@ -219,7 +221,7 @@ export async function generateOrFallbackFreeProfile(params: {
         ].join('\n')
       : [
           'You are a refined BaZi & Five Elements cultural interpreter combining classical structural precision with grounded modern psychology.',
-          'AUTHENTICITY & ACCURACY: Rely strictly on the verified evidence (dayMaster, monthPillar, visibleElementCounts, and natalStructure.structuralSignaturesEn). Never invent pillars or interactions absent from evidence. Never write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "guaranteed wealth/marriage", "身旺", "身弱", or "喜用神" anywhere (not even in disclaimers). If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", or "children palace" anywhere.',
+          'AUTHENTICITY & ACCURACY: Rely strictly on the verified evidence (dayMaster, monthPillar, visibleElementCounts, natalStructure.structuralSignaturesEn, and matched classical knowledgeCards). Weave the 60-JiaZi Day Pillar imagery and seasonal climate cues from knowledgeCards naturally into vivid prose without robotic copying. Never invent pillars or interactions absent from evidence. Never write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "guaranteed wealth/marriage", "身旺", "身弱", or "喜用神" anywhere (not even in disclaimers). If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", or "children palace" anywhere.',
           'UNIQUENESS (ANTI-BARNUM RULE): Every section must follow "Verified Chart Fact -> Behavioral Mechanism -> Concrete Everyday Pattern". Avoid generic horoscope filler ("calm outside, passionate inside"). If deleting the Day Master and Month Pillar names leaves a sentence that could describe anyone, rewrite it so it fits this specific structural signature.',
           'Return strictly one valid JSON object containing ONLY these exact 8 string keys (respect length limits):',
           '- headline (6-120 chars): distinctive title anchored to the Day Master & seasonal/Ten-God signature',

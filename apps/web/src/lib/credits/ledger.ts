@@ -935,10 +935,12 @@ export async function refundOrderCredits(params: {
   userId: string;
   orderId: string;
   idempotencyKey: string;
+  refType?: string;
   now?: Date;
   tx?: DbLike;
 }): Promise<{ ok: true; idempotent: boolean; refundedPaid: number; refundedBonus: number; refundedTotal: number } | { ok: false; error: string }> {
   const now = params.now ?? new Date();
+  const refType = params.refType ?? 'order';
   const graceExpiry = new Date(now.getTime() + 7 * 86_400_000);
   const db = params.tx ?? getDb();
 
@@ -969,7 +971,7 @@ export async function refundOrderCredits(params: {
           and(
             eq(creditLedgerEntries.userId, params.userId),
             eq(creditLedgerEntries.entryType, 'purchase_spend'),
-            eq(creditLedgerEntries.refType, 'order'),
+            eq(creditLedgerEntries.refType, refType),
             eq(creditLedgerEntries.refId, params.orderId),
           ),
         )
@@ -1071,7 +1073,7 @@ export async function refundOrderCredits(params: {
         deltaBonus: refundedBonus,
         paidBalanceAfter: nextPaid,
         bonusBalanceAfter: nextBonus,
-        refType: 'order',
+        refType,
         refId: params.orderId,
         lotAllocations: restoredAllocs,
         metadata: {
@@ -1112,7 +1114,7 @@ export async function refundOrderCredits(params: {
       if (
         e.userId === params.userId &&
         e.entryType === 'purchase_spend' &&
-        e.refType === 'order' &&
+        e.refType === refType &&
         e.refId === params.orderId
       ) {
         spendEntry = e;
@@ -1205,7 +1207,7 @@ export async function refundOrderCredits(params: {
       deltaBonus: refundedBonus,
       paidBalanceAfter: acc.paidBalance,
       bonusBalanceAfter: acc.bonusBalance,
-      refType: 'order',
+      refType,
       refId: params.orderId,
       lotAllocations: restoredAllocs,
       metadata: {

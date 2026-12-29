@@ -71,6 +71,7 @@ describePg('Real PostgreSQL Integration Suite (P0/P1/AC Coverage)', () => {
     const db = getDb();
     if (!db) return;
     if (createdOrderIds.length) {
+      await db.delete(schema.reportFollowups).where(inArray(schema.reportFollowups.orderId, createdOrderIds));
       await db.delete(schema.paymentRefunds).where(inArray(schema.paymentRefunds.orderId, createdOrderIds));
       await db.delete(schema.emailDeliveries).where(inArray(schema.emailDeliveries.orderId, createdOrderIds));
       await db.delete(schema.reportAccessTokens).where(inArray(schema.reportAccessTokens.orderId, createdOrderIds));

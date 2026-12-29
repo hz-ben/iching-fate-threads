@@ -271,6 +271,26 @@ export interface NatalStructureSummary {
   structuralSignaturesEn: string[];
 }
 
+export type KnowledgeCardCategory =
+  | 'day_pillar'
+  | 'seasonal_climate'
+  | 'month_ten_god'
+  | 'day_branch_ten_god';
+
+export interface KnowledgeCard {
+  id: string;
+  category: KnowledgeCardCategory;
+  key: string;
+  titleZh: string;
+  titleEn: string;
+  classicalImageZh: string;
+  classicalImageEn: string;
+  behavioralInsightZh: string;
+  behavioralInsightEn: string;
+  guardrailHintZh: string;
+  guardrailHintEn: string;
+}
+
 export interface InterpretationEvidence {
   rulesetVersion: string;
   chartFingerprint: string;
@@ -279,6 +299,7 @@ export interface InterpretationEvidence {
   dayMaster: BaziChartResult['dayMaster'];
   visibleElementCounts: Record<ElementEn, number> | null;
   natalStructure?: NatalStructureSummary;
+  knowledgeCards?: KnowledgeCard[];
   chapters: ChapterEvidence[];
 }
 
@@ -395,6 +416,7 @@ export interface TimingInterpretationEvidence {
   dayMaster: BaziChartResult['dayMaster'];
   visibleElementCounts: Record<ElementEn, number> | null;
   almanac: TimingAlmanacSnapshot | null;
+  knowledgeCards?: KnowledgeCard[];
   chapters: TimingChapterEvidence[];
 }
 

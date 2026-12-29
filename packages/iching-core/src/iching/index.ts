@@ -1,5 +1,8 @@
 import { cast, read, type LineValue } from 'iching-kit';
 import { ICHING_RULESET_VERSION, LIB_VERSIONS } from '../constants';
+import { getHexagramClassicalRef, type HexagramClassicalRef } from './hexagram-refs';
+
+export { getAllHexagramClassicalRefs, getHexagramClassicalRef, type HexagramClassicalRef } from './hexagram-refs';
 
 export type CoinLine = 6 | 7 | 8 | 9;
 
@@ -18,6 +21,7 @@ export interface IChingCastResult {
     guaCi: string;
     yaoCi: string[];
     yong?: string;
+    classicalRef?: HexagramClassicalRef;
   };
   relatingHexagram: {
     id: number;
@@ -26,6 +30,7 @@ export interface IChingCastResult {
     keyword: string;
     binary: string;
     guaCi: string;
+    classicalRef?: HexagramClassicalRef;
   } | null;
   readingRule: {
     source: string;
@@ -83,6 +88,9 @@ export function castAndReadHexagram(rawLines: readonly number[]): IChingCastResu
   const readRes = read(castRes);
 
   const hasMoving = castRes.moving.length > 0;
+  const primaryRef = getHexagramClassicalRef(castRes.primary.id);
+  const relatingRef = hasMoving && castRes.changed ? getHexagramClassicalRef(castRes.changed.id) : null;
+
   return {
     rulesetVersion: ICHING_RULESET_VERSION,
     ichingKitVersion: LIB_VERSIONS.ichingKit,
@@ -98,6 +106,7 @@ export function castAndReadHexagram(rawLines: readonly number[]): IChingCastResu
       guaCi: castRes.primary.guaCi,
       yaoCi: [...castRes.primary.yaoCi],
       ...(castRes.primary.yong ? { yong: castRes.primary.yong } : {}),
+      ...(primaryRef ? { classicalRef: primaryRef } : {}),
     },
     relatingHexagram:
       hasMoving && castRes.changed
@@ -108,6 +117,7 @@ export function castAndReadHexagram(rawLines: readonly number[]): IChingCastResu
             keyword: castRes.changed.keyword,
             binary: castRes.changed.binary,
             guaCi: castRes.changed.guaCi,
+            ...(relatingRef ? { classicalRef: relatingRef } : {}),
           }
         : null,
     readingRule: {

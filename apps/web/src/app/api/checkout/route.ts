@@ -7,6 +7,7 @@ import { getCreditBalanceSummary, hasActiveDebtOrOpenDispute } from '@/lib/credi
 import { MIN_DIRECT_PAYMENT_CENTS } from '@/lib/credits/packs';
 import { attachTopupProviderCheckout, createTopupOrder } from '@/lib/credits/topups';
 import { generateOrFallbackFreeProfile } from '@/lib/free-profile-gen';
+import { FocusContextSchema, normalizeFocusContext } from '@/lib/focus-context';
 import { checkIpRateLimit, getClientIp } from '@/lib/guardrails';
 import { getFreePromptVersion, getLocaleFromRequest } from '@/lib/i18n';
 import { createOrderSessionToken, orderSessionCookieHeader } from '@/lib/order-auth';
@@ -29,6 +30,7 @@ const CheckoutReqSchema = z.object({
   locale: z.enum(['en', 'zh']).optional(),
   productType: z.enum(['natal_blueprint', 'timing_almanac']).optional(),
   threePillarAcknowledged: z.boolean().optional(),
+  focusContext: FocusContextSchema.optional(),
   attribution: z
     .object({
       utmSource: z.string().max(120).optional(),
@@ -59,9 +61,17 @@ export async function POST(req: Request) {
   } catch (err) {
     const reqLocale = getLocaleFromRequest(req);
     if (err instanceof ZodError) {
+      const onlyFocusIssue =
+        err.issues.length > 0 && err.issues.every((i) => i.path[0] === 'focusContext');
       return NextResponse.json(
         {
-          error: reqLocale === 'zh' ? '请提供有效的邮箱和命盘 ID。' : 'Valid email and chartId are required.',
+          error: onlyFocusIssue
+            ? reqLocale === 'zh'
+              ? '定制关注议题最多选择 2 项，补充说明不超过 120 字。'
+              : 'Focus context allows at most 2 topics and a 120-character note.'
+            : reqLocale === 'zh'
+              ? '请提供有效的邮箱和命盘 ID。'
+              : 'Valid email and chartId are required.',
           issues: err.issues,
         },
         { status: 400 },
@@ -156,6 +166,13 @@ export async function POST(req: Request) {
   const priceCredits = productMeta.priceCredits;
   const orderSessToken = createOrderSessionToken();
   const anonId = (actor.visitorTokenHash ?? actor.userId ?? 'anon').slice(0, 16);
+  const focusContext = normalizeFocusContext(body.focusContext);
+  const orderAttribution: Record<string, unknown> = {
+    ...(body.attribution ?? {}),
+    productType,
+    settlementMode: 'credits',
+    ...(focusContext ? { focusContext } : {}),
+  };
 
   // Path 1: Authenticated user with sufficient credits -> SINGLE atomic transaction (zero orphan orders)
   if (actor.userId) {
@@ -183,7 +200,7 @@ export async function POST(req: Request) {
         productType,
         priceCredits,
         currency: productMeta.currency,
-        attribution: { ...(body.attribution ?? {}), productType, settlementMode: 'credits' },
+        attribution: orderAttribution,
       });
 
       if (settled.ok) {
@@ -200,7 +217,14 @@ export async function POST(req: Request) {
           eventName: 'checkout_started',
           visitorAnonId: anonId,
           chartId: chart.id,
-          properties: { orderId: settled.order.id, mode: 'credits', sellability: chart.sellability, productType },
+          properties: {
+            orderId: settled.order.id,
+            mode: 'credits',
+            sellability: chart.sellability,
+            productType,
+            hasFocusContext: Boolean(focusContext),
+            focusTopicCount: focusContext?.topics.length ?? 0,
+          },
         });
         return NextResponse.json(
           {
@@ -286,7 +310,7 @@ export async function POST(req: Request) {
     amountCents: payCents,
     priceCredits,
     currency: productMeta.currency,
-    attribution: { ...(body.attribution ?? {}), productType, settlementMode: 'credits' },
+    attribution: orderAttribution,
   });
 
   const topup = await createTopupOrder({
@@ -330,6 +354,8 @@ export async function POST(req: Request) {
       productType,
       shortfallCredits,
       payCents,
+      hasFocusContext: Boolean(focusContext),
+      focusTopicCount: focusContext?.topics.length ?? 0,
     },
   });
 

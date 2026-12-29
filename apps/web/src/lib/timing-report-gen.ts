@@ -5,8 +5,13 @@ import type {
 } from '@iching/core';
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
-import { resolveLanguageModel } from './ai-provider';
+import { resolveLanguageModel, resolvePaidChapterTier } from './ai-provider';
 import { getDayMasterProfile } from './bazi-trait-bank';
+import {
+  formatFocusContextForPrompt,
+  formatFocusTopicsLabel,
+  type FocusContext,
+} from './focus-context';
 import { ELEMENT_ZH, STEM_ELEMENT_ZH, type Locale } from './i18n';
 import {
   TIMING_ONLY_FORBIDDEN_PATTERNS,
@@ -264,11 +269,15 @@ export function buildDeterministicTimingChapter(
   evidence: TimingInterpretationEvidence,
   lockedSample: StoredFreeProfile,
   locale: Locale,
+  focusContext?: FocusContext,
 ): PaidReportChapter {
   const almanac = evidence.almanac!;
   const scopePrefixZh = evidence.hourPillarOmitted ? '【三柱稳定核验版 · 聚焦年/月/日 6 字】' : '';
   const scopePrefixEn = evidence.hourPillarOmitted ? '[Verified 3-Pillar Scope · Year, Month & Day Pillars] ' : '';
   const dmProfile = getDayMasterProfile(evidence.dayMaster?.stemZh);
+  const dayPillarCard = evidence.knowledgeCards?.find((c) => c.category === 'day_pillar');
+  const climateCard = evidence.knowledgeCards?.find((c) => c.category === 'seasonal_climate');
+  const focusLabel = formatFocusTopicsLabel(focusContext, locale);
 
   if (locale === 'zh') {
     const dmZh = evidence.dayMaster
@@ -289,7 +298,7 @@ export function buildDeterministicTimingChapter(
           `基准日期：${almanac.asOfDate}`,
           evidence.hourPillarOmitted ? '核验范围：3 柱 / 6 字' : '核验范围：4 柱 / 8 字',
         ],
-        body: `${scopePrefixZh}本节浓缩你本命结构中最具实用价值的精华，并与购前锁定画像「${lockedSample.profileContent.headline}」保持完全一致。${lockedSample.profileContent.dayMasterSummary}${sigs[0] ? `核心结构坐标：${sigs[0]}。` : ''}`,
+        body: `${scopePrefixZh}本节浓缩你本命结构中最具实用价值的精华，并与购前锁定画像「${lockedSample.profileContent.headline}」保持完全一致。${dayPillarCard ? `你的日柱呈现「${dayPillarCard.titleZh}」意象：${dayPillarCard.classicalImageZh}` : lockedSample.profileContent.dayMasterSummary}${sigs[0] ? `核心结构坐标：${sigs[0]}。` : ''}`,
         subsections: [
           {
             heading: '核心优势杠杆（顺风月如何放大）',
@@ -352,7 +361,9 @@ export function buildDeterministicTimingChapter(
           nxtYr
             ? `在 ${nxtYr.liChunDate} 立春前后预留一次半天复盘，明确哪些旧承诺需要体面收尾，哪些新方向值得投入。`
             : `每季度对照 ${curYr.ganZhi} 年「${curYr.tenGodZh}」主题复盘一次，确保精力优先分配给高复利事项。`,
-          '遇到与原局产生相冲/相刑/天克地冲的节点时，优先通过书面确认、拆分步骤和预留缓冲时间来降低摩擦。',
+          focusLabel
+            ? `结合你当下重点关注的「${focusLabel}」，把年度核心动作拆成 2 个可衡量里程碑，在变动留心月优先守稳底线、在顺行月集中推进。`
+            : '遇到与原局产生相冲/相刑/天克地冲的节点时，优先通过书面确认、拆分步骤和预留缓冲时间来降低摩擦。',
         ],
         reflectionQuestions: [
           `面对当前 ${curYr.ganZhi} 年「${curYr.tenGodZh}」流年主题，你最想在接下来 12 个月里夯实哪一项长期能力？`,
@@ -454,7 +465,7 @@ export function buildDeterministicTimingChapter(
         `Reference Date: ${almanac.asOfDate}`,
         evidence.hourPillarOmitted ? 'Scope: 3 Pillars / 6 Chars' : 'Scope: 4 Pillars / 8 Chars',
       ],
-      body: `${scopePrefixEn}This opening chapter distills the highest-signal essentials from your natal chart, aligned verbatim with "${lockedSample.profileContent.headline}". ${lockedSample.profileContent.dayMasterSummary}${sigs[0] ? ` Key structural coordinate: ${sigs[0]}.` : ''}`,
+      body: `${scopePrefixEn}This opening chapter distills the highest-signal essentials from your natal chart, aligned verbatim with "${lockedSample.profileContent.headline}". ${dayPillarCard ? `${dayPillarCard.titleEn}: ${dayPillarCard.classicalImageEn}` : lockedSample.profileContent.dayMasterSummary}${climateCard ? ` (${climateCard.titleEn}).` : ''}${sigs[0] ? ` Key structural coordinate: ${sigs[0]}.` : ''}`,
       subsections: [
         {
           heading: 'Primary Leverage Strength (What to Compound)',
@@ -517,7 +528,9 @@ export function buildDeterministicTimingChapter(
         nxtYr
           ? `Schedule a half-day review around ${nxtYr.liChunDate} (LiChun) to close outdated commitments and set 2–3 clear focus goals.`
           : `Run a brief quarterly review anchored to ${curYr.ganZhi}'s ${curYr.tenGodEn.split('(')[0].trim()} theme to prune distractions.`,
-        'During active clash or FanYin windows, slow down irreversible agreements and confirm expectations in writing.',
+        focusLabel
+          ? `Anchored to your stated focus (${focusLabel}), translate this year’s rhythm into two measurable milestones—shipping in supportive months and verifying carefully in active-shift windows.`
+          : 'During active clash or FanYin windows, slow down irreversible agreements and confirm expectations in writing.',
       ],
       reflectionQuestions: [
         `How can you align your top goal over the next 12 months with this ${curYr.ganZhi} ${curYr.tenGodEn.split('(')[0].trim()} theme?`,
@@ -609,13 +622,14 @@ export async function generateTimingAlmanacChapter(params: {
   locale: Locale;
   orderId: string;
   priorChapters?: PriorChapterSummary[];
+  focusContext?: FocusContext;
 }): Promise<PaidReportChapter> {
-  const { chEv, evidence, lockedSample, locale, orderId, priorChapters = [] } = params;
+  const { chEv, evidence, lockedSample, locale, orderId, priorChapters = [], focusContext } = params;
   const key = `ch${chEv.chapter}`;
-  const resolved = resolveLanguageModel('paid');
+  const resolved = resolveLanguageModel(resolvePaidChapterTier('timing_almanac', chEv.chapter));
 
   if (!resolved) {
-    const chObj = buildDeterministicTimingChapter(chEv, evidence, lockedSample, locale);
+    const chObj = buildDeterministicTimingChapter(chEv, evidence, lockedSample, locale, focusContext);
     const check = validateTimingChapterOutput(chObj, evidence, { chEv });
     if (!check.valid) {
       throw new Error(`Timing fallback validator failed on ${key}: ${check.violations.join('; ')}`);
@@ -647,7 +661,7 @@ export async function generateTimingAlmanacChapter(params: {
     locale === 'zh'
       ? [
           '你是一位兼具传统子平历法功底与现代时间管理视野的资深撰稿人，正在用温和、锐利、务实、非宿命论的简体中文撰写《岁时历》（流年与滚动 12 个节气流月指南）的单个章节。',
-          '【真实性与正确性红线】严格以输入的 allowedFacts（日主、流年/跨年立春干支、流月十神、地支冲合害刑/半合、天干五合/相冲、天克地冲/伏吟、以及 annualMonthOverlap 岁/月双重引动）为唯一事实依据；不得捏造任何未在 allowedFacts 中出现的冲合或年份；必须保持与 lockedFreeProfile 同源一致。严禁在任何字段出现“身旺”“身弱”“喜用神”“五行缺X”“十年大运”“起运年龄”等字眼；不提供投资/医疗诊断建议。若 hourPillarOmitted 为 true，绝对不要出现“时柱”“晚年”“子女宫”。',
+          '【真实性与正确性红线】严格以输入的 allowedFacts（日主、古典知识卡片 knowledgeCards、流年/跨年立春干支、流月十神、地支冲合害刑/半合、天干五合/相冲、天克地冲/伏吟、以及 annualMonthOverlap 岁/月双重引动）为唯一事实依据；第 1 章须自然化用 knowledgeCards 中的六十甲子日柱与月令调候意象；不得捏造任何未在 allowedFacts 中出现的冲合或年份；必须保持与 lockedFreeProfile 同源一致。严禁在任何字段出现“身旺”“身弱”“喜用神”“五行缺X”“十年大运”“起运年龄”等字眼；不提供投资/医疗诊断建议。若 hourPillarOmitted 为 true，绝对不要出现“时柱”“晚年”“子女宫”。',
           '【独特性与专业推演法则】严格按“具体流年/流月干支十神与原局互动 → 引动对应宫位（年=外部环境/长辈，月=事业工作节奏，日=个人心态与亲密协作）的机制 → 现实生活/职场具体体现 → 可执行应对策略”展开。严禁千篇一律的星座/鸡汤套话（如“保持心态平稳、多复盘”）；逐月卡片的 focus 与 precaution 必须结合该月真实干支、十神与互动信号（尤其是天克地冲、合日主、岁/月双重引动）写出明显区分度。',
           '【跨章连贯与去重】参考 priorChapters 中前序章节已写过的核心结论与建议，本章严禁重复相同建议或相同比喻，确保整本 5 章读起来如同一部结构递进的完整年历手册。',
           '严格只输出一个合法 JSON 对象（不要使用 Markdown 代码块，不要传 null 或空字符串），必须包含以下全部 8 个字段：',
@@ -664,7 +678,7 @@ export async function generateTimingAlmanacChapter(params: {
         ].join('\n')
       : [
           'You are a senior BaZi & solar-term strategist writing one chapter of "The Timing Almanac" (Annual & Rolling 12-Month Solar-Term Guide) in grounded, vivid, plain English.',
-          'AUTHENTICITY & ACCURACY: Rely strictly on allowedFacts (Day Master, current/next solar-year GanZhi, monthly Ten Gods, branch clash/combine/harm/punishment/half-harmony, stem combinations/clashes, FanYin/FuYin, and annualMonthOverlap dual activations). Never invent interactions absent from allowedFacts, and stay aligned with lockedFreeProfile. NEVER write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "dayun", "10-year luck", "starting age", "身旺", "身弱", or "喜用神" anywhere; never give medical or investment advice. If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", "late life", or "children palace" anywhere.',
+          'AUTHENTICITY & ACCURACY: Rely strictly on allowedFacts (Day Master, matched classical knowledgeCards, current/next solar-year GanZhi, monthly Ten Gods, branch clash/combine/harm/punishment/half-harmony, stem combinations/clashes, FanYin/FuYin, and annualMonthOverlap dual activations). In Chapter 1, weave the 60-JiaZi Day Pillar and seasonal climate imagery from knowledgeCards naturally into the natal baseline. Never invent interactions absent from allowedFacts, and stay aligned with lockedFreeProfile. NEVER write "favorable element", "lucky element", "strong chart", "weak chart", "missing luck", "dayun", "10-year luck", "starting age", "身旺", "身弱", or "喜用神" anywhere; never give medical or investment advice. If hourPillarOmitted is true, NEVER write "Hour Pillar", "late-life", "late life", or "children palace" anywhere.',
           'UNIQUENESS (ANTI-BARNUM METHOD): Follow "Verified Transit Fact & Natal Palace Activated (Year=outer environment, Month=career/work rhythm, Day=self & close ties) -> Behavioral Mechanism -> Concrete Action/Guardrail". Avoid generic calendar clichés ("stay calm and reflect"). In monthly chapters, make every month’s focus and precaution distinctly reflect its exact GanZhi, Ten God, and interactions (especially FanYin, Day-Master stem combines, and Annual×Monthly overlaps).',
           'CROSS-CHAPTER COHERENCE: Review priorChapters and do NOT repeat earlier takeaways, metaphors, or action items—build progressively across Chapters 1–5.',
           'Return strictly one valid JSON object (no markdown fences, no null values, no empty strings) with ALL 8 required keys:',
@@ -680,6 +694,7 @@ export async function generateTimingAlmanacChapter(params: {
           '- reflectionQuestions (array of strings, 8-200 chars each: 1-2 for Ch1-4, 3-4 for Ch5)',
         ].join('\n');
 
+  const focusPromptBlock = formatFocusContextForPrompt(focusContext, locale, evidence.hourPillarOmitted);
   let lastErr: unknown = null;
   let previousViolations: string[] = [];
 
@@ -691,6 +706,7 @@ export async function generateTimingAlmanacChapter(params: {
         lockedFreeProfile: lockedSample.profileContent,
         hourPillarOmitted: evidence.hourPillarOmitted,
         ...(priorChapters.length > 0 ? { priorChapters } : {}),
+        ...(focusPromptBlock ? { userFocusContext: focusPromptBlock } : {}),
       };
       if (previousViolations.length > 0) {
         promptPayload.correctionRequired = {
