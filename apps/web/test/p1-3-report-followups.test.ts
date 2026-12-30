@@ -9,6 +9,7 @@ import {
 } from '../src/app/api/reports/[orderId]/followups/route';
 import { POST as postStripeWebhookRoute } from '../src/app/api/webhooks/stripe/route';
 import { deleteUserAccountCompletely } from '../src/lib/auth/account-delete';
+import { resolveFallbackLanguageModel } from '../src/lib/ai-provider';
 import { createAuthSession, findOrCreateUserByEmail, sessionCookieHeader } from '../src/lib/auth/session';
 import {
   __resetCreditsMemoryForTests,
@@ -636,5 +637,23 @@ describe('P1-3: Ask Your Dossier — Controlled Report Follow-Ups & Credits Bill
     expect(generateTextMock).toHaveBeenCalledTimes(2);
     expect(result.model).toBe('gemini-3.5-flash-lite');
     expect(result.answer.headlineConclusion).toContain('Geng');
+  });
+
+  it('Resolves cross-provider DeepSeek fallback with json_object mode (supportsStructuredOutputs=false)', () => {
+    process.env.AI_GATEWAY_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+    process.env.AI_GATEWAY_API_KEY = 'gemini-test-key';
+    process.env.AI_SUPPORTS_STRUCTURED_OUTPUTS = 'true';
+    process.env.AI_FALLBACK_BASE_URL = 'https://api.deepseek.com/v1';
+    process.env.AI_FALLBACK_API_KEY = 'deepseek-test-key';
+    process.env.AI_FALLBACK_MODEL = 'deepseek-chat';
+
+    const fb = resolveFallbackLanguageModel('gemini-3-flash-preview');
+    expect(fb).not.toBeNull();
+    expect(fb?.modelId).toBe('deepseek-chat');
+    expect(fb?.supportsStructuredOutputs).toBe(false);
+
+    // Without AI_FALLBACK_API_KEY on remote fallback URL, returns null (never leaks primary key to another vendor)
+    delete process.env.AI_FALLBACK_API_KEY;
+    expect(resolveFallbackLanguageModel('gemini-3-flash-preview')).toBeNull();
   });
 });

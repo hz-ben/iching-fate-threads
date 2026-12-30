@@ -56,8 +56,13 @@ export function getAiProviderMode(): AiProviderMode {
  * - Google Gemini OpenAI endpoint & OpenAI official support `true` (`json_schema`).
  * - Override explicitly via AI_SUPPORTS_STRUCTURED_OUTPUTS=true|false.
  */
-export function detectStructuredOutputsSupport(baseURL: string): boolean {
-  const override = process.env.AI_SUPPORTS_STRUCTURED_OUTPUTS?.trim().toLowerCase();
+export function detectStructuredOutputsSupport(
+  baseURL: string,
+  overrideRaw?: string | null,
+): boolean {
+  const raw =
+    overrideRaw === undefined ? process.env.AI_SUPPORTS_STRUCTURED_OUTPUTS : overrideRaw ?? undefined;
+  const override = raw?.trim().toLowerCase();
   if (override === 'true' || override === '1') return true;
   if (override === 'false' || override === '0') return false;
 
@@ -121,10 +126,43 @@ export function resolveLanguageModel(tier: AiModelTier): ResolvedLanguageModel |
 
 /**
  * Resolves the backup LLM model used when the primary model fails due to upstream
- * 503/429/404/timeout errors. Defaults to `AI_FALLBACK_MODEL` -> `FREE_PROFILE_MODEL`.
- * Returns null if identical to `primaryModelId` or in deterministic_fallback mode.
+ * 503/429/404/timeout errors.
+ *
+ * Supports two modes:
+ * 1. Cross-provider fallback: set `AI_FALLBACK_BASE_URL` + `AI_FALLBACK_API_KEY` + `AI_FALLBACK_MODEL`
+ *    (e.g. DeepSeek `https://api.deepseek.com/v1` + `deepseek-chat` backing up Gemini).
+ * 2. Same-provider fallback: omit `AI_FALLBACK_BASE_URL`; falls back to `AI_FALLBACK_MODEL` -> `FREE_PROFILE_MODEL`
+ *    on the primary gateway (unless identical to `primaryModelId`).
  */
 export function resolveFallbackLanguageModel(primaryModelId: string): ResolvedLanguageModel | null {
+  const fallbackBaseURL = process.env.AI_FALLBACK_BASE_URL?.trim().replace(/\/$/, '');
+  if (fallbackBaseURL) {
+    const fallbackApiKey = process.env.AI_FALLBACK_API_KEY?.trim();
+    const isLocalHost = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(fallbackBaseURL);
+    if (!fallbackApiKey && !isLocalHost) {
+      return null;
+    }
+    const fallbackModelId =
+      process.env.AI_FALLBACK_MODEL?.trim() ||
+      (fallbackBaseURL.toLowerCase().includes('deepseek') ? 'deepseek-chat' : getAiModelId('free'));
+    const supportsStructuredOutputs = detectStructuredOutputsSupport(
+      fallbackBaseURL,
+      process.env.AI_FALLBACK_SUPPORTS_STRUCTURED_OUTPUTS ?? null,
+    );
+    const provider = createOpenAICompatible({
+      name: 'fallback-ai-gateway',
+      baseURL: fallbackBaseURL,
+      apiKey: fallbackApiKey || 'local-dev-key',
+      supportsStructuredOutputs,
+    });
+    return {
+      model: provider.chatModel(fallbackModelId),
+      modelId: fallbackModelId,
+      mode: 'local_gateway',
+      supportsStructuredOutputs,
+    };
+  }
+
   const mode = getAiProviderMode();
   if (mode === 'deterministic_fallback') {
     return null;
