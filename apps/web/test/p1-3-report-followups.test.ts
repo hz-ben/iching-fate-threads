@@ -9,7 +9,7 @@ import {
 } from '../src/app/api/reports/[orderId]/followups/route';
 import { POST as postStripeWebhookRoute } from '../src/app/api/webhooks/stripe/route';
 import { deleteUserAccountCompletely } from '../src/lib/auth/account-delete';
-import { resolveFallbackLanguageModel } from '../src/lib/ai-provider';
+import { isRetryableUpstreamModelError, resolveFallbackLanguageModel } from '../src/lib/ai-provider';
 import { createAuthSession, findOrCreateUserByEmail, sessionCookieHeader } from '../src/lib/auth/session';
 import {
   __resetCreditsMemoryForTests,
@@ -655,5 +655,13 @@ describe('P1-3: Ask Your Dossier — Controlled Report Follow-Ups & Credits Bill
     // Without AI_FALLBACK_API_KEY on remote fallback URL, returns null (never leaks primary key to another vendor)
     delete process.env.AI_FALLBACK_API_KEY;
     expect(resolveFallbackLanguageModel('gemini-3-flash-preview')).toBeNull();
+
+    // Structured AI SDK 404 error without numeric status in message still triggers fallback
+    const apiErr = Object.assign(
+      new Error('This model models/gemini-2.5-pro is no longer available to new users.'),
+      { name: 'AI_APICallError', statusCode: 404 },
+    );
+    expect(isRetryableUpstreamModelError(apiErr)).toBe(true);
+    expect(isRetryableUpstreamModelError(new Error('Follow-up validator failed: bad term'))).toBe(false);
   });
 });

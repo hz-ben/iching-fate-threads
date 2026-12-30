@@ -176,7 +176,7 @@ export function resolveFallbackLanguageModel(primaryModelId: string): ResolvedLa
 
 /**
  * Identifies upstream provider/network errors (503 high demand, 429 quota, 404 deprecated,
- * timeouts, socket resets) that warrant falling back to the backup LLM model.
+ * timeouts, socket resets, AI SDK APICallError/RetryError) that warrant falling back to the backup LLM model.
  */
 export function isRetryableUpstreamModelError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? '');
@@ -188,7 +188,34 @@ export function isRetryableUpstreamModelError(err: unknown): boolean {
   ) {
     return false;
   }
-  return /(503|429|404|500|502|504|Service Unavailable|high demand|quota|timed out|timeout|ECONNRESET|ETIMEDOUT|fetch failed|APICallError)/i.test(
+
+  // Inspect structured AI SDK error fields (APICallError / RetryError / cause) because
+  // err.message often contains only the provider prose without the numeric HTTP status code.
+  const inspectable = [
+    err,
+    (err as { lastError?: unknown } | null)?.lastError,
+    (err as { cause?: unknown } | null)?.cause,
+  ];
+  for (const item of inspectable) {
+    if (!item || typeof item !== 'object') continue;
+    const status = (item as { statusCode?: unknown; status?: unknown }).statusCode ??
+      (item as { status?: unknown }).status;
+    if (
+      typeof status === 'number' &&
+      (status === 404 || status === 408 || status === 429 || status >= 500)
+    ) {
+      return true;
+    }
+    const name = (item as { name?: unknown }).name;
+    if (
+      typeof name === 'string' &&
+      /(APICallError|RetryError|AbortError|TimeoutError)/i.test(name)
+    ) {
+      return true;
+    }
+  }
+
+  return /(503|429|404|500|502|504|Service Unavailable|high demand|no longer available|not found|overloaded|rate limit|quota|timed out|timeout|ECONNRESET|ETIMEDOUT|fetch failed|APICallError)/i.test(
     msg,
   );
 }
