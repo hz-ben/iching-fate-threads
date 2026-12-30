@@ -9,6 +9,7 @@ import {
   verifyOrderSessionCookie,
 } from '@/lib/order-auth';
 import { getTopupOrderById } from '@/lib/credits/topups';
+import { runReportJobWorker } from '@/lib/paid-report-gen';
 import { getOrderProductType, REPORT_PRODUCTS } from '@/lib/products';
 import {
   getOrderById,
@@ -47,6 +48,24 @@ export async function GET(
 
   const job = await getReportJobByOrderId(order.id);
   const completedSections = job ? Object.keys(job.sectionCheckpoints).length : 0;
+
+  // Opportunistically resume due failed_retryable / queued / stale-lease jobs on Railway
+  // without requiring an external cron scheduler. Lease lock inside runReportJobWorker guarantees single execution.
+  if (process.env.NODE_ENV !== 'test' && job && isOrderEntitled(order)) {
+    const now = new Date();
+    const isDueRetry =
+      job.status === 'failed_retryable' && (!job.nextRetryAt || job.nextRetryAt <= now);
+    const isUnclaimedPending =
+      job.status === 'pending' && (!job.leaseExpiresAt || job.leaseExpiresAt <= now);
+    const isStaleGenerating =
+      (job.status === 'generating' || job.status === 'validating') &&
+      Boolean(job.leaseExpiresAt && job.leaseExpiresAt <= now);
+    if (isDueRetry || isUnclaimedPending || isStaleGenerating) {
+      void runReportJobWorker(job.id).catch((err) => {
+        console.error('[order-status] Background report job auto-resume failed:', err);
+      });
+    }
+  }
 
   // Issue formal browser access token only when order entitlement is active & not deleted
   const headers: Record<string, string> = {};
