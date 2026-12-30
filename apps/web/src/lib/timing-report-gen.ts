@@ -5,7 +5,12 @@ import type {
 } from '@iching/core';
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
-import { resolveLanguageModel, resolvePaidChapterTier } from './ai-provider';
+import {
+  isRetryableUpstreamModelError,
+  resolveFallbackLanguageModel,
+  resolveLanguageModel,
+  resolvePaidChapterTier,
+} from './ai-provider';
 import { getDayMasterProfile } from './bazi-trait-bank';
 import {
   formatFocusContextForPrompt,
@@ -647,7 +652,6 @@ export async function generateTimingAlmanacChapter(params: {
     return chObj;
   }
 
-  const { model, modelId } = resolved;
   const isMonthlyChapter = chEv.chapter === 3 || chEv.chapter === 4;
   const monthsSlice =
     chEv.chapter === 3
@@ -694,11 +698,15 @@ export async function generateTimingAlmanacChapter(params: {
           '- reflectionQuestions (array of strings, 8-200 chars each: 1-2 for Ch1-4, 3-4 for Ch5)',
         ].join('\n');
 
+  let activeResolved = resolved;
   const focusPromptBlock = formatFocusContextForPrompt(focusContext, locale, evidence.hourPillarOmitted);
   let lastErr: unknown = null;
   let previousViolations: string[] = [];
 
   for (let attempt = 1; attempt <= 2; attempt++) {
+    const model = activeResolved.model;
+    const modelId = activeResolved.modelId;
+    let loggedThisAttempt = false;
     try {
       const promptPayload: Record<string, unknown> = {
         language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
@@ -729,6 +737,7 @@ export async function generateTimingAlmanacChapter(params: {
       const costMicros = Math.round(promptTokens * 0.15 + completionTokens * 0.6);
 
       if (!res.output) {
+        loggedThisAttempt = true;
         await recordLlmCall({
           refType: 'paid',
           refId: orderId,
@@ -784,6 +793,7 @@ export async function generateTimingAlmanacChapter(params: {
           ...(missingCore ? ['Missing required v2 fields'] : []),
         ];
         previousViolations = allReasons;
+        loggedThisAttempt = true;
         await recordLlmCall({
           refType: 'paid',
           refId: orderId,
@@ -810,9 +820,32 @@ export async function generateTimingAlmanacChapter(params: {
       return candidate;
     } catch (err) {
       lastErr = err;
+      if (!loggedThisAttempt) {
+        await recordLlmCall({
+          refType: 'paid',
+          refId: orderId,
+          section: `timing_${key}`,
+          model: modelId,
+          promptTokens: 0,
+          completionTokens: 0,
+          costMicros: 0,
+          status: 'error',
+        }).catch(() => {});
+      }
       if (process.env.NODE_ENV !== 'test') {
         const msg = err instanceof Error ? err.message : String(err);
         console.warn(`[timing-report-gen] ${key} attempt ${attempt}/2 failed (${modelId}): ${msg}`);
+      }
+      if (attempt === 1 && isRetryableUpstreamModelError(err)) {
+        const fallbackModel = resolveFallbackLanguageModel(modelId);
+        if (fallbackModel) {
+          activeResolved = fallbackModel;
+          if (process.env.NODE_ENV !== 'test') {
+            console.warn(
+              `[timing-report-gen] ${key} switching to fallback model ${fallbackModel.modelId} for attempt 2`,
+            );
+          }
+        }
       }
     }
   }

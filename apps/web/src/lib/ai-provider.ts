@@ -79,20 +79,7 @@ export interface ResolvedLanguageModel {
   supportsStructuredOutputs?: boolean;
 }
 
-/**
- * Resolves the active LanguageModel for AI SDK v7 generateText():
- * 1. If AI_GATEWAY_BASE_URL is set -> OpenAI-compatible endpoint (DeepSeek, Gemini OpenAI, LiteLLM, Ollama, vLLM, etc.)
- * 2. Else if AI_GATEWAY_API_KEY is set -> Vercel AI Gateway string model identifier
- * 3. Else -> null (caller uses zero-cost deterministic EN/ZH templates)
- */
-export function resolveLanguageModel(tier: AiModelTier): ResolvedLanguageModel | null {
-  const mode = getAiProviderMode();
-  if (mode === 'deterministic_fallback') {
-    return null;
-  }
-
-  const modelId = getAiModelId(tier);
-
+function buildResolvedModel(modelId: string, mode: Exclude<AiProviderMode, 'deterministic_fallback'>): ResolvedLanguageModel {
   if (mode === 'local_gateway') {
     const baseURL = process.env.AI_GATEWAY_BASE_URL!.trim().replace(/\/$/, '');
     const apiKey = process.env.AI_GATEWAY_API_KEY?.trim() || 'local-dev-key';
@@ -116,4 +103,54 @@ export function resolveLanguageModel(tier: AiModelTier): ResolvedLanguageModel |
     modelId,
     mode: 'vercel_gateway',
   };
+}
+
+/**
+ * Resolves the active LanguageModel for AI SDK v7 generateText():
+ * 1. If AI_GATEWAY_BASE_URL is set -> OpenAI-compatible endpoint (DeepSeek, Gemini OpenAI, LiteLLM, Ollama, vLLM, etc.)
+ * 2. Else if AI_GATEWAY_API_KEY is set -> Vercel AI Gateway string model identifier
+ * 3. Else -> null (caller uses zero-cost deterministic EN/ZH templates)
+ */
+export function resolveLanguageModel(tier: AiModelTier): ResolvedLanguageModel | null {
+  const mode = getAiProviderMode();
+  if (mode === 'deterministic_fallback') {
+    return null;
+  }
+  return buildResolvedModel(getAiModelId(tier), mode);
+}
+
+/**
+ * Resolves the backup LLM model used when the primary model fails due to upstream
+ * 503/429/404/timeout errors. Defaults to `AI_FALLBACK_MODEL` -> `FREE_PROFILE_MODEL`.
+ * Returns null if identical to `primaryModelId` or in deterministic_fallback mode.
+ */
+export function resolveFallbackLanguageModel(primaryModelId: string): ResolvedLanguageModel | null {
+  const mode = getAiProviderMode();
+  if (mode === 'deterministic_fallback') {
+    return null;
+  }
+  const fallbackModelId = process.env.AI_FALLBACK_MODEL?.trim() || getAiModelId('free');
+  if (!fallbackModelId || fallbackModelId === primaryModelId) {
+    return null;
+  }
+  return buildResolvedModel(fallbackModelId, mode);
+}
+
+/**
+ * Identifies upstream provider/network errors (503 high demand, 429 quota, 404 deprecated,
+ * timeouts, socket resets) that warrant falling back to the backup LLM model.
+ */
+export function isRetryableUpstreamModelError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  if (
+    msg.startsWith('Follow-up validator failed:') ||
+    msg.startsWith('Validator failed on ') ||
+    msg.startsWith('Timing validator failed on ') ||
+    msg.startsWith('Empty LLM output')
+  ) {
+    return false;
+  }
+  return /(503|429|404|500|502|504|Service Unavailable|high demand|quota|timed out|timeout|ECONNRESET|ETIMEDOUT|fetch failed|APICallError)/i.test(
+    msg,
+  );
 }

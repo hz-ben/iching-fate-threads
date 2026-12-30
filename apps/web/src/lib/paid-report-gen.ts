@@ -7,7 +7,12 @@ import {
 } from '@iching/core';
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
-import { resolveLanguageModel, resolvePaidChapterTier } from './ai-provider';
+import {
+  isRetryableUpstreamModelError,
+  resolveFallbackLanguageModel,
+  resolveLanguageModel,
+  resolvePaidChapterTier,
+} from './ai-provider';
 import {
   getDayMasterProfile,
   getMonthSeasonProfile,
@@ -848,11 +853,14 @@ export async function generatePaidBlueprintChapter(params: {
           '- reflectionQuestions (array of strings, 8-200 chars each: 1-2 prompts for Chapters 1-6, and 3-4 prompts for Chapter 7)',
         ].join('\n');
 
-  const { model, modelId } = chapterResolved;
+  let activeChapterResolved = chapterResolved;
   let lastChapterErr: unknown = null;
   let previousViolations: string[] = [];
 
   for (let chapterTry = 1; chapterTry <= 2; chapterTry++) {
+    const model = activeChapterResolved.model;
+    const modelId = activeChapterResolved.modelId;
+    let loggedThisAttempt = false;
     try {
       const promptPayload: Record<string, unknown> = {
         language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
@@ -887,6 +895,7 @@ export async function generatePaidBlueprintChapter(params: {
       const costMicros = Math.round(promptTokens * 0.15 + completionTokens * 0.6);
 
       if (!res.output) {
+        loggedThisAttempt = true;
         await recordLlmCall({
           refType: 'paid',
           refId: orderId,
@@ -925,6 +934,7 @@ export async function generatePaidBlueprintChapter(params: {
           ...(!structCheck.valid ? [`Missing required v2 fields: ${structCheck.missing.join(', ')}`] : []),
         ];
         previousViolations = reasons;
+        loggedThisAttempt = true;
         await recordLlmCall({
           refType: 'paid',
           refId: orderId,
@@ -950,9 +960,32 @@ export async function generatePaidBlueprintChapter(params: {
       return candidate;
     } catch (attemptErr) {
       lastChapterErr = attemptErr;
+      if (!loggedThisAttempt) {
+        await recordLlmCall({
+          refType: 'paid',
+          refId: orderId,
+          section: key,
+          model: modelId,
+          promptTokens: 0,
+          completionTokens: 0,
+          costMicros: 0,
+          status: 'error',
+        }).catch(() => {});
+      }
       if (process.env.NODE_ENV !== 'test') {
         const reason = attemptErr instanceof Error ? attemptErr.message : String(attemptErr);
         console.warn(`[paid-report-gen] ${key} attempt ${chapterTry}/2 failed (${modelId}): ${reason}`);
+      }
+      if (chapterTry === 1 && isRetryableUpstreamModelError(attemptErr)) {
+        const fallbackModel = resolveFallbackLanguageModel(modelId);
+        if (fallbackModel) {
+          activeChapterResolved = fallbackModel;
+          if (process.env.NODE_ENV !== 'test') {
+            console.warn(
+              `[paid-report-gen] ${key} switching to fallback model ${fallbackModel.modelId} for attempt 2`,
+            );
+          }
+        }
       }
     }
   }

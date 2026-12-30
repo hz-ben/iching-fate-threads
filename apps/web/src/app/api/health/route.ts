@@ -16,6 +16,7 @@ export async function GET() {
         paid: getAiModelId('paid'),
         paidCore: getAiModelId('paid_core'),
         paidAppendix: getAiModelId('paid_appendix'),
+        fallback: process.env.AI_FALLBACK_MODEL?.trim() || getAiModelId('free'),
       },
     },
     {

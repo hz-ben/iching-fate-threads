@@ -571,4 +571,70 @@ describe('P1-3: Ask Your Dossier — Controlled Report Follow-Ups & Credits Bill
     expect(result.answer.directAnswer).toContain('Geng');
     expect(result.answer.directAnswer).not.toMatch(/weak chart/i);
   });
+
+  it('Automatically falls back to AI_FALLBACK_MODEL / FREE_PROFILE_MODEL when primary model returns 503', async () => {
+    process.env.AI_GATEWAY_API_KEY = 'test-gateway-key';
+    process.env.PAID_REPORT_MODEL = 'gemini-3-flash-preview';
+    process.env.FREE_PROFILE_MODEL = 'gemini-3.5-flash-lite';
+
+    const chart = calculateBaziChart({
+      date: { year: 1992, month: 5, day: 14 },
+      time: { kind: 'exact', hour: 9, minute: 30 },
+      location: {
+        displayName: 'New York, US',
+        countryCode: 'US',
+        ianaTimeZone: 'America/New_York',
+        longitude: -74.006,
+        precision: 'city_center',
+      },
+    });
+    const evidence = buildInterpretationEvidence(chart);
+    const dummyReport: PaidReportContent = {
+      headline: 'Natal Blueprint',
+      lockedFreeProfileId: 'fp_fb',
+      rulesetVersion: evidence.rulesetVersion,
+      hourPillarOmitted: false,
+      productType: 'natal_blueprint',
+      chapters: [],
+    };
+
+    generateTextMock
+      .mockRejectedValueOnce(new Error('AI_APICallError: Service Unavailable (503 high demand)'))
+      .mockResolvedValueOnce({
+        output: {
+          headlineConclusion: 'Use your Geng Metal structure to test your independent offer with a small pilot.',
+          directAnswer:
+            'Anchored in your **Geng (Yang Metal)** Day Master, validate a lightweight independent consulting offer before committing full-time.',
+          keyPoints: [
+            { label: 'Clear Deliverables', detail: 'Package your core expertise into a fixed-scope pilot.' },
+            { label: 'Low-Risk Validation', detail: 'Confirm 2-3 paying early clients before leaving your current role.' },
+          ],
+          watchouts: ['Avoid heavy upfront fixed costs before validating demand.'],
+          evidenceBasis: ['Day Master: Geng (Yang Metal)'],
+          practicalNextSteps: [
+            'Next 48h: Write a 1-page offer outline with concrete deliverables.',
+            'Next 72h: Reach out to 3 trusted peers for candid feedback on pricing and scope.',
+          ],
+          reflectionPrompt: 'Which specific problem are clients already asking you to solve?',
+          disclaimer: 'For cultural self-reflection and structured planning only.',
+        },
+        usage: { inputTokens: 120, outputTokens: 85 },
+      });
+
+    const result = await generateReportFollowup({
+      orderId: 'order_fallback_test',
+      followupId: 'fu_fallback_test',
+      questionText: 'Should I start an independent consulting business?',
+      chartSnapshot: chart,
+      evidenceSnapshot: evidence,
+      report: dummyReport,
+      productType: 'natal_blueprint',
+      priorFollowups: [],
+      locale: 'en',
+    });
+
+    expect(generateTextMock).toHaveBeenCalledTimes(2);
+    expect(result.model).toBe('gemini-3.5-flash-lite');
+    expect(result.answer.headlineConclusion).toContain('Geng');
+  });
 });

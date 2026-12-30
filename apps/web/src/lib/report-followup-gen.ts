@@ -5,7 +5,11 @@ import {
 } from '@iching/core';
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
-import { resolveLanguageModel } from './ai-provider';
+import {
+  isRetryableUpstreamModelError,
+  resolveFallbackLanguageModel,
+  resolveLanguageModel,
+} from './ai-provider';
 import { getDayMasterProfile } from './bazi-trait-bank';
 import { STEM_ELEMENT_ZH, type Locale } from './i18n';
 import type { ReportProductType } from './products';
@@ -250,7 +254,7 @@ export async function generateReportFollowup(params: {
     return { answer: fallback, model: 'deterministic-template' };
   }
 
-  const { model, modelId } = resolved;
+  let activeResolved = resolved;
   const extraRules =
     productType === 'timing_almanac'
       ? TIMING_ONLY_FORBIDDEN_PATTERNS
@@ -305,6 +309,9 @@ export async function generateReportFollowup(params: {
   let previousViolations: string[] = [];
 
   for (let attempt = 1; attempt <= 2; attempt++) {
+    const currentModel = activeResolved.model;
+    const currentModelId = activeResolved.modelId;
+    let loggedThisAttempt = false;
     try {
       const promptPayload: Record<string, unknown> = {
         language: locale === 'zh' ? 'Simplified Chinese (简体中文)' : 'English',
@@ -333,7 +340,7 @@ export async function generateReportFollowup(params: {
       }
 
       const res = await generateText({
-        model,
+        model: currentModel,
         maxOutputTokens: 3072,
         temperature: attempt === 1 ? 0.5 : 0.25,
         output: Output.object({ schema: ReportFollowupOutputSchema }),
@@ -346,17 +353,18 @@ export async function generateReportFollowup(params: {
       const costMicros = Math.round(promptTokens * 0.15 + completionTokens * 0.6);
 
       if (!res.output) {
+        loggedThisAttempt = true;
         await recordLlmCall({
           refType: 'paid',
           refId: orderId,
           section: 'report_followup',
-          model: modelId,
+          model: currentModelId,
           promptTokens,
           completionTokens,
           costMicros,
           status: 'error',
         });
-        previousViolations = ['Empty LLM output; return all 5 required JSON fields cleanly.'];
+        previousViolations = ['Empty LLM output; return all 8 required JSON fields cleanly.'];
         throw new Error('Empty LLM output on report_followup');
       }
 
@@ -376,11 +384,12 @@ export async function generateReportFollowup(params: {
       const check = validateReportFollowupOutput(candidate, evidence, report, productType);
       if (!check.valid) {
         previousViolations = check.violations;
+        loggedThisAttempt = true;
         await recordLlmCall({
           refType: 'paid',
           refId: orderId,
           section: 'report_followup',
-          model: modelId,
+          model: currentModelId,
           promptTokens,
           completionTokens,
           costMicros,
@@ -393,19 +402,42 @@ export async function generateReportFollowup(params: {
         refType: 'paid',
         refId: orderId,
         section: 'report_followup',
-        model: modelId,
+        model: currentModelId,
         promptTokens,
         completionTokens,
         costMicros,
         status: 'ok',
       });
 
-      return { answer: candidate, model: modelId };
+      return { answer: candidate, model: currentModelId };
     } catch (err) {
       lastErr = err;
+      if (!loggedThisAttempt) {
+        await recordLlmCall({
+          refType: 'paid',
+          refId: orderId,
+          section: 'report_followup',
+          model: currentModelId,
+          promptTokens: 0,
+          completionTokens: 0,
+          costMicros: 0,
+          status: 'error',
+        }).catch(() => {});
+      }
       if (process.env.NODE_ENV !== 'test') {
         const msg = err instanceof Error ? err.message : String(err);
-        console.warn(`[report-followup-gen] attempt ${attempt}/2 failed (${modelId}): ${msg}`);
+        console.warn(`[report-followup-gen] attempt ${attempt}/2 failed (${currentModelId}): ${msg}`);
+      }
+      if (attempt === 1 && isRetryableUpstreamModelError(err)) {
+        const fallbackModel = resolveFallbackLanguageModel(currentModelId);
+        if (fallbackModel) {
+          activeResolved = fallbackModel;
+          if (process.env.NODE_ENV !== 'test') {
+            console.warn(
+              `[report-followup-gen] switching to fallback model ${fallbackModel.modelId} for attempt 2`,
+            );
+          }
+        }
       }
     }
   }
