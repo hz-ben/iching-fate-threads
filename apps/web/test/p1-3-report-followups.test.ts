@@ -137,7 +137,10 @@ describe('P1-3: Ask Your Dossier — Controlled Report Follow-Ups & Credits Bill
     };
     const keys = Object.keys(jsonSchema.properties ?? {});
     expect(keys).toEqual([
+      'headlineConclusion',
       'directAnswer',
+      'keyPoints',
+      'watchouts',
       'evidenceBasis',
       'practicalNextSteps',
       'reflectionPrompt',
@@ -512,11 +515,17 @@ describe('P1-3: Ask Your Dossier — Controlled Report Follow-Ups & Credits Bill
     generateTextMock
       .mockResolvedValueOnce({
         output: {
+          headlineConclusion: 'Wait before negotiating because your Geng chart needs balance.',
           directAnswer: 'Your Geng Metal is a weak chart so you should wait before negotiating.',
+          keyPoints: [
+            { label: 'Scope First', detail: 'Clarify role deliverables before talking numbers.' },
+            { label: 'Pace Slowly', detail: 'Avoid rushing into a verbal acceptance.' },
+          ],
+          watchouts: ['Do not skip written scope confirmation.'],
           evidenceBasis: ['Day Master: Geng Metal'],
           practicalNextSteps: [
-            'Write down your compensation benchmarks before the meeting.',
-            'Review role expectations with the hiring manager in writing.',
+            'Preparation: Write down your compensation benchmarks before the meeting.',
+            'Alignment: Review role expectations with the hiring manager in writing.',
           ],
           reflectionPrompt: 'Which structural boundary matters most in your next role?',
           disclaimer: 'For cultural self-reflection and structured planning only.',
@@ -525,12 +534,18 @@ describe('P1-3: Ask Your Dossier — Controlled Report Follow-Ups & Credits Bill
       })
       .mockResolvedValueOnce({
         output: {
+          headlineConclusion: 'Anchor your Geng Metal negotiation around written scope and measurable milestones.',
           directAnswer:
-            'Anchored in your Geng (Yang Metal) Day Master, structure your negotiation around clear scope milestones and measurable deliverables.',
+            'Anchored in your **Geng (Yang Metal)** Day Master, structure your negotiation around clear scope milestones and measurable deliverables.',
+          keyPoints: [
+            { label: 'Scope Clarity', detail: 'Define **first-90-day deliverables** before locking comp.' },
+            { label: 'Written Cadence', detail: 'Confirm decision authority and review checkpoints early.' },
+          ],
+          watchouts: ['Avoid blunt ultimatums under pressure—keep terms factual and collaborative.'],
           evidenceBasis: ['Day Master: Geng (Yang Metal)'],
           practicalNextSteps: [
-            'Write down your top three scope milestones and compensation anchors before the call.',
-            'Confirm decision cadence and review checkpoints with your future manager in writing.',
+            'Within 48h: Write down your top three scope milestones and compensation anchors before the call.',
+            'Before signing: Confirm decision cadence and review checkpoints with your future manager in writing.',
           ],
           reflectionPrompt: 'Which scope boundary will best protect your focus in the first 90 days?',
           disclaimer: 'For cultural self-reflection and structured planning only.',

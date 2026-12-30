@@ -1,8 +1,8 @@
 'use client';
 
-import { MessageSquareText, Send, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Compass, MessageSquareText, Send, Sparkles } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import type { Locale } from '@/lib/i18n';
 import type { ReportProductType } from '@/lib/products';
 import type { ReportFollowupAnswer } from '@/lib/report-followup-store';
@@ -55,6 +55,41 @@ const STARTER_PROMPTS: Record<ReportProductType, { zh: string[]; en: string[] }>
     ],
   },
 };
+
+function renderInlineEmphasis(text: string): ReactNode[] {
+  // Safely parses **bold** and 「highlight」 spans into React elements (zero HTML injection).
+  const tokens = text.split(/(\*\*[^*]+\*\*|「[^」]+」)/g);
+  return tokens.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#0d352f]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('「') && part.endsWith('」') && part.length > 2) {
+      return (
+        <span key={idx} className="font-medium text-[#155a4f]">
+          {part}
+        </span>
+      );
+    }
+    return <Fragment key={idx}>{part}</Fragment>;
+  });
+}
+
+function renderStepWithLeadIn(step: string): ReactNode {
+  const match = step.match(/^([^：:]{2,22}[：:])\s*(.+)$/);
+  if (match) {
+    return (
+      <>
+        <strong className="font-semibold text-[#103d36]">{match[1]}</strong>{' '}
+        {renderInlineEmphasis(match[2])}
+      </>
+    );
+  }
+  return renderInlineEmphasis(step);
+}
 
 export function ReportFollowupPanel({
   orderId,
@@ -195,38 +230,114 @@ export function ReportFollowupPanel({
               </div>
 
               {item.answer && (
-                <div className="space-y-3 pl-6 text-sm text-[#213933] leading-relaxed">
-                  <p>{item.answer.directAnswer}</p>
+                <div className="space-y-3.5 sm:pl-6 text-sm text-[#213933] leading-relaxed">
+                  {/* 1. Headline Conclusion Callout */}
+                  {item.answer.headlineConclusion && (
+                    <div className="rounded-lg border-l-4 border-[#156357] bg-[#edf5f0] px-3.5 py-2.5 space-y-1">
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#156357]">
+                        {locale === 'zh' ? '核心结论' : 'Key Takeaway'}
+                      </div>
+                      <p className="text-sm font-semibold text-[#0d352f] leading-snug">
+                        {renderInlineEmphasis(item.answer.headlineConclusion)}
+                      </p>
+                    </div>
+                  )}
 
-                  {item.answer.evidenceBasis.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {item.answer.evidenceBasis.map((b, idx) => (
-                        <span
+                  {/* 2. Direct Explanation Paragraphs */}
+                  <div className="space-y-2 text-[13.5px] text-[#243d37] leading-[1.75]">
+                    {item.answer.directAnswer
+                      .split(/\n+/)
+                      .map((p) => p.trim())
+                      .filter(Boolean)
+                      .map((para, pIdx) => (
+                        <p key={pIdx}>{renderInlineEmphasis(para)}</p>
+                      ))}
+                  </div>
+
+                  {/* 3. Structured Key Points */}
+                  {item.answer.keyPoints && item.answer.keyPoints.length > 0 && (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {item.answer.keyPoints.map((kp, idx) => (
+                        <div
                           key={idx}
-                          className="rounded-md border border-[#d2ddd4] bg-white px-2 py-0.5 text-[11px] text-[#294941]"
+                          className="rounded-lg border border-[#d6e2d9] bg-white px-3.5 py-2.5 space-y-1"
                         >
-                          {b}
-                        </span>
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#103d36]">
+                            <Compass className="w-3.5 h-3.5 text-[#156357] shrink-0" />
+                            <span>{kp.label}</span>
+                          </div>
+                          <p className="text-xs text-[#2d4941] leading-relaxed">
+                            {renderInlineEmphasis(kp.detail)}
+                          </p>
+                        </div>
                       ))}
                     </div>
                   )}
 
-                  {item.answer.practicalNextSteps.length > 0 && (
-                    <div className="rounded-lg bg-white border border-[#e3eae4] p-3 space-y-1.5">
-                      <div className="text-xs font-semibold text-[#103d36]">
-                        {locale === 'zh' ? '建议落地步骤' : 'Practical Next Steps'}
+                  {/* 4. High-Contrast Watchouts / Cautions */}
+                  {item.answer.watchouts && item.answer.watchouts.length > 0 && (
+                    <div className="rounded-lg border border-[#e7c2b6] bg-[#fdf3ef] px-3.5 py-3 space-y-1.5">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9c321b]">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#b43c22]" />
+                        <span>{locale === 'zh' ? '重点注意与避坑提醒' : 'Key Cautions & Watchouts'}</span>
                       </div>
-                      <ul className="list-disc pl-4 space-y-1 text-xs text-[#2d4941]">
-                        {item.answer.practicalNextSteps.map((step, idx) => (
-                          <li key={idx}>{step}</li>
+                      <ul className="space-y-1 text-xs text-[#7c2916] leading-relaxed">
+                        {item.answer.watchouts.map((w, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5">
+                            <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-[#b43c22] shrink-0" />
+                            <span>{renderInlineEmphasis(w)}</span>
+                          </li>
                         ))}
                       </ul>
                     </div>
                   )}
 
-                  <div className="text-xs italic text-[#4d665e]">
-                    {locale === 'zh' ? '自省提示：' : 'Reflection: '}
-                    {item.answer.reflectionPrompt}
+                  {/* 5. Verified Chart Evidence Basis */}
+                  {item.answer.evidenceBasis.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold tracking-wide text-[#4e6961]">
+                        {locale === 'zh' ? '命盘与报告锚点依据' : 'Verified Chart Basis'}
+                      </div>
+                      <div className="grid gap-1.5">
+                        {item.answer.evidenceBasis.map((b, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-start gap-2 rounded-md border border-[#dde6df] bg-[#f4f8f5] px-2.5 py-1.5 text-xs text-[#284840]"
+                          >
+                            <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-[#156357] shrink-0" />
+                            <span>{renderInlineEmphasis(b)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 6. Numbered Practical Next Steps */}
+                  {item.answer.practicalNextSteps.length > 0 && (
+                    <div className="rounded-lg bg-white border border-[#d6e2d9] p-3.5 space-y-2">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#103d36]">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#156357]" />
+                        <span>{locale === 'zh' ? '建议落地步骤' : 'Practical Next Steps'}</span>
+                      </div>
+                      <ol className="space-y-2 text-xs text-[#2d4941] leading-relaxed">
+                        {item.answer.practicalNextSteps.map((step, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#e6f0ea] text-[11px] font-bold text-[#103d36]">
+                              {idx + 1}
+                            </span>
+                            <span className="pt-0.5">{renderStepWithLeadIn(step)}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
+                  {/* 7. Reflection Prompt */}
+                  <div className="rounded-lg border border-[#e7dfc9] bg-[#fbf8f0] px-3.5 py-2.5 text-xs text-[#5b4d2b] leading-relaxed">
+                    <span className="font-semibold text-[#7a6124]">
+                      {locale === 'zh' ? '自省提示：' : 'Reflection: '}
+                    </span>
+                    {renderInlineEmphasis(item.answer.reflectionPrompt)}
                   </div>
                 </div>
               )}

@@ -8,8 +8,16 @@ export const FREE_FOLLOWUPS_PER_ORDER = 1;
 export const FOLLOWUP_PRICE_CREDITS = 100;
 export const MAX_FOLLOWUPS_PER_ORDER = 20;
 
+export interface ReportFollowupKeyPoint {
+  label: string;
+  detail: string;
+}
+
 export interface ReportFollowupAnswer {
+  headlineConclusion?: string;
   directAnswer: string;
+  keyPoints?: ReportFollowupKeyPoint[];
+  watchouts?: string[];
   evidenceBasis: string[];
   practicalNextSteps: string[];
   reflectionPrompt: string;
