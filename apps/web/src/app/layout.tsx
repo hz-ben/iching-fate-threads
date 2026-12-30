@@ -4,7 +4,9 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { HeaderNav } from '@/components/HeaderNav';
 import { InkWashBackdrop } from '@/components/InkWashBackdrop';
 import { LocaleProvider } from '@/components/LocaleProvider';
+import { SiteNoticeBanner } from '@/components/SiteNoticeBanner';
 import { resolveActorFromNextCookies } from '@/lib/access/actor';
+import { listActiveSiteContents } from '@/lib/content-store';
 import { getDictionary } from '@/lib/dict';
 import { getServerLocale } from '@/lib/i18n';
 import './globals.css';
@@ -19,7 +21,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [locale, actor] = await Promise.all([getServerLocale(), resolveActorFromNextCookies()]);
+  const [locale, actor, notices] = await Promise.all([
+    getServerLocale(),
+    resolveActorFromNextCookies(),
+    listActiveSiteContents({ contentType: 'notice', limit: 10 }).catch(() => []),
+  ]);
   const dict = getDictionary(locale);
   const isLoggedIn = Boolean(actor.userId);
 
@@ -28,6 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-screen flex flex-col bg-[#fcfcfd] text-[#1a1d21] antialiased">
         <InkWashBackdrop fixed />
         <LocaleProvider initialLocale={locale}>
+          <SiteNoticeBanner notices={notices} />
           <header className="sticky top-0 z-30 bg-[#fcfcfd]/90 backdrop-blur-xs text-[#1a1d21] border-b border-[#1a1d21]/10 print:hidden">
             <div className="max-w-5xl mx-auto px-6 sm:px-10 h-16 flex items-center justify-between gap-4">
               <Link href="/" className="flex items-center gap-2.5 hover:opacity-75 transition-opacity">

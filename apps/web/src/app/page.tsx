@@ -1,17 +1,25 @@
 import Link from 'next/link';
 import { BirthChartForm } from '@/components/BirthChartForm';
 import { HomeDossierPreview } from '@/components/HomeDossierPreview';
+import { HomePromoShowcase } from '@/components/HomePromoShowcase';
 import { HomeTaijiHero } from '@/components/HomeTaijiHero';
+import { listActiveSiteContents } from '@/lib/content-store';
 import { getServerLocale } from '@/lib/i18n';
 
 export default async function HomePage() {
-  const locale = await getServerLocale();
+  const [locale, promos] = await Promise.all([
+    getServerLocale(),
+    listActiveSiteContents({ contentType: 'promo', limit: 10 }).catch(() => []),
+  ]);
   const zh = locale === 'zh';
 
   return (
     <div className="flex flex-col">
       {/* 1. Spacious WHITE Hero + Clickable Taiji & 60s Philosophy Primer */}
       <HomeTaijiHero />
+
+      {/* 1.5 Optional Promotional Showcase Carousel */}
+      <HomePromoShowcase promos={promos} />
 
       {/* 2. Flat Soft-Charcoal Manifesto Band ("WHAT IS THIS") */}
       <section className="surface-ink-dark text-[#f5f7f9] pt-36 sm:pt-40 pb-20 sm:pb-24 px-6 sm:px-10">

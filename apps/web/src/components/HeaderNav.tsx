@@ -85,6 +85,14 @@ export function HeaderNav({ initialIsLoggedIn }: { initialIsLoggedIn: boolean })
       <Link href="/iching" className="hover:text-black transition-colors">
         {dict.nav.iching}
       </Link>
+      <Link
+        href="/guides"
+        className={`hover:text-black transition-colors ${
+          pathname.startsWith('/guides') ? 'text-black underline underline-offset-4' : ''
+        }`}
+      >
+        {dict.nav.guides}
+      </Link>
       {!isLoggedIn && (
         <Link href="/recover" className="hover:text-black transition-colors">
           {dict.nav.recover}

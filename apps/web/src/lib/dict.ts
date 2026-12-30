@@ -9,6 +9,7 @@ export interface UiDictionary {
     brand: string;
     bazi: string;
     iching: string;
+    guides: string;
     recover: string;
     account: string;
     accountLink: string;
@@ -290,6 +291,7 @@ const EN_DICT: UiDictionary = {
     brand: 'IChingNames · Eastern Wisdom',
     bazi: 'BaZi Chart',
     iching: 'I Ching',
+    guides: 'Guides',
     recover: 'Recover Report',
     account: 'Account',
     accountLink: 'Account',
@@ -644,6 +646,7 @@ const ZH_DICT: UiDictionary = {
     brand: 'IChingNames · 东方智慧',
     bazi: '八字排盘',
     iching: '易经一问',
+    guides: '知识讲堂',
     recover: '找回报告',
     account: '账号设置',
     accountLink: '账号',

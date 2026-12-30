@@ -621,3 +621,41 @@ export const reportFollowups = pgTable(
     check('report_followups_credits_nonneg_chk', sql`${t.creditsCharged} >= 0`),
   ],
 );
+
+/**
+ * 18. Site Contents (Notices, Knowledge Guides, Promotional Showcases).
+ */
+export const siteContents = pgTable(
+  'site_contents',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    slug: text('slug').notNull(),
+    contentType: text('content_type').notNull(), // 'notice' | 'guide' | 'promo'
+    status: text('status').default('draft').notNull(), // 'draft' | 'published' | 'archived'
+    category: text('category'),
+    titleZh: text('title_zh'),
+    titleEn: text('title_en'),
+    summaryZh: text('summary_zh'),
+    summaryEn: text('summary_en'),
+    bodyZh: text('body_zh'),
+    bodyEn: text('body_en'),
+    coverImageUrl: text('cover_image_url'),
+    videoUrl: text('video_url'),
+    ctaLabelZh: text('cta_label_zh'),
+    ctaLabelEn: text('cta_label_en'),
+    ctaUrl: text('cta_url'),
+    isPinned: boolean('is_pinned').default(false).notNull(),
+    sortOrder: integer('sort_order').default(0).notNull(),
+    publishAt: timestamp('publish_at', { withTimezone: true }),
+    expireAt: timestamp('expire_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('site_contents_slug_uq').on(t.slug),
+    index('site_contents_type_status_idx').on(t.contentType, t.status, t.sortOrder),
+    check('site_contents_type_chk', sql`${t.contentType} IN ('notice', 'guide', 'promo')`),
+    check('site_contents_status_chk', sql`${t.status} IN ('draft', 'published', 'archived')`),
+  ],
+);
