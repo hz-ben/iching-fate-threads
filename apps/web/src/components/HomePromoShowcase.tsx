@@ -147,7 +147,7 @@ export function HomePromoShowcase({ promos }: { promos: SiteContentRecord[] }) {
                 href="/guides"
                 className="text-xs font-mono uppercase tracking-[0.12em] text-[#1a1d21]/65 hover:text-[#1a1d21] underline underline-offset-4"
               >
-                {zh ? '浏览知识讲堂' : 'Browse Guides'}
+                {zh ? '浏览全部资讯' : 'Explore All'}
               </Link>
             </div>
           </div>

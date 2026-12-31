@@ -30,7 +30,7 @@ export function GuideDetailClient({
           href="/guides"
           className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#1a1d21]/60 hover:text-[#1a1d21]"
         >
-          ← {zh ? '返回知识讲堂' : 'Back to Guides'}
+          ← {zh ? '返回资讯广场' : 'Back to Discover'}
         </Link>
       </div>
 
@@ -117,7 +117,7 @@ export function GuideDetailClient({
       {related.length > 0 && (
         <section className="pt-10 border-t border-[#1a1d21]/12 space-y-4">
           <h2 className="text-xs font-mono uppercase tracking-[0.16em] text-[#1a1d21]/60">
-            {zh ? '更多讲解' : 'More Guides'}
+            {zh ? '更多推荐' : 'More Items'}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {related.map((r) => (

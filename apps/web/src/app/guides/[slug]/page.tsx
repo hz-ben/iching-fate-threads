@@ -13,7 +13,7 @@ export default async function GuideDetailPage({
   const decodedSlug = decodeURIComponent(slug);
   const [guide, relatedGuides] = await Promise.all([
     getActiveSiteContentBySlug(decodedSlug),
-    listActiveSiteContents({ contentType: 'guide', limit: 6 }).catch(() => []),
+    listActiveSiteContents({ limit: 6 }).catch(() => []),
   ]);
 
   if (!guide) {
