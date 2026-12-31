@@ -1,6 +1,8 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DELETE as deleteContent, PATCH as patchContent } from '@/app/api/ops/content/[id]/route';
 import { GET as listOpsContents, POST as createOpsContent } from '@/app/api/ops/content/route';
+import { SimpleMarkdown } from '@/components/SimpleMarkdown';
 import {
   parseVideoEmbed,
   resolveLocalizedContent,
@@ -180,5 +182,22 @@ describe('site contents store, i18n fallback, media parsing & ops API', () => {
     expect(listRes.status).toBe(200);
     const listJson = (await listRes.json()) as { items: unknown[] };
     expect(listJson.items).toHaveLength(0);
+  });
+
+  it('renders SimpleMarkdown with bare blockquote > and #no-space lines without hanging', () => {
+    const md = [
+      '# 甲木日主 2027 年丁未年运势',
+      '> 标签：甲木、丁未年',
+      '>',
+      '> 本文为原文观点的提炼整理。',
+      '#无空格井号',
+      '普通段落 **加粗**',
+    ].join('\n');
+
+    const html = renderToStaticMarkup(SimpleMarkdown({ content: md }));
+    expect(html).toContain('甲木日主 2027 年丁未年运势');
+    expect(html).toContain('标签：甲木、丁未年');
+    expect(html).toContain('本文为原文观点的提炼整理。');
+    expect(html).toContain('#无空格井号');
   });
 });

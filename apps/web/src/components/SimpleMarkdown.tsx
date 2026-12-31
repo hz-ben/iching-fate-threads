@@ -93,6 +93,18 @@ function renderInline(text: string): ReactNode[] {
   return nodes;
 }
 
+function isBlockStarter(trimmed: string): boolean {
+  return (
+    trimmed.startsWith('### ') ||
+    trimmed.startsWith('## ') ||
+    trimmed.startsWith('# ') ||
+    trimmed === '>' ||
+    trimmed.startsWith('> ') ||
+    /^[-*]\s+/.test(trimmed) ||
+    /^\d+\.\s+/.test(trimmed)
+  );
+}
+
 export function SimpleMarkdown({ content }: { content: string }) {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
@@ -138,18 +150,30 @@ export function SimpleMarkdown({ content }: { content: string }) {
       continue;
     }
 
-    if (trimmed.startsWith('> ')) {
+    if (trimmed === '>' || trimmed.startsWith('> ')) {
       const quoteLines: string[] = [];
-      while (i < lines.length && lines[i]!.trim().startsWith('> ')) {
-        quoteLines.push(lines[i]!.trim().slice(2));
-        i++;
+      while (i < lines.length) {
+        const qt = lines[i]!.trim();
+        if (qt === '>') {
+          quoteLines.push('');
+          i++;
+        } else if (qt.startsWith('> ')) {
+          quoteLines.push(qt.slice(2));
+          i++;
+        } else {
+          break;
+        }
       }
       blocks.push(
         <blockquote
           key={`q-${key++}`}
-          className="border-l-2 border-[#a43d27] pl-4 py-1 text-[#1a1d21]/75 italic"
+          className="border-l-2 border-[#a43d27] pl-4 py-1 text-[#1a1d21]/75 italic space-y-1"
         >
-          {renderInline(quoteLines.join(' '))}
+          {quoteLines
+            .filter((q) => q.length > 0)
+            .map((q, idx) => (
+              <p key={idx}>{renderInline(q)}</p>
+            ))}
         </blockquote>,
       );
       continue;
@@ -188,16 +212,16 @@ export function SimpleMarkdown({ content }: { content: string }) {
     }
 
     const paraLines: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i]!.trim() !== '' &&
-      !lines[i]!.trim().startsWith('#') &&
-      !lines[i]!.trim().startsWith('>') &&
-      !/^[-*]\s+/.test(lines[i]!.trim()) &&
-      !/^\d+\.\s+/.test(lines[i]!.trim())
-    ) {
-      paraLines.push(lines[i]!.trim());
+    while (i < lines.length) {
+      const pt = lines[i]!.trim();
+      if (!pt || isBlockStarter(pt)) break;
+      paraLines.push(pt);
       i++;
+    }
+    if (paraLines.length === 0) {
+      // Defensive guard against unexpected non-advancing state
+      i++;
+      continue;
     }
     blocks.push(
       <p key={`p-${key++}`} className="leading-[1.85] text-[#1a1d21]/85">
