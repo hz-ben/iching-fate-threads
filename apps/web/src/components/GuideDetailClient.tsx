@@ -36,7 +36,19 @@ export function GuideDetailClient({
 
       <header className="space-y-4 border-b border-[#1a1d21]/12 pb-6">
         <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono uppercase tracking-[0.14em] text-[#1a1d21]/55">
-          <span>{zh ? '知识讲解' : 'GUIDE'}</span>
+          <span>
+            {guide.contentType === 'notice'
+              ? zh
+                ? '站内公告'
+                : 'NOTICE'
+              : guide.contentType === 'promo'
+                ? zh
+                  ? '专题推荐'
+                  : 'FEATURED'
+                : zh
+                  ? '知识讲解'
+                  : 'GUIDE'}
+          </span>
           {item.category && <span>· {item.category}</span>}
           {item.isFallbackLocale && (
             <span className="px-1.5 py-0.5 bg-amber-900/10 text-amber-800">

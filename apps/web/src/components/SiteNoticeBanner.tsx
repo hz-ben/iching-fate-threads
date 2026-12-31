@@ -76,7 +76,17 @@ export function SiteNoticeBanner({ notices }: { notices: SiteContentRecord[] }) 
     writeDismissedKeys(next);
   }
 
-  const isExternalCta = localized.ctaUrl ? /^https?:\/\//i.test(localized.ctaUrl) : false;
+  const targetUrl = localized.ctaUrl ?? (localized.body ? `/guides/${localized.slug}` : null);
+  const isExternalCta = targetUrl ? /^https?:\/\//i.test(targetUrl) : false;
+
+  const textContent = (
+    <p className="truncate text-[#f5f7f9]/90">
+      <span className="font-medium">{localized.title}</span>
+      {localized.summary && (
+        <span className="hidden sm:inline text-white/65 ml-2">— {localized.summary}</span>
+      )}
+    </p>
+  );
 
   return (
     <div
@@ -96,17 +106,29 @@ export function SiteNoticeBanner({ notices }: { notices: SiteContentRecord[] }) 
             </span>
           )}
 
-          <p className="truncate text-[#f5f7f9]/90">
-            <span className="font-medium">{localized.title}</span>
-            {localized.summary && (
-              <span className="hidden sm:inline text-white/65 ml-2">— {localized.summary}</span>
-            )}
-          </p>
-
-          {localized.ctaUrl && (
+          {targetUrl ? (
             isExternalCta ? (
               <a
-                href={localized.ctaUrl}
+                href={targetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-w-0 flex-1 hover:underline underline-offset-4"
+              >
+                {textContent}
+              </a>
+            ) : (
+              <Link href={targetUrl} className="min-w-0 flex-1 hover:underline underline-offset-4">
+                {textContent}
+              </Link>
+            )
+          ) : (
+            <div className="min-w-0 flex-1">{textContent}</div>
+          )}
+
+          {targetUrl &&
+            (isExternalCta ? (
+              <a
+                href={targetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="shrink-0 underline underline-offset-4 text-white hover:text-white/80 font-mono text-[11px]"
@@ -115,13 +137,12 @@ export function SiteNoticeBanner({ notices }: { notices: SiteContentRecord[] }) 
               </a>
             ) : (
               <Link
-                href={localized.ctaUrl}
+                href={targetUrl}
                 className="shrink-0 underline underline-offset-4 text-white hover:text-white/80 font-mono text-[11px]"
               >
                 {localized.ctaLabel ?? (locale === 'zh' ? '查看详情' : 'Learn more')} →
               </Link>
-            )
-          )}
+            ))}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
