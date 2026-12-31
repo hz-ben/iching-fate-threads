@@ -18,7 +18,8 @@ export function HomePromoShowcase({ promos }: { promos: SiteContentRecord[] }) {
   const safeIndex = index >= promos.length ? 0 : index;
   const current = promos[safeIndex]!;
   const item = resolveLocalizedContent(current, locale);
-  const isExternalCta = item.ctaUrl ? /^https?:\/\//i.test(item.ctaUrl) : false;
+  const targetUrl = item.ctaUrl ?? (item.body ? `/guides/${item.slug}` : null);
+  const isExternalCta = targetUrl ? /^https?:\/\//i.test(targetUrl) : false;
 
   return (
     <section
@@ -98,7 +99,24 @@ export function HomePromoShowcase({ promos }: { promos: SiteContentRecord[] }) {
               </div>
             )}
             <h2 className="font-serif-editorial text-2xl sm:text-3xl font-normal text-[#1a1d21] leading-snug">
-              {item.title}
+              {targetUrl ? (
+                isExternalCta ? (
+                  <a
+                    href={targetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:underline underline-offset-4"
+                  >
+                    {item.title}
+                  </a>
+                ) : (
+                  <Link href={targetUrl} className="hover:underline underline-offset-4">
+                    {item.title}
+                  </Link>
+                )
+              ) : (
+                item.title
+              )}
             </h2>
             {(item.summary || item.body) && (
               <p className="text-sm text-[#1a1d21]/75 leading-[1.8] line-clamp-4">
@@ -107,22 +125,22 @@ export function HomePromoShowcase({ promos }: { promos: SiteContentRecord[] }) {
             )}
 
             <div className="pt-2 flex flex-wrap items-center gap-4">
-              {item.ctaUrl &&
+              {targetUrl &&
                 (isExternalCta ? (
                   <a
-                    href={item.ctaUrl}
+                    href={targetUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="surface-ink-button text-white text-xs font-mono uppercase tracking-[0.14em] px-5 py-2.5"
                   >
-                    {item.ctaLabel ?? (zh ? '了解详情' : 'Learn More')} →
+                    {item.ctaLabel ?? (zh ? '阅读详情' : 'Read More')} →
                   </a>
                 ) : (
                   <Link
-                    href={item.ctaUrl}
+                    href={targetUrl}
                     className="surface-ink-button text-white text-xs font-mono uppercase tracking-[0.14em] px-5 py-2.5"
                   >
-                    {item.ctaLabel ?? (zh ? '了解详情' : 'Learn More')} →
+                    {item.ctaLabel ?? (zh ? '阅读详情' : 'Read More')} →
                   </Link>
                 ))}
               <Link
