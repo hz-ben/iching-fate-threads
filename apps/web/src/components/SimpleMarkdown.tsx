@@ -93,13 +93,40 @@ function renderInline(text: string): ReactNode[] {
   return nodes;
 }
 
-function isBlockStarter(trimmed: string): boolean {
+function splitTableRow(line: string): string[] {
+  const trimmed = line.trim();
+  const stripped = trimmed.replace(/^\|/, '').replace(/\|$/, '');
+  return stripped.split('|').map((cell) => cell.trim());
+}
+
+function isTableSeparatorRow(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|') || !trimmed.includes('-')) return false;
+  const cells = splitTableRow(trimmed);
+  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
+function parseTableAlignments(line: string): Array<'left' | 'center' | 'right'> {
+  return splitTableRow(line).map((c) => {
+    if (c.startsWith(':') && c.endsWith(':')) return 'center';
+    if (c.endsWith(':')) return 'right';
+    return 'left';
+  });
+}
+
+function isHorizontalRule(trimmed: string): boolean {
+  return /^([-*_])\1{2,}$/.test(trimmed.replace(/\s+/g, ''));
+}
+
+function isBlockStarter(trimmed: string, nextLine?: string): boolean {
   return (
     trimmed.startsWith('### ') ||
     trimmed.startsWith('## ') ||
     trimmed.startsWith('# ') ||
     trimmed === '>' ||
     trimmed.startsWith('> ') ||
+    isHorizontalRule(trimmed) ||
+    (trimmed.includes('|') && nextLine !== undefined && isTableSeparatorRow(nextLine)) ||
     /^[-*]\s+/.test(trimmed) ||
     /^\d+\.\s+/.test(trimmed)
   );
@@ -211,10 +238,68 @@ export function SimpleMarkdown({ content }: { content: string }) {
       continue;
     }
 
+    if (isHorizontalRule(trimmed)) {
+      blocks.push(<hr key={`hr-${key++}`} className="border-t border-[#1a1d21]/12 my-4" />);
+      i++;
+      continue;
+    }
+
+    if (
+      trimmed.includes('|') &&
+      i + 1 < lines.length &&
+      isTableSeparatorRow(lines[i + 1]!)
+    ) {
+      const headers = splitTableRow(trimmed);
+      const alignments = parseTableAlignments(lines[i + 1]!);
+      i += 2;
+      const bodyRows: string[][] = [];
+      while (i < lines.length) {
+        const rowTrimmed = lines[i]!.trim();
+        if (!rowTrimmed || !rowTrimmed.includes('|')) break;
+        bodyRows.push(splitTableRow(rowTrimmed));
+        i++;
+      }
+      blocks.push(
+        <div key={`tbl-${key++}`} className="overflow-x-auto border border-[#1a1d21]/15 bg-white">
+          <table className="w-full border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr className="bg-[#1a1d21]/[0.04] border-b border-[#1a1d21]/15">
+                {headers.map((h, idx) => (
+                  <th
+                    key={idx}
+                    style={{ textAlign: alignments[idx] ?? 'left' }}
+                    className="px-3 py-2.5 font-semibold text-[#1a1d21] border-r last:border-r-0 border-[#1a1d21]/10"
+                  >
+                    {renderInline(h)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#1a1d21]/10">
+              {bodyRows.map((row, rIdx) => (
+                <tr key={rIdx} className="hover:bg-[#1a1d21]/[0.015]">
+                  {headers.map((_, cIdx) => (
+                    <td
+                      key={cIdx}
+                      style={{ textAlign: alignments[cIdx] ?? 'left' }}
+                      className="px-3 py-2 text-[#1a1d21]/85 border-r last:border-r-0 border-[#1a1d21]/10 align-top"
+                    >
+                      {renderInline(row[cIdx] ?? '')}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
+
     const paraLines: string[] = [];
     while (i < lines.length) {
       const pt = lines[i]!.trim();
-      if (!pt || isBlockStarter(pt)) break;
+      if (!pt || isBlockStarter(pt, lines[i + 1])) break;
       paraLines.push(pt);
       i++;
     }

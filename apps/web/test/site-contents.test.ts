@@ -200,4 +200,24 @@ describe('site contents store, i18n fallback, media parsing & ops API', () => {
     expect(html).toContain('本文为原文观点的提炼整理。');
     expect(html).toContain('#无空格井号');
   });
+
+  it('renders Markdown tables and horizontal rules in SimpleMarkdown', () => {
+    const md = [
+      '| 月份 | 运势 | 建议 |',
+      '| :--- | :---: | ---: |',
+      '| 正月 | **平稳** | 蓄力 |',
+      '| 二月 | 上升 | 推进 |',
+      '---',
+      '后续段落',
+    ].join('\n');
+
+    const html = renderToStaticMarkup(SimpleMarkdown({ content: md }));
+    expect(html).toContain('<table');
+    expect(html).toContain('<th');
+    expect(html).toContain('月份');
+    expect(html).toContain('<strong');
+    expect(html).toContain('平稳');
+    expect(html).toContain('<hr');
+    expect(html).toContain('后续段落');
+  });
 });
