@@ -8,6 +8,7 @@ import { requestEmailOtp, verifyAndConsumeEmailOtp } from '../src/lib/auth/otp';
 import {
   createAuthSession,
   findOrCreateUserByEmail,
+  findOrCreateUserByGoogle,
   getUserBySessionToken,
 } from '../src/lib/auth/session';
 import { __getEmailLogsForTests, __resetEmailLogsForTests } from '../src/lib/email';
@@ -755,5 +756,112 @@ describePg('Real PostgreSQL Integration Suite (P0/P1/AC Coverage)', () => {
       if (prevSignupBonus === undefined) delete process.env.SIGNUP_BONUS_CREDITS;
       else process.env.SIGNUP_BONUS_CREDITS = prevSignupBonus;
     }
+  });
+
+  it('findOrCreateUserByGoogle handles concurrent logins, OTP<->Google linking, email change, and stale soft-deleted identity cleanup', async () => {
+    const db = getDb()!;
+    const tag = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+    // 1. Concurrent first-time Google logins with identical (sub, email) -> strictly 1 user + 1 identity
+    const concEmail = `pg_gconc_${tag}@example.com`;
+    const concSub = `pg-sub-conc-${tag}`;
+    createdEmails.push(concEmail);
+    const [u1, u2] = await Promise.all([
+      findOrCreateUserByGoogle({
+        sub: concSub,
+        email: concEmail,
+        displayName: 'Concurrent User',
+        avatarUrl: 'https://lh3.googleusercontent.com/a/conc',
+        locale: 'en',
+      }),
+      findOrCreateUserByGoogle({
+        sub: concSub,
+        email: concEmail,
+        displayName: 'Concurrent User',
+        avatarUrl: 'https://lh3.googleusercontent.com/a/conc',
+        locale: 'en',
+      }),
+    ]);
+    expect(u1.id).toBe(u2.id);
+    createdUserIds.push(u1.id);
+
+    const concIdentities = await db
+      .select()
+      .from(schema.authIdentities)
+      .where(eq(schema.authIdentities.userId, u1.id));
+    expect(concIdentities).toHaveLength(1);
+    expect(concIdentities[0].provider).toBe('google');
+    expect(concIdentities[0].providerSubject).toBe(concSub);
+
+    // 2. Google -> OTP linking converges on same user.id without overwriting metadata
+    const u1Otp = await findOrCreateUserByEmail(concEmail, 'zh');
+    expect(u1Otp.id).toBe(u1.id);
+    expect(u1Otp.displayName).toBe('Concurrent User');
+
+    // 3. OTP -> Google linking backfills displayName/avatarUrl and keeps same user.id on changed email
+    const otpEmail = `pg_gotp_${tag}@example.com`;
+    const otpSub = `pg-sub-otp-${tag}`;
+    createdEmails.push(otpEmail);
+    const otpFirst = await findOrCreateUserByEmail(otpEmail, 'zh');
+    createdUserIds.push(otpFirst.id);
+    expect(otpFirst.displayName).toBeNull();
+
+    const linked = await findOrCreateUserByGoogle({
+      sub: otpSub,
+      email: otpEmail,
+      displayName: 'Linked Display',
+      avatarUrl: 'https://lh3.googleusercontent.com/a/linked',
+      locale: 'zh',
+    });
+    expect(linked.id).toBe(otpFirst.id);
+    expect(linked.displayName).toBe('Linked Display');
+    expect(linked.avatarUrl).toBe('https://lh3.googleusercontent.com/a/linked');
+
+    const renamed = await findOrCreateUserByGoogle({
+      sub: otpSub,
+      email: `pg_gotp_renamed_${tag}@example.com`,
+      displayName: 'New Name',
+      locale: 'en',
+    });
+    expect(renamed.id).toBe(otpFirst.id);
+    expect(renamed.email).toBe(otpEmail);
+    expect(renamed.displayName).toBe('Linked Display');
+
+    // 4. Stale auth_identities pointing to a soft-deleted (redacted-email) user is cleaned up and rebound
+    const staleEmail = `deleted-pg-${tag}@redacted.local`;
+    const freshEmail = `pg_gstale_${tag}@example.com`;
+    const staleSub = `pg-sub-stale-${tag}`;
+    createdEmails.push(freshEmail);
+    const [staleRow] = await db
+      .insert(schema.users)
+      .values({
+        email: staleEmail,
+        role: 'user',
+        locale: 'en',
+        deletedAt: new Date(),
+      })
+      .returning();
+    createdUserIds.push(staleRow.id);
+    await db.insert(schema.authIdentities).values({
+      userId: staleRow.id,
+      provider: 'google',
+      providerSubject: staleSub,
+    });
+
+    const rebound = await findOrCreateUserByGoogle({
+      sub: staleSub,
+      email: freshEmail,
+      displayName: 'Rebound User',
+      locale: 'en',
+    });
+    createdUserIds.push(rebound.id);
+    expect(rebound.id).not.toBe(staleRow.id);
+    expect(rebound.email).toBe(freshEmail);
+
+    const [reboundIdentity] = await db
+      .select()
+      .from(schema.authIdentities)
+      .where(eq(schema.authIdentities.providerSubject, staleSub));
+    expect(reboundIdentity?.userId).toBe(rebound.id);
   });
 });

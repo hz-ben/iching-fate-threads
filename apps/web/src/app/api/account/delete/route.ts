@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveActorFromRequest } from '@/lib/access/actor';
 import { deleteUserAccountCompletely } from '@/lib/auth/account-delete';
+import { GOOGLE_OAUTH_COOKIE_NAME } from '@/lib/auth/google';
 import { clearCookieHeader, SESSION_COOKIE_NAME } from '@/lib/auth/session';
 import { hasActiveDebtOrOpenDispute } from '@/lib/credits/ledger';
 import {
@@ -77,6 +78,7 @@ export async function POST(req: Request) {
   const rotatedVisitorToken = createVisitorToken();
   const res = NextResponse.json(summary);
   res.headers.append('Set-Cookie', clearCookieHeader(SESSION_COOKIE_NAME));
+  res.headers.append('Set-Cookie', clearCookieHeader(GOOGLE_OAUTH_COOKIE_NAME));
   res.headers.append('Set-Cookie', clearCookieHeader(ORDER_SESS_COOKIE));
   res.headers.append('Set-Cookie', clearCookieHeader(REPORT_TOKEN_COOKIE));
   res.headers.append('Set-Cookie', visitorCookieHeaderValue(rotatedVisitorToken));

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { ChartResultView } from '@/components/ChartResultView';
 import { resolveActorFromNextCookies } from '@/lib/access/actor';
 import { canReadChart } from '@/lib/access/ownership';
+import { isGoogleOAuthEnabled } from '@/lib/auth/google';
 import { getCreditBalanceSummary } from '@/lib/credits/ledger';
 import { generateOrFallbackFreeProfile } from '@/lib/free-profile-gen';
 import { getFreePromptVersion, getServerLocale } from '@/lib/i18n';
@@ -79,6 +80,7 @@ export default async function ChartPage({
       accountEmail={actor.userId ? actor.email : null}
       initialAvailableCredits={availableCredits}
       initialCreditsInDebt={creditsInDebt}
+      googleAuthEnabled={isGoogleOAuthEnabled()}
     />
   );
 }

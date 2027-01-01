@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { GOOGLE_OAUTH_COOKIE_NAME } from '@/lib/auth/google';
 import {
   clearCookieHeader,
   extractSessionTokenFromRequest,
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
   const rotatedVisitorToken = createVisitorToken();
   const res = NextResponse.json({ ok: true });
   res.headers.append('Set-Cookie', clearCookieHeader(SESSION_COOKIE_NAME));
+  res.headers.append('Set-Cookie', clearCookieHeader(GOOGLE_OAUTH_COOKIE_NAME));
   res.headers.append('Set-Cookie', clearCookieHeader(ORDER_SESS_COOKIE));
   res.headers.append('Set-Cookie', clearCookieHeader(REPORT_TOKEN_COOKIE));
   res.headers.append('Set-Cookie', visitorCookieHeaderValue(rotatedVisitorToken));

@@ -11,8 +11,10 @@ import { MIN_DIRECT_PAYMENT_CENTS } from '@/lib/credits/packs';
 import { FOCUS_TOPICS, type FocusTopicId } from '@/lib/focus-context';
 import { REPORT_PRODUCTS, type ReportProductType } from '@/lib/products';
 import { BaziPillarGrid, FiveElementsBars } from './BaziChartMatrix';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import { emitAuthChanged } from './HeaderNav';
 import { useLocale } from './LocaleProvider';
+import { getGoogleAuthErrorMessage } from '@/lib/auth/google-messages';
 
 export function ChartResultView({
   chartId,
@@ -21,6 +23,7 @@ export function ChartResultView({
   accountEmail = null,
   initialAvailableCredits = null,
   initialCreditsInDebt = false,
+  googleAuthEnabled = false,
 }: {
   chartId: string;
   chart: BaziChartResult;
@@ -28,6 +31,7 @@ export function ChartResultView({
   accountEmail?: string | null;
   initialAvailableCredits?: number | null;
   initialCreditsInDebt?: boolean;
+  googleAuthEnabled?: boolean;
 }) {
   const router = useRouter();
   const { locale, dict } = useLocale();
@@ -50,6 +54,7 @@ export function ChartResultView({
   const [modalBusy, setModalBusy] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalNotice, setModalNotice] = useState<string | null>(null);
+  const [googleAuthNotice, setGoogleAuthNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setSignedInEmail(accountEmail ?? null);
@@ -174,7 +179,7 @@ export function ChartResultView({
       await fetch('/api/auth/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'claim', chartIds: [chartId] }),
+        body: JSON.stringify({ action: 'claim', chartIds: [chartId], readingIds: [] }),
       }).catch(() => {});
 
       const verifiedEmail = data.user?.email ?? email;
@@ -198,6 +203,40 @@ export function ChartResultView({
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      const authOk = sp.get('auth_ok');
+      const authError = sp.get('auth_error');
+      const welcomeCreditsRaw = sp.get('welcome_credits');
+      if (authOk || authError || welcomeCreditsRaw) {
+        if (authOk === 'google' && accountEmail) {
+          emitAuthChanged(true);
+          const welcomeCredits = Number(welcomeCreditsRaw ?? 0);
+          setGoogleAuthNotice(
+            Number.isFinite(welcomeCredits) && welcomeCredits > 0
+              ? locale === 'zh'
+                ? `已通过 Google 登录并关联此命盘，已赠送 ${welcomeCredits.toLocaleString()} 新用户 Credits。`
+                : `Signed in with Google and saved this chart. You received ${welcomeCredits.toLocaleString()} welcome Credits.`
+              : locale === 'zh'
+                ? '已通过 Google 登录并关联此命盘。'
+                : 'Signed in with Google and saved this chart.',
+          );
+          setCheckoutError(null);
+        } else if (authError) {
+          setCheckoutError(getGoogleAuthErrorMessage(authError, locale === 'zh'));
+          setGoogleAuthNotice(null);
+        }
+        sp.delete('auth_ok');
+        sp.delete('auth_error');
+        sp.delete('welcome_credits');
+        const nextSearch = sp.toString();
+        const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+        window.history.replaceState(null, '', nextUrl);
+      }
+    }
+  }, [accountEmail, locale]);
 
   useEffect(() => {
     if (chart.sellability !== 'PREVIEW_ONLY_BLOCKED') {
@@ -807,6 +846,11 @@ export function ChartResultView({
                             return activeBtnLabel;
                           })()}
                     </button>
+                    {googleAuthNotice && (
+                      <p className="text-xs text-[#103d36] bg-[#f2f7f4] border border-[#cde0d4] rounded-md px-3 py-2 text-center">
+                        {googleAuthNotice}
+                      </p>
+                    )}
                     {checkoutError && <p className="text-xs text-[#8e2f1b] text-center">{checkoutError}</p>}
                     <span className="text-[11px] text-center text-[#5c5c5c]">
                       {locale === 'zh'
@@ -929,6 +973,22 @@ export function ChartResultView({
                 {modalError && <p className="text-xs text-[#8e2f1b]">{modalError}</p>}
 
                 <div className="space-y-2.5 pt-1">
+                  {googleAuthEnabled && (
+                    <GoogleSignInButton
+                      returnTo={
+                        selectedProduct === 'timing_almanac'
+                          ? `/chart/${chartId}?product=timing_almanac`
+                          : `/chart/${chartId}`
+                      }
+                      claimChartId={chartId}
+                      locale={locale}
+                      label={
+                        locale === 'zh'
+                          ? '使用 Google 登录并关联此命盘'
+                          : 'Continue with Google & Save Chart'
+                      }
+                    />
+                  )}
                   <button
                     type="button"
                     disabled={modalBusy}

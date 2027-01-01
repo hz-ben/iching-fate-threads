@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { emitAuthChanged } from '@/components/HeaderNav';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { useLocale } from '@/components/LocaleProvider';
+import { getGoogleAuthErrorMessage } from '@/lib/auth/google-messages';
 import type { MeOverviewPayload } from '@/lib/me-overview';
 import { formatCredits, formatCreditsUsd } from '@/lib/credits/packs';
 import { REPORT_PRODUCTS } from '@/lib/products';
@@ -115,6 +117,40 @@ export function SettingClient({
       setIsDemoTopup(sp.get('demo_topup') === '1');
     }
   }, [isAccountView]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const authOk = sp.get('auth_ok');
+    const authError = sp.get('auth_error');
+    const welcomeCreditsRaw = sp.get('welcome_credits');
+    if (!authOk && !authError && !welcomeCreditsRaw) return;
+
+    if (authOk === 'google' && data.authenticated) {
+      emitAuthChanged(true);
+      const welcomeCredits = Number(welcomeCreditsRaw ?? 0);
+      setNotice(
+        Number.isFinite(welcomeCredits) && welcomeCredits > 0
+          ? isZh
+            ? `已通过 Google 登录！已赠送 ${formatCredits(welcomeCredits)} 新用户 Credits。`
+            : `Signed in with Google! You received ${formatCredits(welcomeCredits)} welcome Credits.`
+          : isZh
+            ? '已通过 Google 登录。'
+            : 'Signed in with Google.',
+      );
+      setError(null);
+    } else if (authError) {
+      setError(getGoogleAuthErrorMessage(authError, isZh));
+      setNotice(null);
+    }
+
+    sp.delete('auth_ok');
+    sp.delete('auth_error');
+    sp.delete('welcome_credits');
+    const nextSearch = sp.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [data.authenticated, isZh]);
 
   const pollActiveTopup = useCallback(async () => {
     if (!activeTopupId || !data.authenticated) return;
@@ -611,10 +647,24 @@ export function SettingClient({
         {!data.authenticated || !data.user ? (
           <div className="space-y-4">
             <p className="text-sm text-[#4a4a4a]">
-              {isZh
-                ? '使用邮箱验证码免密登录。若你此前用同一邮箱购买过报告，登录后将自动同步历史订单。'
-                : 'Sign in passwordlessly with an email code. Previous orders matching your verified email will sync automatically.'}
+              {data.googleAuthEnabled
+                ? isZh
+                  ? '支持 Google 一键登录或邮箱验证码免密登录。若你此前用同一邮箱购买过报告，登录后将自动同步历史订单。'
+                  : 'Sign in with Google or passwordlessly with an email code. Previous orders matching your verified email will sync automatically.'
+                : isZh
+                  ? '使用邮箱验证码免密登录。若你此前用同一邮箱购买过报告，登录后将自动同步历史订单。'
+                  : 'Sign in passwordlessly with an email code. Previous orders matching your verified email will sync automatically.'}
             </p>
+            {data.googleAuthEnabled && (
+              <div className="space-y-4">
+                <GoogleSignInButton returnTo="/account" locale={locale} />
+                <div className="flex items-center gap-3 text-xs text-[#6b6b6b]">
+                  <span className="h-px flex-1 bg-[#e5e5e3]" />
+                  <span>{isZh ? '或使用邮箱验证码登录' : 'or continue with email code'}</span>
+                  <span className="h-px flex-1 bg-[#e5e5e3]" />
+                </div>
+              </div>
+            )}
             {!otpSent ? (
               <form onSubmit={handleRequestOtp} className="flex flex-col sm:flex-row gap-3">
                 <input
@@ -702,7 +752,18 @@ export function SettingClient({
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-[#0e0f12]">{data.user.email}</div>
+                {data.user.displayName && data.user.displayName !== data.user.email && (
+                  <div className="text-sm font-semibold text-[#0e0f12]">{data.user.displayName}</div>
+                )}
+                <div
+                  className={
+                    data.user.displayName && data.user.displayName !== data.user.email
+                      ? 'text-xs font-mono text-[#4a4a4a]'
+                      : 'text-sm font-semibold text-[#0e0f12]'
+                  }
+                >
+                  {data.user.email}
+                </div>
                 <div className="text-xs text-[#5c5c5c]">
                   {isZh ? '已登录 · 支持跨设备访问名下排盘、起卦与报告' : 'Signed in · Cross-device access active'}
                 </div>
@@ -1032,16 +1093,29 @@ export function SettingClient({
             {isZh ? '需要登录' : 'Sign In Required'}
           </div>
           <p className="text-sm text-[#4a4a4a]">
-            {isZh
-              ? '请先通过邮箱验证码登录账号，即可跨设备创建与管理个人及亲友档案，并同步历次八字排盘与易经自省记录。'
-              : 'Sign in with your email code to create and manage personal or family profiles and sync your BaZi and I Ching history across devices.'}
+            {data.googleAuthEnabled
+              ? isZh
+                ? '请先通过 Google 账号或邮箱验证码登录，即可跨设备创建与管理个人及亲友档案，并同步历次八字排盘与易经自省记录。'
+                : 'Sign in with Google or an email code to create and manage personal or family profiles and sync your BaZi and I Ching history across devices.'
+              : isZh
+                ? '请先通过邮箱验证码登录账号，即可跨设备创建与管理个人及亲友档案，并同步历次八字排盘与易经自省记录。'
+                : 'Sign in with your email code to create and manage personal or family profiles and sync your BaZi and I Ching history across devices.'}
           </p>
-          <Link
-            href="/account"
-            className="inline-block rounded-lg surface-ink-button text-[#ffffff] px-4 py-2 text-xs font-semibold"
-          >
-            {isZh ? '前往账号页登录' : 'Sign In on Account Page'}
-          </Link>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            {data.googleAuthEnabled && (
+              <GoogleSignInButton
+                returnTo="/profiles"
+                locale={locale}
+                className="sm:w-auto"
+              />
+            )}
+            <Link
+              href="/account"
+              className="inline-flex items-center justify-center rounded-lg surface-ink-button text-[#ffffff] px-4 py-2.5 text-xs font-semibold"
+            >
+              {isZh ? '前往账号页登录' : 'Sign In on Account Page'}
+            </Link>
+          </div>
         </section>
       )}
 

@@ -2,6 +2,7 @@ import type { Actor } from '@/lib/access/actor';
 import { canReadDeliveredReport, isOrderEntitled } from '@/lib/access/entitlements';
 import { canRefundOrder } from '@/lib/access/ownership';
 import { getPendingAnonymousSummary } from '@/lib/auth/claim';
+import { isGoogleOAuthEnabled } from '@/lib/auth/google';
 import { getUserById } from '@/lib/auth/session';
 import { getCreditBalanceSummary, type CreditBalanceSummary } from '@/lib/credits/ledger';
 import { listTopupPacks, type TopupPackMeta } from '@/lib/credits/packs';
@@ -13,6 +14,7 @@ import { getReportJobByOrderId, listOrdersByUser } from '@/lib/store-commercial'
 
 export interface MeOverviewPayload {
   authenticated: boolean;
+  googleAuthEnabled: boolean;
   user: {
     id: string;
     email: string | null;
@@ -86,6 +88,7 @@ export interface MeOverviewPayload {
 }
 
 export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> {
+  const googleAuthEnabled = isGoogleOAuthEnabled();
   const pendingRaw = await getPendingAnonymousSummary(actor.visitorTokenHash);
   const topupPacks = listTopupPacks();
   const pendingAnonymous = {
@@ -98,6 +101,7 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
   if (!actor.userId) {
     return {
       authenticated: false,
+      googleAuthEnabled,
       user: null,
       pendingAnonymous,
       profiles: [],
@@ -121,6 +125,7 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
   if (!user) {
     return {
       authenticated: false,
+      googleAuthEnabled,
       user: null,
       pendingAnonymous,
       profiles: [],
@@ -164,6 +169,7 @@ export async function buildMeOverview(actor: Actor): Promise<MeOverviewPayload> 
 
   return {
     authenticated: true,
+    googleAuthEnabled,
     user: {
       id: user.id,
       email: user.email,

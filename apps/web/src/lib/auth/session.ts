@@ -215,6 +215,227 @@ export async function findOrCreateUserByEmail(
   return user;
 }
 
+export async function findOrCreateUserByGoogle(params: {
+  sub: string;
+  email: string;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+  locale?: 'en' | 'zh';
+}): Promise<StoredUser> {
+  const sub = params.sub.trim();
+  const email = normalizeEmail(params.email);
+  if (!sub || !email) {
+    throw new Error('Google identity requires non-empty sub and email.');
+  }
+  const displayName = params.displayName?.trim() || null;
+  const avatarUrl = params.avatarUrl?.trim() || null;
+  const locale: 'en' | 'zh' = params.locale === 'zh' ? 'zh' : 'en';
+  const now = new Date();
+  const db = getDb();
+
+  if (db) {
+    return await db.transaction(async (tx) => {
+      const backfillIfActive = async (
+        target: typeof users.$inferSelect,
+      ): Promise<typeof users.$inferSelect | null> => {
+        const needsDisplayName = !target.displayName && displayName;
+        const needsAvatarUrl = !target.avatarUrl && avatarUrl;
+        if (!needsDisplayName && !needsAvatarUrl) {
+          return target;
+        }
+        const [updated] = await tx
+          .update(users)
+          .set({
+            ...(needsDisplayName ? { displayName } : {}),
+            ...(needsAvatarUrl ? { avatarUrl } : {}),
+            updatedAt: now,
+          })
+          .where(and(eq(users.id, target.id), isNull(users.deletedAt)))
+          .returning();
+        return updated ?? null;
+      };
+
+      const existingIdentities = await tx
+        .select()
+        .from(authIdentities)
+        .where(
+          and(
+            eq(authIdentities.provider, 'google'),
+            eq(authIdentities.providerSubject, sub),
+          ),
+        )
+        .limit(1);
+
+      if (existingIdentities[0]) {
+        const userRows = await tx
+          .select()
+          .from(users)
+          .where(and(eq(users.id, existingIdentities[0].userId), isNull(users.deletedAt)))
+          .for('update')
+          .limit(1);
+        if (userRows[0]) {
+          const updated = await backfillIfActive(userRows[0]);
+          if (updated) {
+            return mapUserRow(updated);
+          }
+        }
+        // User was soft-deleted: remove stale identity so re-login creates a clean row
+        await tx.delete(authIdentities).where(eq(authIdentities.id, existingIdentities[0].id));
+      }
+
+      const existingUsers = await tx
+        .select()
+        .from(users)
+        .where(and(eq(users.email, email), isNull(users.deletedAt)))
+        .for('update')
+        .limit(1);
+
+      let userRow = existingUsers[0] ? await backfillIfActive(existingUsers[0]) : null;
+      let insertedInThisTx = false;
+
+      if (!userRow) {
+        const [inserted] = await tx
+          .insert(users)
+          .values({
+            email,
+            displayName,
+            avatarUrl,
+            locale,
+            role: 'user',
+          })
+          .onConflictDoNothing()
+          .returning();
+        if (inserted) {
+          userRow = inserted;
+          insertedInThisTx = true;
+        } else {
+          const refetched = await tx
+            .select()
+            .from(users)
+            .where(and(eq(users.email, email), isNull(users.deletedAt)))
+            .for('update')
+            .limit(1);
+          if (!refetched[0]) {
+            throw new Error(`Unable to resolve user row for email ${email}`);
+          }
+          const updated = await backfillIfActive(refetched[0]);
+          if (!updated) {
+            throw new Error(`Unable to resolve active user row for email ${email}`);
+          }
+          userRow = updated;
+        }
+      }
+
+      const [insertedIdentity] = await tx
+        .insert(authIdentities)
+        .values({
+          userId: userRow.id,
+          provider: 'google',
+          providerSubject: sub,
+        })
+        .onConflictDoNothing()
+        .returning({ id: authIdentities.id });
+
+      if (!insertedIdentity) {
+        const winnerRows = await tx
+          .select()
+          .from(authIdentities)
+          .where(
+            and(
+              eq(authIdentities.provider, 'google'),
+              eq(authIdentities.providerSubject, sub),
+            ),
+          )
+          .limit(1);
+        const winner = winnerRows[0];
+        if (winner && winner.userId !== userRow.id) {
+          const winningUsers = await tx
+            .select()
+            .from(users)
+            .where(and(eq(users.id, winner.userId), isNull(users.deletedAt)))
+            .for('update')
+            .limit(1);
+          if (!winningUsers[0]) {
+            throw new Error(`Unable to resolve winning active user for Google identity ${sub}`);
+          }
+          if (insertedInThisTx) {
+            await tx.delete(users).where(eq(users.id, userRow.id));
+          }
+          const updatedWinner = await backfillIfActive(winningUsers[0]);
+          return mapUserRow(updatedWinner ?? winningUsers[0]);
+        }
+      }
+
+      return mapUserRow(userRow);
+    });
+  }
+
+  const m = authMem();
+  const idKey = `google:${sub}`;
+  const existingIdentity = m.identities.get(idKey);
+  if (existingIdentity) {
+    const existingUser = m.users.get(existingIdentity.userId);
+    if (existingUser && !existingUser.deletedAt) {
+      let mutated = false;
+      if (!existingUser.displayName && displayName) {
+        existingUser.displayName = displayName;
+        mutated = true;
+      }
+      if (!existingUser.avatarUrl && avatarUrl) {
+        existingUser.avatarUrl = avatarUrl;
+        mutated = true;
+      }
+      if (mutated) existingUser.updatedAt = now;
+      return existingUser;
+    }
+    m.identities.delete(idKey);
+  }
+
+  let user: StoredUser | undefined;
+  for (const u of m.users.values()) {
+    if (u.email === email && !u.deletedAt) {
+      user = u;
+      break;
+    }
+  }
+  if (user) {
+    let mutated = false;
+    if (!user.displayName && displayName) {
+      user.displayName = displayName;
+      mutated = true;
+    }
+    if (!user.avatarUrl && avatarUrl) {
+      user.avatarUrl = avatarUrl;
+      mutated = true;
+    }
+    if (mutated) user.updatedAt = now;
+  } else {
+    user = {
+      id: randomUUID(),
+      email,
+      displayName,
+      avatarUrl,
+      role: 'user',
+      locale,
+      deletedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    m.users.set(user.id, user);
+  }
+
+  if (!m.identities.has(idKey)) {
+    m.identities.set(idKey, {
+      id: randomUUID(),
+      userId: user.id,
+      provider: 'google',
+      providerSubject: sub,
+      createdAt: now,
+    });
+  }
+  return user;
+}
+
 export async function getUserById(userId: string): Promise<StoredUser | null> {
   const db = getDb();
   if (db) {
