@@ -79,7 +79,9 @@
 
 | 页面路由 / 组件 | 文件路径 | 用途 |
 | --- | --- | --- |
-| 首页（排盘输入入口） | `apps/web/src/app/page.tsx` | 路径 A 出生信息表单入口与路径 B 易经导航 |
+| 首页（排盘输入入口） | `apps/web/src/app/page.tsx` | 路径 A 出生信息表单入口、路径 B 易经导航与 `HomePromoShowcase` 专题展播区 |
+| 资讯广场与详情页 | `apps/web/src/app/guides/page.tsx` & `apps/web/src/app/guides/[slug]/page.tsx` | 站内公告、宣传专题与知识讲解聚合页（支持类型/分类筛选、搜索、Markdown 表格、外链视频与双语回退） |
+| 轻量内容管理后台 | `apps/web/src/app/ops/content/page.tsx` | 受 `OPS_ADMIN_SECRET` 保护的单页 CMS，支持 `notice` / `guide` / `promo` 增删改、定时上下线与置顶排序 |
 | 免费画像与双产品下单页 | `apps/web/src/app/chart/[id]/page.tsx` | 展示排盘矩阵、五行分布、免费样章、分享卡，支持切换购买《本命典》（\$19.99）与《岁时历》（\$12.99） |
 | 支付状态与凭证兑换页 | `apps/web/src/app/order/status/page.tsx` | Stripe 支付回跳轮询页，凭 `iching_order_sess` Cookie 兑换正式报告访问凭证 |
 | 付费报告阅读与打印页 | `apps/web/src/app/report/[orderId]/page.tsx` | 出版级报告阅读（支持《本命典》v2、旧版 v1 兼容、《岁时历》12 张流月卡片、吸顶目录、A4 打印/PDF） |
@@ -87,7 +89,7 @@
 | 邮件找回报告页 | `apps/web/src/app/recover/page.tsx` | 输入购单邮箱重发 Magic Recovery 链接 |
 | 隐私删除页 | `apps/web/src/app/privacy/delete/page.tsx` | 请求与确认删除个人命盘/订单/报告访问权 |
 | 本地调试沙盒（仅非生产） | `apps/web/src/app/dev/sandbox/page.tsx` | 本地邮件拦截箱、模拟支付成功/退款、手动触发 Sweeper（`NODE_ENV=production` 返回 404） |
-| 核心前端组件 | `apps/web/src/components/` | `BirthChartForm.tsx`（表单与城市联想）、`ChartResultView.tsx`（画像/样章/下单交互）、`BaziChartMatrix.tsx`（四柱/三柱含藏干纳音矩阵）、`LocaleProvider.tsx` & `LanguageToggle.tsx`（`EN \| 中文`）、`ReportPrintButton.tsx` |
+| 核心前端组件 | `apps/web/src/components/` | `BirthChartForm.tsx`（表单与城市联想）、`ChartResultView.tsx`（画像/样章/下单交互）、`BaziChartMatrix.tsx`（四柱/三柱含藏干纳音矩阵）、`LocaleProvider.tsx` & `LanguageToggle.tsx`（`EN \| 中文`）、`ReportPrintButton.tsx`、`SiteNoticeBanner.tsx`、`HomePromoShowcase.tsx`、`GuidesCatalogClient.tsx`、`GuideDetailClient.tsx`、`OpsContentManager.tsx`、`SimpleMarkdown.tsx`、`ContentVideoPlayer.tsx` |
 
 ### 3.3 Web API 路由清单：`apps/web/src/app/api/`
 
@@ -109,6 +111,8 @@
 | | `GET / DELETE /api/iching/sessions/[id]` | 查询会话状态 / 立即清除问题与会话 |
 | | `PATCH /api/iching/sessions/[id]/reveal` | 按 `{ lineNumber }` 幂等揭晓铜钱结果 |
 | | `POST /api/iching/sessions/[id]/interpret` | 生成易经 AI 解读（失败可原卦重试） |
+| 站内信息与内容管理 | `GET /api/contents` | 公开查询已生效的 `notice` / `guide` / `promo` 内容（自动按当前语言及回退规则解析） |
+| | `GET/POST /api/ops/content`、`PATCH/DELETE /api/ops/content/[id]`、`POST/DELETE /api/ops/content/auth` | 受 `x-ops-secret` 或 `iching_ops_secret` Cookie 保护的内容管理 CRUD 与登录鉴权接口 |
 | 隐私、埋点与运维 | `POST /api/privacy/delete` & `POST /api/privacy/delete/confirm` | 两步确认隐私删除（阻断进行中的报告任务） |
 | | `POST /api/analytics` | 无 PII 漏斗与复访埋点 |
 | | `GET /api/cron/sweeper` | 2 分钟兜底任务（受 `CRON_SECRET` 保护）：回收过期租约、重跑孤儿任务、重试未匹配 Webhook、补发邮件 |
@@ -118,13 +122,14 @@
 
 | 分类 | 文件路径 | 核心职责 |
 | --- | --- | --- |
-| 数据库 Schema（25 表） | `apps/web/src/db/schema.ts` | 认证（4 表）+ 命盘与档案（3 表）+ 订单与履约（4 表）+ 多渠道支付与退款（3 表）+ **Credits 账本与兑换码（8 表）** + 易经（1 表）+ 成本与埋点（2 表）；迁移位于 `apps/web/drizzle/0001–0004` |
+| 数据库 Schema（27 表） | `apps/web/src/db/schema.ts` | 认证（4 表）+ 命盘与档案（3 表）+ 订单与履约（4 表）+ 多渠道支付与退款（3 表）+ **Credits 账本与兑换码（8 表）** + 易经（1 表）+ 成本与埋点（2 表）+ 报告追问与站内内容（2 表：`report_followups`、`site_contents`）；迁移位于 `apps/web/drizzle/0000–0006`（含 `0000_init.sql` 幂等基线） |
 | Credits 核心库 | `apps/web/src/lib/credits/` | `packs.ts`（汇率/档位/赠金）、`ledger.ts`（账户/Lots/FEFO/退款/争议冻结与恢复/过期清零/注册赠金）、`redemption.ts`（兑换码批次与并发核销）、`topups.ts`（充值单存取与事件路由） |
 | 支付适配器与退款 | `apps/web/src/lib/payments/` | `index.ts`、`providers/{paddle,creem,stripe,demo}.ts`、`refund.ts`、`webhook.ts`、`types.ts` |
 | 数据库驱动路由 | `apps/web/src/db/client.ts` | `getDb()` / `getDbDriverMode()`：无 `DATABASE_URL` → 内存模式；`.neon.tech` 或 `DATABASE_DRIVER=neon` → Neon HTTP；其余 PG URL → `pg` TCP 连接池 |
 | 数据存取层 | `apps/web/src/lib/store.ts` | 命盘、免费画像缓存、LLM 成本记账、埋点读写（PG 与内存双实现） |
 | | `apps/web/src/lib/store-commercial.ts` | 订单、报告任务（Fencing Token 租约、章节 Checkpoint）、访问凭证、邮件原子认领锁、Stripe 乱序状态机 |
 | | `apps/web/src/lib/iching-store.ts` | 易经会话创建、逐爻揭晓、解读状态更新与立即删除 |
+| | `apps/web/src/lib/content-store.ts`、`content-i18n.ts`、`ops-content-auth.ts` | 站内内容（公告/知识/宣传）PG 与内存双模式存取、双语缺失回退、外链视频解析（YouTube/Bilibili/MP4）与 Ops Cookie 鉴权 |
 | AI 模型路由与生成 | `apps/web/src/lib/ai-provider.ts` | 优先级：`AI_GATEWAY_BASE_URL`（本地/第三方 OpenAI 兼容网关）> `AI_GATEWAY_API_KEY`（Vercel AI Gateway）> 零成本确定性模板回退；自动判断 `supportsStructuredOutputs`（Gemini/OpenAI 为 `true`，DeepSeek 等为 `false`） |
 | | `apps/web/src/lib/free-profile-gen.ts` | 免费画像与样章生成、Schema 校验与双语确定性兜底 |
 | | `apps/web/src/lib/paid-report-gen.ts` | 《本命典》v2（`paid-v2.0.0`）7 章生成 Worker（`lease_epoch` 租约、45s 心跳、章节断点续跑、3 次退避重试、`failed_terminal`） |

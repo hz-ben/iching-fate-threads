@@ -1,8 +1,8 @@
 # 易经与五行研究进度与文档索引
 
-更新于 2026-12-25 · M0–M4、双语支持、报告版式 v2（《本命典》）、P1《岁时历》、**Credits 计费体系（方案 B 直购 + 兑换码）** 与 **Railway + Paddle Billing Sandbox 自动迁移部署** 全部就绪
+更新于 2027-01-01 · M0–M4、双语支持、报告版式 v2（《本命典》）、P1《岁时历》、**Credits 计费体系**、**报告追问（Ask Your Dossier）**、**站内信息展示与轻量内容管理（`/ops/content` + `/guides` 资讯广场）** 与 **Railway（`production` + `test`）自动迁移部署** 全部就绪
 
-**首版（P0）全部开发里程碑（M0–M4）、全站中/英双语切换（`EN | 中文`）、《本命典》（`1,900` Credits / `$19.00`）与《岁时历》（`1,200` Credits / `$12.00`）双产品、Credits 钱包/充值档位/注册赠金/兑换码/方案 B 差额直购、公开合规页面（`/terms`、`/privacy`、`/refund`），以及 Railway + PostgreSQL（25 表，`0004_credits_system.sql` 启动自动迁移）+ Paddle Billing Sandbox Inline Price 已部署上线（commit `d2fd390`）。**
+**首版（P0）全部开发里程碑（M0–M4）、全站中/英双语切换（`EN | 中文`）、《本命典》（`1,900` Credits / `$19.00`）与《岁时历》（`1,200` Credits / `$12.00`）双产品、Credits 钱包/充值档位/注册赠金/兑换码/方案 B 差额直购、公开合规页面（`/terms`、`/privacy`、`/refund`），以及站内信息展示与轻量 CMS（顶部公告栏、`/guides` 资讯广场、首页专题轮播、`/ops/content` 后台，`site_contents` + `0000_init.sql` 幂等冷启动迁移 + `0006_site_contents.sql`）已部署上线。**
 
 ## 当前下一步工作（正式收款前最后准备）
 
