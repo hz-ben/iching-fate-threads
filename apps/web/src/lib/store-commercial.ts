@@ -73,6 +73,17 @@ export interface PaidChapterSubsection {
   content: string;
 }
 
+export interface PaidChapterHighlightPair {
+  strength: string;
+  risk: string;
+}
+
+export interface PaidChapterScenarioCard {
+  situation: string;
+  instinct: string;
+  betterMove: string;
+}
+
 export interface TimingMonthlyCard {
   index: number; // 1..12
   ganZhi: string;
@@ -87,7 +98,10 @@ export interface TimingMonthlyCard {
 export interface PaidReportChapter {
   chapter: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   title: string;
+  keywords?: string[];
   coreTakeaway?: string;
+  highlightPair?: PaidChapterHighlightPair;
+  scenarioCard?: PaidChapterScenarioCard;
   evidenceAnchors?: string[];
   body: string;
   subsections?: PaidChapterSubsection[];
@@ -3168,59 +3182,107 @@ export async function completeReportJob(
   expectedEpoch: number,
   content: PaidReportContent,
 ): Promise<boolean> {
-  const job = await getReportJobById(jobId);
-  if (!job || job.leaseEpoch !== expectedEpoch) return false;
-  const order = await getOrderById(job.orderId);
-  if (!order || order.deletedAt || order.entitlementStatus !== 'active') return false;
+  const preJob = await getReportJobById(jobId);
+  if (!preJob || preJob.leaseEpoch !== expectedEpoch) return false;
 
   const now = new Date();
   const db = getDb();
+  let completedOrder: StoredOrder | null = null;
+
   if (db) {
-    const rows = await db
-      .update(reportJobs)
-      .set({
-        status: 'ready',
-        reportContent: content as unknown as Record<string, unknown>,
-        leaseOwner: null,
-        leaseExpiresAt: null,
-        lastError: null,
-        updatedAt: now,
-      })
-      .where(and(eq(reportJobs.id, jobId), eq(reportJobs.leaseEpoch, expectedEpoch)))
-      .returning();
-    if (rows.length === 0) return false;
-    await db.insert(emailDeliveries).values({
-      orderId: order.id,
-      kind: 'report_ready',
-      toEmail: order.email,
-      status: 'pending',
+    completedOrder = await db.transaction(async (tx) => {
+      const orderRows = await tx
+        .select()
+        .from(orders)
+        .where(eq(orders.id, preJob.orderId))
+        .for('update')
+        .limit(1);
+      const orderRow = orderRows[0];
+      if (!orderRow || orderRow.deletedAt || orderRow.entitlementStatus !== 'active') {
+        return null;
+      }
+
+      const rows = await tx
+        .update(reportJobs)
+        .set({
+          status: 'ready',
+          reportContent: content as unknown as Record<string, unknown>,
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          lastError: null,
+          updatedAt: now,
+        })
+        .where(and(eq(reportJobs.id, jobId), eq(reportJobs.leaseEpoch, expectedEpoch)))
+        .returning();
+      if (rows.length === 0) return null;
+
+      // Idempotent report_ready enqueue: never queue duplicate emails when regenerating an already-delivered order
+      const existingEmails = await tx
+        .select({ id: emailDeliveries.id })
+        .from(emailDeliveries)
+        .where(
+          and(
+            eq(emailDeliveries.orderId, orderRow.id),
+            eq(emailDeliveries.kind, 'report_ready'),
+            inArray(emailDeliveries.status, ['pending', 'sending', 'sent']),
+          ),
+        )
+        .limit(1);
+      if (existingEmails.length === 0) {
+        await tx.insert(emailDeliveries).values({
+          orderId: orderRow.id,
+          kind: 'report_ready',
+          toEmail: orderRow.email,
+          status: 'pending',
+        });
+      }
+      return mapOrderRow(orderRow);
     });
+    if (!completedOrder) return false;
   } else {
-    job.status = 'ready';
-    job.reportContent = content;
-    job.leaseOwner = null;
-    job.leaseExpiresAt = null;
-    job.lastError = null;
-    job.updatedAt = now;
-    cmem().emails.push({
-      id: randomUUID(),
-      orderId: order.id,
-      kind: 'report_ready',
-      toEmail: order.email,
-      status: 'pending',
-      claimExpiresAt: null,
-      providerMessageId: null,
-      attemptCount: 0,
-      createdAt: now,
-      updatedAt: now,
+    completedOrder = await withOrderLock(preJob.orderId, async () => {
+      const job = cmem().jobs.get(preJob.orderId);
+      if (!job || job.id !== jobId || job.leaseEpoch !== expectedEpoch) return null;
+      const order = cmem().orders.get(job.orderId);
+      if (!order || order.deletedAt || order.entitlementStatus !== 'active') return null;
+
+      job.status = 'ready';
+      job.reportContent = content;
+      job.leaseOwner = null;
+      job.leaseExpiresAt = null;
+      job.lastError = null;
+      job.updatedAt = now;
+
+      const hasActiveReportReady = cmem().emails.some(
+        (e) =>
+          e.orderId === order.id &&
+          e.kind === 'report_ready' &&
+          (e.status === 'pending' || e.status === 'sending' || e.status === 'sent'),
+      );
+      if (!hasActiveReportReady) {
+        cmem().emails.push({
+          id: randomUUID(),
+          orderId: order.id,
+          kind: 'report_ready',
+          toEmail: order.email,
+          status: 'pending',
+          claimExpiresAt: null,
+          providerMessageId: null,
+          attemptCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      return order;
     });
+    if (!completedOrder) return false;
   }
 
   await recordAnalyticsEvent({
     eventName: 'report_ready',
-    visitorAnonId: order.orderSessionHash.slice(0, 16),
-    chartId: order.chartId,
-    properties: { orderId: order.id },
+    visitorAnonId: completedOrder.orderSessionHash.slice(0, 16),
+    chartId: completedOrder.chartId,
+    properties: { orderId: completedOrder.id },
   });
   return true;
 }
@@ -3268,31 +3330,138 @@ export async function failReportJobAttempt(
   return isTerminal ? 'terminal' : 'retryable';
 }
 
-export async function manualRerunReportJob(orderId: string): Promise<{ ok: true; job: StoredReportJob } | { ok: false; reason: string }> {
-  const order = await getOrderById(orderId);
-  if (!order) return { ok: false, reason: 'Order not found' };
-  if (order.deletedAt || order.entitlementStatus !== 'active') {
-    return { ok: false, reason: 'Cannot rerun: order is refunded, disputed, or deleted.' };
-  }
-  const job = await getReportJobByOrderId(orderId);
-  if (!job) return { ok: false, reason: 'Job not found' };
-
+export async function manualRerunReportJob(
+  orderId: string,
+  opts?: { forceRegenerate?: boolean },
+): Promise<{ ok: true; job: StoredReportJob } | { ok: false; reason: string }> {
   const now = new Date();
+  const forceRegenerate = Boolean(opts?.forceRegenerate);
+  const blockedJobStatuses = new Set<ReportJobStatus>([
+    'paused_dispute',
+    'cancelled_entitlement',
+    'cancelled_deleted',
+  ]);
   const db = getDb();
+
   if (db) {
-    const [row] = await db
-      .update(reportJobs)
-      .set({ status: 'pending', attemptCount: 0, nextRetryAt: null, lastError: null, updatedAt: now })
-      .where(eq(reportJobs.id, job.id))
-      .returning();
-    return { ok: true, job: mapJobRow(row) };
+    return await db.transaction(async (tx) => {
+      // Canonical lock order: orders -> report_jobs
+      const orderRows = await tx
+        .select()
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .for('update')
+        .limit(1);
+      const orderRow = orderRows[0];
+      if (!orderRow) return { ok: false as const, reason: 'Order not found' };
+      if (orderRow.deletedAt || orderRow.entitlementStatus !== 'active') {
+        return {
+          ok: false as const,
+          reason: 'Cannot rerun: order is refunded, disputed, or deleted.',
+        };
+      }
+
+      const jobRows = await tx
+        .select()
+        .from(reportJobs)
+        .where(eq(reportJobs.orderId, orderId))
+        .for('update')
+        .limit(1);
+      const jobRow = jobRows[0];
+      if (!jobRow) return { ok: false as const, reason: 'Job not found' };
+
+      if (blockedJobStatuses.has(jobRow.status as ReportJobStatus)) {
+        return {
+          ok: false as const,
+          reason: 'Cannot rerun: order is refunded, disputed, or deleted.',
+        };
+      }
+
+      const isActivelyRunning =
+        (jobRow.status === 'generating' || jobRow.status === 'validating') &&
+        Boolean(jobRow.leaseExpiresAt && jobRow.leaseExpiresAt > now);
+      if (isActivelyRunning) {
+        return {
+          ok: false as const,
+          reason: 'Cannot rerun while report generation is actively running.',
+        };
+      }
+
+      if (!forceRegenerate && jobRow.status === 'ready') {
+        return {
+          ok: false as const,
+          reason: 'Report is already ready; pass forceRegenerate: true to regenerate.',
+        };
+      }
+
+      const [updated] = await tx
+        .update(reportJobs)
+        .set({
+          status: 'pending',
+          attemptCount: 0,
+          nextRetryAt: null,
+          lastError: null,
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          leaseEpoch: sql`${reportJobs.leaseEpoch} + 1`,
+          ...(forceRegenerate ? { sectionCheckpoints: {} } : {}),
+          updatedAt: now,
+        })
+        .where(eq(reportJobs.id, jobRow.id))
+        .returning();
+      return { ok: true as const, job: mapJobRow(updated) };
+    });
   }
-  job.status = 'pending';
-  job.attemptCount = 0;
-  job.nextRetryAt = null;
-  job.lastError = null;
-  job.updatedAt = now;
-  return { ok: true, job };
+
+  return await withOrderLock(orderId, async () => {
+    const order = cmem().orders.get(orderId);
+    if (!order) return { ok: false as const, reason: 'Order not found' };
+    if (order.deletedAt || order.entitlementStatus !== 'active') {
+      return {
+        ok: false as const,
+        reason: 'Cannot rerun: order is refunded, disputed, or deleted.',
+      };
+    }
+    const job = [...cmem().jobs.values()].find((j) => j.orderId === orderId);
+    if (!job) return { ok: false as const, reason: 'Job not found' };
+
+    if (blockedJobStatuses.has(job.status)) {
+      return {
+        ok: false as const,
+        reason: 'Cannot rerun: order is refunded, disputed, or deleted.',
+      };
+    }
+
+    const isActivelyRunning =
+      (job.status === 'generating' || job.status === 'validating') &&
+      Boolean(job.leaseExpiresAt && job.leaseExpiresAt > now);
+    if (isActivelyRunning) {
+      return {
+        ok: false as const,
+        reason: 'Cannot rerun while report generation is actively running.',
+      };
+    }
+
+    if (!forceRegenerate && job.status === 'ready') {
+      return {
+        ok: false as const,
+        reason: 'Report is already ready; pass forceRegenerate: true to regenerate.',
+      };
+    }
+
+    job.status = 'pending';
+    job.attemptCount = 0;
+    job.nextRetryAt = null;
+    job.lastError = null;
+    job.leaseOwner = null;
+    job.leaseExpiresAt = null;
+    job.leaseEpoch += 1;
+    if (forceRegenerate) {
+      job.sectionCheckpoints = {};
+    }
+    job.updatedAt = now;
+    return { ok: true as const, job };
+  });
 }
 
 // --- Access Tokens ---

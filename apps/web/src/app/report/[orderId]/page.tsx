@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BaziPillarGrid, FiveElementsBars } from '@/components/BaziChartMatrix';
+import { ReportDossierChapters } from '@/components/ReportDossierChapters';
 import { ReportFollowupPanel } from '@/components/ReportFollowupPanel';
 import { ReportPrintButton } from '@/components/ReportPrintButton';
 import { resolveActorFromNextCookies } from '@/lib/access/actor';
@@ -8,6 +9,7 @@ import { canReadReport } from '@/lib/access/entitlements';
 import { getDictionary } from '@/lib/dict';
 import { formatZodiac, getServerLocale, localeFromPromptVersion, STEM_ELEMENT_ZH, type Locale } from '@/lib/i18n';
 import { getReportTokenFromNextCookies } from '@/lib/order-auth';
+import { splitChapterTitle } from '@/lib/report-format';
 import { getBaziChartById, getFreeProfileById } from '@/lib/store';
 import {
   getOrderById,
@@ -16,10 +18,6 @@ import {
 } from '@/lib/store-commercial';
 
 export const runtime = 'nodejs';
-
-function formatChapterTocTitle(title: string): string {
-  return title.replace(/^第[一二三四五六七]章\s*/, '');
-}
 
 export default async function ReportReadPage({
   params,
@@ -46,7 +44,14 @@ export default async function ReportReadPage({
   }
 
   const job = verified.valid ? verified.job : await getReportJobByOrderId(order.id);
-  if (!job || job.status !== 'ready' || !job.reportContent) {
+  const canShowExistingReport =
+    job &&
+    Boolean(job.reportContent) &&
+    (job.status === 'ready' ||
+      job.status === 'pending' ||
+      job.status === 'generating' ||
+      job.status === 'validating');
+  if (!canShowExistingReport || !job.reportContent) {
     notFound();
   }
 
@@ -209,19 +214,43 @@ export default async function ReportReadPage({
                   </a>
                 </li>
               )}
-              {report.chapters.map((ch) => (
-                <li key={ch.chapter}>
+              {!isAlmanac && report.chapters.length >= 3 && (
+                <li>
                   <a
-                    href={`#chapter-${ch.chapter}`}
-                    className="block rounded-md px-2 py-1.5 text-[#3b574f] hover:bg-[#e4ede5] hover:text-[#103d36] transition leading-snug"
+                    href="#summary"
+                    className="block rounded-md px-2 py-1.5 font-medium text-[#156357] hover:bg-[#e4ede5] hover:text-[#103d36] transition"
                   >
-                    <span className="font-semibold text-[#a43d27] mr-1.5">
-                      0{ch.chapter}
-                    </span>
-                    <span>{formatChapterTocTitle(ch.title)}</span>
+                    {dict.report.summaryNavLabel}
                   </a>
                 </li>
-              ))}
+              )}
+              {report.chapters.map((ch) => {
+                const toc = splitChapterTitle(ch.title);
+                return (
+                  <li key={ch.chapter}>
+                    <a
+                      href={`#chapter-${ch.chapter}`}
+                      className="block rounded-md px-2 py-1.5 text-[#3b574f] hover:bg-[#e4ede5] hover:text-[#103d36] transition leading-snug"
+                    >
+                      <span className="font-semibold text-[#a43d27] mr-1.5">
+                        0{ch.chapter}
+                      </span>
+                      {toc.theme ? (
+                        <>
+                          <span className="font-semibold text-[#103d36]">{toc.theme}</span>
+                          {toc.subtitle ? (
+                            <span className="block text-[11px] text-[#536962] pl-5 mt-0.5 line-clamp-1">
+                              {toc.subtitle}
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span>{toc.subtitle}</span>
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
               {chart && (
                 <li>
                   <a
@@ -252,16 +281,31 @@ export default async function ReportReadPage({
                   {dict.report.overviewNavLabel}
                 </a>
               )}
-              {report.chapters.map((ch) => (
-                <a
-                  key={ch.chapter}
-                  href={`#chapter-${ch.chapter}`}
-                  className="py-1 text-[#213933] hover:underline"
-                >
-                  <span className="font-semibold text-[#a43d27] mr-1.5">0{ch.chapter}</span>
-                  {formatChapterTocTitle(ch.title)}
+              {!isAlmanac && report.chapters.length >= 3 && (
+                <a href="#summary" className="py-1 font-medium text-[#156357] hover:underline">
+                  {dict.report.summaryNavLabel}
                 </a>
-              ))}
+              )}
+              {report.chapters.map((ch) => {
+                const toc = splitChapterTitle(ch.title);
+                return (
+                  <a
+                    key={ch.chapter}
+                    href={`#chapter-${ch.chapter}`}
+                    className="py-1 text-[#213933] hover:underline"
+                  >
+                    <span className="font-semibold text-[#a43d27] mr-1.5">0{ch.chapter}</span>
+                    {toc.theme ? (
+                      <>
+                        <strong className="font-semibold text-[#103d36]">{toc.theme}</strong>
+                        {toc.subtitle ? (reportLocale === 'zh' ? `：${toc.subtitle}` : `: ${toc.subtitle}`) : ''}
+                      </>
+                    ) : (
+                      toc.subtitle
+                    )}
+                  </a>
+                );
+              })}
               {chart && (
                 <a href="#appendix" className="py-1 font-medium text-[#103d36] hover:underline">
                   {dict.report.appendixNavLabel}
@@ -408,167 +452,13 @@ export default async function ReportReadPage({
           </section>
           )}
 
-          {/* Chapters 1-7 */}
-          <div className="space-y-6">
-            {report.chapters.map((ch) => (
-              <article
-                key={ch.chapter}
-                id={`chapter-${ch.chapter}`}
-                className="bg-[#fffefa] border border-[#d6ded7] rounded-xl p-6 sm:p-7 space-y-5 shadow-xs print:shadow-none print:border-[#cbd5cc]"
-              >
-                {/* Chapter Header */}
-                <div className="report-avoid-break space-y-2 border-b border-[#e8ede8] pb-4">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#a43d27]">
-                      {reportLocale === 'zh'
-                        ? `${dict.report.chapterPrefix} ${ch.chapter} 章`
-                        : `${dict.report.chapterPrefix} 0${ch.chapter}`}
-                    </span>
-                    {ch.evidenceAnchors && ch.evidenceAnchors.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5" aria-label={dict.report.evidenceAnchorsLabel}>
-                        {ch.evidenceAnchors.map((anchor, idx) => (
-                          <span
-                            key={`${ch.chapter}-anc-${idx}`}
-                            className="report-print-color inline-block rounded bg-[#f4f0e5] px-2 py-0.5 text-[11px] font-medium text-[#5a4220]"
-                          >
-                            {anchor}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-bold text-[#103d36]">{ch.title}</h2>
-                </div>
-
-                {/* Core Takeaway Callout */}
-                {ch.coreTakeaway && (
-                  <div className="report-avoid-break report-print-color bg-[#e4ede5]/75 border-l-4 border-[#156357] rounded-r-lg px-4 py-3 space-y-1">
-                    <div className="text-[11px] uppercase tracking-wider font-semibold text-[#156357]">
-                      {dict.report.coreTakeawayLabel}
-                    </div>
-                    <p className="text-sm font-medium text-[#103d36] leading-relaxed">
-                      {ch.coreTakeaway}
-                    </p>
-                  </div>
-                )}
-
-                {/* Main Narrative Body */}
-                <p className="text-sm sm:text-[15px] leading-[1.8] text-[#213933] whitespace-pre-line">
-                  {ch.body}
-                </p>
-
-                {/* Structured Subsections */}
-                {ch.subsections && ch.subsections.length > 0 && (
-                  <div className="grid grid-cols-1 gap-4 pt-1">
-                    {ch.subsections.map((sub, idx) => (
-                      <div
-                        key={`${ch.chapter}-sub-${idx}`}
-                        className="report-avoid-break rounded-lg border border-[#e5ebe4] bg-[#faf9f4] p-4 space-y-1.5"
-                      >
-                        <h3 className="text-sm sm:text-base font-bold text-[#103d36] flex items-baseline gap-2">
-                          <span className="text-xs font-mono text-[#a43d27]">0{idx + 1}</span>
-                          <span>{sub.heading}</span>
-                        </h3>
-                        <p className="text-sm leading-[1.75] text-[#2d4a42] whitespace-pre-line">
-                          {sub.content}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Solar-Term Monthly Calendar Cards (Timing Almanac Ch3 & Ch4) */}
-                {ch.monthlyCards && ch.monthlyCards.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
-                    {ch.monthlyCards.map((mc) => {
-                      const tagStyle =
-                        mc.rhythmTag === 'active_shift'
-                          ? 'bg-[#fbeae6] text-[#8e2f1b] border-[#e7c4bc]'
-                          : mc.rhythmTag === 'harmony_support'
-                            ? 'bg-[#e4ede5] text-[#104d40] border-[#bfd7c7]'
-                            : 'bg-[#f4f0e5] text-[#5a4220] border-[#dfd5be]';
-                      return (
-                        <div
-                          key={`mcard-${mc.index}-${mc.ganZhi}`}
-                          className="report-avoid-break rounded-xl border border-[#dce3db] bg-[#fffefa] p-4 space-y-2.5"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[11px] font-mono font-semibold text-[#a43d27]">
-                                  M{String(mc.index).padStart(2, '0')}
-                                </span>
-                                <span className="font-serif-editorial text-base font-bold text-[#103d36]">
-                                  {mc.ganZhi}
-                                  {reportLocale === 'zh' ? '月' : ''} · {mc.jieName}
-                                </span>
-                              </div>
-                              <div className="text-[11px] text-[#536962] mt-0.5">
-                                {mc.dateRange} · {mc.tenGodLabel}
-                              </div>
-                            </div>
-                            <span
-                              className={`report-print-color shrink-0 rounded border px-2 py-0.5 text-[10px] font-semibold ${tagStyle}`}
-                            >
-                              {dict.report.rhythmTags[mc.rhythmTag]}
-                            </span>
-                          </div>
-
-                          <div className="space-y-1.5 text-xs leading-relaxed">
-                            <div className="text-[#213933]">
-                              <span className="font-semibold text-[#156357]">
-                                {dict.report.monthlyFocusLabel}：
-                              </span>
-                              {mc.focus}
-                            </div>
-                            <div className="rounded-md bg-[#faf4ea] border border-[#ebd9be] px-2.5 py-1.5 text-[#5c3918]">
-                              <span className="font-semibold text-[#8e2f1b]">
-                                {dict.report.monthlyPrecautionLabel}：
-                              </span>
-                              {mc.precaution}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Practical Actionable Advice */}
-                {ch.actionableAdvice && ch.actionableAdvice.length > 0 && (
-                  <div className="report-avoid-break report-print-color rounded-lg bg-[#f6f3ea] border border-[#e4dcc8] p-4 space-y-2">
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[#8e461f]">
-                      {dict.report.actionableAdviceLabel}
-                    </div>
-                    <ul className="space-y-1.5 text-sm text-[#2d4a42]">
-                      {ch.actionableAdvice.map((step, idx) => (
-                        <li key={`${ch.chapter}-adv-${idx}`} className="flex items-start gap-2">
-                          <span className="text-[#156357] font-bold mt-0.5" aria-hidden="true">
-                            ✓
-                          </span>
-                          <span>{step}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Reflection Prompts */}
-                {ch.reflectionQuestions && ch.reflectionQuestions.length > 0 && (
-                  <div className="report-avoid-break pt-3 border-t border-[#e8ede8] space-y-2">
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[#156357]">
-                      {dict.report.reflectionQuestionsLabel}
-                    </div>
-                    <ul className="list-disc pl-5 text-sm text-[#2d4a42] space-y-1.5">
-                      {ch.reflectionQuestions.map((q, idx) => (
-                        <li key={`${ch.chapter}-q-${idx}`}>{q}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </article>
-            ))}
-          </div>
+          {/* 1-Min Executive Summary + Reading Mode Toggle + Chapters */}
+          <ReportDossierChapters
+            chapters={report.chapters}
+            isAlmanac={isAlmanac}
+            reportLocale={reportLocale}
+            dict={dict}
+          />
 
           {/* Calculation Transparency & Method Appendix */}
           {chart && (

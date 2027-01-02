@@ -203,11 +203,21 @@ describe('Content Quality Optimization: Groundedness, Self-Correction, Cross-Cha
         return {
           output: {
             title: 'Chapter 1: Core Personality',
+            keywords: ['Harmony', 'Steady Pace'],
             coreTakeaway: 'You value harmony and steady personal progress in daily life.',
+            highlightPair: {
+              strength: 'Calm consistency builds steady everyday trust.',
+              risk: 'Avoiding friction quietly accumulates hidden stress.',
+            },
             evidenceAnchors: ['General Balance'],
             body: 'A long enough generic paragraph that mentions no real Day Master or pillar characters at all.',
             subsections: [{ heading: 'Overview', content: 'Generic overview without concrete chart grounding.' }],
-            actionableAdvice: ['Take a walk every afternoon to clear your mind.'],
+            scenarioCard: {
+              situation: 'Hypothetical scenario: Multiple competing requests arrive on the same day.',
+              instinct: 'Try to keep everyone satisfied immediately.',
+              betterMove: 'Pause and clarify the single highest priority first.',
+            },
+            actionableAdvice: ['Take a walk: Step outside every afternoon to clear your mind.'],
             reflectionQuestions: ['What brings you calm?'],
           },
           usage: { inputTokens: 100, outputTokens: 80 },
@@ -217,14 +227,24 @@ describe('Content Quality Optimization: Groundedness, Self-Correction, Cross-Cha
       return {
         output: {
           title: `Chapter ${chNum}: Grounded Analysis`,
+          keywords: ['Geng Metal', `Focus ${chNum}`],
           coreTakeaway: `Geng Metal insight for chapter ${chNum} anchored to verified pillars.`,
+          highlightPair: {
+            strength: `Clear Geng Metal judgment supports chapter ${chNum}.`,
+            risk: `Over-tightening Geng Metal standards slows chapter ${chNum}.`,
+          },
           evidenceAnchors: ['Day Master: Geng (Yang Metal)', 'Verified 4-Pillar Snapshot'],
           body: `Grounded narrative for Geng Metal in chapter ${chNum}, avoiding any repetition of earlier chapters.`,
           subsections: [
             { heading: `Dynamic ${chNum}.1`, content: 'Specific Geng Metal structural mechanism in everyday work.' },
             { heading: `Hypothetical Scenario ${chNum}.2`, content: 'Hypothetical scenario tailored to Geng Metal pacing.' },
           ],
-          actionableAdvice: [`Unique Geng Metal experiment for chapter ${chNum}.`],
+          scenarioCard: {
+            situation: `Hypothetical scenario for Geng Metal in chapter ${chNum}.`,
+            instinct: 'Tighten control immediately under time pressure.',
+            betterMove: 'Align clear priorities before stepping in.',
+          },
+          actionableAdvice: [`Experiment ${chNum}: Unique Geng Metal test for chapter ${chNum}.`],
           reflectionQuestions:
             chNum === 7
               ? ['Q1 for Geng?', 'Q2 for Geng?', 'Q3 for Geng?']
@@ -645,13 +665,23 @@ describe('Content Quality Optimization: Groundedness, Self-Correction, Cross-Cha
       return {
         output: {
           title: `Chapter ${chNum}: Geng Focus`,
+          keywords: ['Geng Metal', `Topic ${chNum}`],
           coreTakeaway: `Geng Metal takeaway for chapter ${chNum}.`,
+          highlightPair: {
+            strength: `Focused Geng Metal clarity in chapter ${chNum}.`,
+            risk: `Pushing Geng Metal standards too hard in chapter ${chNum}.`,
+          },
           evidenceAnchors: ['Day Master: Geng (Yang Metal)'],
           body: `Grounded Geng Metal reflection for chapter ${chNum}.`,
           subsections: [
             { heading: `Section ${chNum}.1`, content: 'Grounded Geng Metal detail tailored to user focus.' },
           ],
-          actionableAdvice: [`Actionable step for Geng chapter ${chNum}.`],
+          scenarioCard: {
+            situation: `Hypothetical scenario focusing on Geng Metal priority ${chNum}.`,
+            instinct: 'Fix everything immediately without pausing.',
+            betterMove: 'Confirm the single decisive outcome first.',
+          },
+          actionableAdvice: [`Action ${chNum}: Concrete step for Geng chapter ${chNum}.`],
           reflectionQuestions:
             chNum === 7 ? ['Q1?', 'Q2?', 'Q3?'] : [`Question for chapter ${chNum}?`],
         },

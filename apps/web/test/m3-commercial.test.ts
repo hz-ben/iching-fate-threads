@@ -279,7 +279,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
     );
     const job3 = await getReportJobByOrderId(chk3.orderId);
     expect(job3?.status).toBe('ready');
-    expect(job3?.reportContent?.templateVersion).toBe('paid-v2.0.0');
+    expect(job3?.reportContent?.templateVersion).toBe('paid-v2.1.0');
     expect(job3?.reportContent?.hourPillarOmitted).toBe(true);
     expect(job3?.reportContent?.chapters.map((c) => c.chapter)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     for (const ch of job3!.reportContent!.chapters) {
@@ -330,7 +330,7 @@ describe('M3 Commercial Delivery, State Machine & Fault Injection (AC-05~28)', (
 
     const job = await getReportJobByOrderId(buyer.orderId);
     expect(job?.status).toBe('ready');
-    expect(job?.reportContent?.templateVersion).toBe('paid-v2.0.0');
+    expect(job?.reportContent?.templateVersion).toBe('paid-v2.1.0');
     expect(job?.reportContent?.lockedFreeProfileId).toBe(buyer.freeProfileId);
     expect(job?.reportContent?.chapters.map((c) => c.chapter)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     for (const ch of job!.reportContent!.chapters) {

@@ -27,12 +27,15 @@ import { createTopupOrder, getTopupOrderById } from '../src/lib/credits/topups';
 import { insertBaziChart, upsertFreeProfile } from '../src/lib/store';
 import {
   applyPaymentLifecycleEvent,
+  claimReportJobLease,
+  completeReportJob,
   createAndFinalizeCreditsOrderTx,
   createOrder,
   findActiveOrderForChartProduct,
   getOrderById,
   getReportJobByOrderId,
   linkOrderTopupId,
+  manualRerunReportJob,
   markOrderRefundRequested,
   refundCreditsOrderAtomic,
   revertRefundAttempt,
@@ -863,5 +866,110 @@ describePg('Real PostgreSQL Integration Suite (P0/P1/AC Coverage)', () => {
       .from(schema.authIdentities)
       .where(eq(schema.authIdentities.providerSubject, staleSub));
     expect(reboundIdentity?.userId).toBe(rebound.id);
+  });
+
+  it('manualRerunReportJob & completeReportJob enforce PG locking, monotonic leaseEpoch, preserved reportContent, and idempotent report_ready emails', async () => {
+    const db = getDb()!;
+    const tag = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const email = `pg_rerun_${tag}@example.com`;
+    createdEmails.push(email);
+
+    const { chart, fp } = await seedChartAndFreeProfile(null, `rerun_${tag}`);
+    const order = await createOrder({
+      userId: null,
+      chartId: chart.id,
+      freeProfileId: fp.id,
+      email,
+      orderSessionToken: `sess_rerun_${tag}`,
+      paymentProvider: 'paddle',
+    });
+    createdOrderIds.push(order.id);
+
+    const ev = `evt_rerun_paid_${tag}`;
+    createdEventIds.push(ev);
+    await applyPaymentLifecycleEvent({
+      provider: 'paddle',
+      eventId: ev,
+      eventType: 'transaction.completed',
+      kind: 'checkout_completed',
+      orderIdHint: order.id,
+      providerPaymentId: `txn_rerun_${tag}`,
+      amountTotalCents: 1900,
+      currency: 'usd',
+    });
+
+    const initialJob = (await getReportJobByOrderId(order.id))!;
+    const claimed1 = await claimReportJobLease(initialJob.id, 'pg-w1', 60_000);
+    expect(claimed1.claimed).toBe(true);
+    if (!claimed1.claimed) return;
+    const done1 = await completeReportJob(initialJob.id, claimed1.job.leaseEpoch, {
+      headline: 'Original V2.0 Report',
+      lockedFreeProfileId: fp.id,
+      rulesetVersion: 'bazi-v1.0.0-tst-zi23',
+      hourPillarOmitted: false,
+      templateVersion: 'paid-v2.0.0',
+      chapters: [{ chapter: 1, title: '性格底色：原版', body: 'Original body' }],
+    });
+    expect(done1).toBe(true);
+
+    // 1. Non-force rerun on ready job is rejected
+    const nonForce = await manualRerunReportJob(order.id, { forceRegenerate: false });
+    expect(nonForce.ok).toBe(false);
+
+    // 2. forceRegenerate clears checkpoints, increments leaseEpoch monotonically, preserves reportContent
+    const rerun1 = await manualRerunReportJob(order.id, { forceRegenerate: true });
+    expect(rerun1.ok).toBe(true);
+    if (rerun1.ok) {
+      expect(rerun1.job.status).toBe('pending');
+      expect(rerun1.job.sectionCheckpoints).toEqual({});
+      expect(rerun1.job.reportContent?.headline).toBe('Original V2.0 Report');
+      expect(rerun1.job.leaseEpoch).toBeGreaterThan(claimed1.job.leaseEpoch);
+    }
+
+    // 3. Active generating lease blocks forceRegenerate
+    const claimed2 = await claimReportJobLease(initialJob.id, 'pg-w2', 60_000);
+    expect(claimed2.claimed).toBe(true);
+    if (!claimed2.claimed) return;
+    const activeBlocked = await manualRerunReportJob(order.id, { forceRegenerate: true });
+    expect(activeBlocked.ok).toBe(false);
+
+    // 4. Expired generating lease recovers cleanly and bumps leaseEpoch past claimed2
+    await db
+      .update(schema.reportJobs)
+      .set({ leaseExpiresAt: new Date(Date.now() - 10_000) })
+      .where(eq(schema.reportJobs.id, initialJob.id));
+    const recovered = await manualRerunReportJob(order.id, { forceRegenerate: true });
+    expect(recovered.ok).toBe(true);
+    if (recovered.ok) {
+      expect(recovered.job.leaseEpoch).toBeGreaterThan(claimed2.job.leaseEpoch);
+    }
+
+    // 5. Complete regenerated job -> strictly 1 report_ready row in email_deliveries (no duplicate!)
+    const claimed3 = await claimReportJobLease(initialJob.id, 'pg-w3', 60_000);
+    expect(claimed3.claimed).toBe(true);
+    if (!claimed3.claimed) return;
+    const done2 = await completeReportJob(initialJob.id, claimed3.job.leaseEpoch, {
+      headline: 'Regenerated V2.1 Report',
+      lockedFreeProfileId: fp.id,
+      rulesetVersion: 'bazi-v1.0.0-tst-zi23',
+      hourPillarOmitted: false,
+      templateVersion: 'paid-v2.1.0',
+      chapters: [{ chapter: 1, title: '性格底色：新版', body: 'New body' }],
+    });
+    expect(done2).toBe(true);
+
+    const emailRows = await db
+      .select()
+      .from(schema.emailDeliveries)
+      .where(eq(schema.emailDeliveries.orderId, order.id));
+    expect(emailRows.filter((e) => e.kind === 'report_ready')).toHaveLength(1);
+
+    // 6. Refunded order blocks forceRegenerate
+    await db
+      .update(schema.orders)
+      .set({ entitlementStatus: 'revoked_refund' })
+      .where(eq(schema.orders.id, order.id));
+    const refundedBlocked = await manualRerunReportJob(order.id, { forceRegenerate: true });
+    expect(refundedBlocked.ok).toBe(false);
   });
 });

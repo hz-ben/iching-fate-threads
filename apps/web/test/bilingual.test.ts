@@ -251,7 +251,7 @@ describe('Bilingual (EN / ZH) Support & Cache Isolation', () => {
 
     const job = await getReportJobByOrderId(orderId);
     expect(job?.status).toBe('ready');
-    expect(job?.reportContent?.templateVersion).toBe('paid-v2.0.0');
+    expect(job?.reportContent?.templateVersion).toBe('paid-v2.1.0');
     expect(job?.reportContent?.chapters.map((c) => c.chapter)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     const stored4 = (await getBaziChartById(chartId))!;
     const cachedZh4 = (await getCachedFreeProfile(stored4.chartFingerprint, getFreePromptVersion('zh')))!;
@@ -263,8 +263,8 @@ describe('Bilingual (EN / ZH) Support & Cache Isolation', () => {
       expect(ch.actionableAdvice?.length).toBeGreaterThanOrEqual(2);
       expect(ch.reflectionQuestions?.length).toBeGreaterThanOrEqual(ch.chapter === 7 ? 3 : 1);
     }
-    expect(job?.reportContent?.chapters[0].title).toContain('第一章');
-    expect(job?.reportContent?.chapters[2].title).toContain('第三章');
+    expect(job?.reportContent?.chapters[0].title).toContain('性格底色：');
+    expect(job?.reportContent?.chapters[2].title).toContain('事业与职场：');
     expect(job?.reportContent?.chapters[2].body).toContain(cachedZh4.sampleChapter.body);
 
     // Full API E2E for Chinese 3-pillar chart (London afternoon range -> checkout with ack -> webhook -> worker)

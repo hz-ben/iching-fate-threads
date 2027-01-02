@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { resolveActorFromRequest } from '@/lib/access/actor';
 import { canRefundOrder, isOwner } from '@/lib/access/ownership';
 import { getTopupOrderById } from '@/lib/credits/topups';
+import { isOpsAuthorized } from '@/lib/ops-activity';
 import { verifyOrderSessionCookie } from '@/lib/order-auth';
+import { runReportJobWorker } from '@/lib/paid-report-gen';
 import { executeOrderRefund, executeTopupRefund } from '@/lib/payments/refund';
 import {
   getOrderById,
@@ -24,8 +26,7 @@ export async function POST(
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
-  const opsSecret = process.env.OPS_ADMIN_SECRET?.trim();
-  const isOps = Boolean(opsSecret && req.headers.get('x-ops-secret') === opsSecret);
+  const isOps = isOpsAuthorized(req);
   const isSelfBuyer = verifyOrderSessionCookie(req, order.orderSessionHash);
   const isAccountOwner = isOwner(actor, order.userId);
 
@@ -36,14 +37,34 @@ export async function POST(
   const body = (await req.json().catch(() => ({}))) as {
     action?: 'refund' | 'rerun';
     refundMode?: 'credits' | 'fiat';
+    forceRegenerate?: boolean;
   };
   const action = body.action ?? 'refund';
 
   if (action === 'rerun') {
     if (!isOps) return NextResponse.json({ error: 'Ops secret required for manual rerun' }, { status: 403 });
-    const rerun = await manualRerunReportJob(order.id);
+    const forceRegenerate = Boolean(body.forceRegenerate);
+    const rerun = await manualRerunReportJob(order.id, { forceRegenerate });
     if (!rerun.ok) return NextResponse.json({ error: rerun.reason }, { status: 409 });
-    return NextResponse.json({ ok: true, jobStatus: rerun.job.status });
+
+    let latestStatus = rerun.job.status;
+    if (forceRegenerate && req.headers.get('x-skip-worker-dispatch') !== '1') {
+      if (process.env.NODE_ENV === 'test' || req.headers.get('x-sync-worker') === '1') {
+        await runReportJobWorker(rerun.job.id, { skipEmailDelivery: true }).catch(() => {});
+        const latestJob = await getReportJobByOrderId(order.id);
+        latestStatus = latestJob?.status ?? rerun.job.status;
+      } else {
+        void runReportJobWorker(rerun.job.id, { skipEmailDelivery: true }).catch((err) => {
+          console.error('[ops-rerun] Background report worker failed:', err);
+        });
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      jobStatus: latestStatus,
+      forceRegenerated: forceRegenerate,
+    });
   }
 
   // Refund path: buyer may self-refund when terminal failure occurs; ops may refund anytime

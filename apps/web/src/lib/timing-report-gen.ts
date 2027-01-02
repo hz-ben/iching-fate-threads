@@ -37,7 +37,9 @@ export interface PriorChapterSummary {
   chapter: number;
   title: string;
   coreTakeaway: string;
+  keywords?: string[];
   usedAdvice: string[];
+  usedScenario?: string;
 }
 
 const TimingSubsectionSchema = z.object({

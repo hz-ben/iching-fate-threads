@@ -193,6 +193,21 @@ export interface UiDictionary {
     printPdfBtn: string;
     tocTitle: string;
     overviewNavLabel: string;
+    summaryNavLabel: string;
+    summaryTitle: string;
+    summarySubtitle: string;
+    summaryKeywordsLabel: string;
+    summaryOutlineLabel: string;
+    summaryTopActionsLabel: string;
+    modeFullLabel: string;
+    modeSkimLabel: string;
+    modeSkimHint: string;
+    strengthLabel: string;
+    riskLabel: string;
+    scenarioTitle: string;
+    scenarioSituationLabel: string;
+    scenarioInstinctLabel: string;
+    scenarioBetterMoveLabel: string;
     appendixNavLabel: string;
     chartMatrixTitle: string;
     chartMatrixSubtitle: string;
@@ -540,6 +555,21 @@ const EN_DICT: UiDictionary = {
     printPdfBtn: 'Print / Save PDF',
     tocTitle: 'Dossier Contents',
     overviewNavLabel: '00 · Chart & Snapshot',
+    summaryNavLabel: '00.5 · 1-Min Summary',
+    summaryTitle: '1-Minute Executive Summary',
+    summarySubtitle: 'Your key chart themes, 7-chapter conclusions, and highest-leverage next steps at a glance.',
+    summaryKeywordsLabel: 'Core Themes',
+    summaryOutlineLabel: '7-Chapter Conclusions',
+    summaryTopActionsLabel: 'Top 3 Immediate Actions',
+    modeFullLabel: 'Full Deep Read',
+    modeSkimLabel: '3-Min Skim',
+    modeSkimHint: 'Showing takeaways, strengths vs. risks, and action steps across all chapters.',
+    strengthLabel: 'At Your Best',
+    riskLabel: 'Under Pressure',
+    scenarioTitle: 'Real-World Scenario',
+    scenarioSituationLabel: 'Situation',
+    scenarioInstinctLabel: 'Default Instinct',
+    scenarioBetterMoveLabel: 'Better Move',
     appendixNavLabel: 'Appendix · Calculation Basis',
     chartMatrixTitle: 'Verified Chart Matrix & Five Elements Blueprint',
     chartMatrixSubtitle: 'Deterministic astronomical structure grounding all seven chapters below.',
@@ -893,6 +923,21 @@ const ZH_DICT: UiDictionary = {
     printPdfBtn: '打印 / 导出 A4 PDF',
     tocTitle: '全篇目录导航',
     overviewNavLabel: '00 · 命盘总览与锁定锚点',
+    summaryNavLabel: '速览 · 1 分钟全书总览',
+    summaryTitle: '1 分钟读懂你的《本命典》',
+    summarySubtitle: '不用先啃完五千字——这里汇总了核心关键词、7 章一句话结论与最值得先做的 3 件事。',
+    summaryKeywordsLabel: '核心关键词',
+    summaryOutlineLabel: '七章结论速览',
+    summaryTopActionsLabel: '最值得立刻做的 3 件事',
+    modeFullLabel: '完整深读模式',
+    modeSkimLabel: '3 分钟速览模式',
+    modeSkimHint: '当前仅展示每章的核心结论、顺境/高压对比卡与行动建议；打印/PDF 默认导出全文。',
+    strengthLabel: '顺境红利',
+    riskLabel: '高压坑点',
+    scenarioTitle: '现实场景拆解',
+    scenarioSituationLabel: '典型场景',
+    scenarioInstinctLabel: '本能反应',
+    scenarioBetterMoveLabel: '更好做法',
     appendixNavLabel: '附录 · 天文口径与方法说明',
     chartMatrixTitle: '确定性排盘矩阵与五行结构总览',
     chartMatrixSubtitle: '以下七个章节的全部解读均严格锚定于此确定性命盘快照。',

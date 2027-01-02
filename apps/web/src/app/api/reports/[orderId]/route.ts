@@ -44,7 +44,14 @@ export async function GET(
   }
 
   const job = verified.valid ? verified.job : await getReportJobByOrderId(order.id);
-  if (!job || job.status !== 'ready' || !job.reportContent) {
+  const canShowExistingReport =
+    job &&
+    Boolean(job.reportContent) &&
+    (job.status === 'ready' ||
+      job.status === 'pending' ||
+      job.status === 'generating' ||
+      job.status === 'validating');
+  if (!canShowExistingReport || !job.reportContent) {
     return NextResponse.json(
       { error: 'Report is still generating', jobStatus: job?.status ?? 'pending' },
       { status: 409 },
